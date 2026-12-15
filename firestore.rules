@@ -25,6 +25,9 @@ service cloud.firestore {
     function isNow(t) { return t == request.time; }
     function isText(v, max) { return v is string && v.size() <= max; }
     function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    // For ids of the form {uidA}_{uidB}: whether my uid is the first or the second part.
+    function idStartsWithMe(id) { return id.size() > me().size() && id[0:me().size() + 1] == me() + '_'; }
+    function idEndsWithMe(id) { return id.size() > me().size() && id[id.size() - me().size() - 1:id.size()] == '_' + me(); }
 
     // A post or prayer request is visible to its author, to members of a group or church it was shared with,
     // and to the author's friends when shared with friends. Blocked pairs cannot see each other.
@@ -69,13 +72,18 @@ service cloud.firestore {
           && request.resource.data.autoLog in ['ask', 'always', 'never']
           && request.resource.data.minAutoLogSeconds is int && request.resource.data.minAutoLogSeconds >= 0 && request.resource.data.minAutoLogSeconds <= 3600
           && request.resource.data.defaultGroupIds is list && request.resource.data.defaultGroupIds.size() <= 20
+          && request.resource.data.get('defaultShareFriends', false) is bool
+          && request.resource.data.get('shareDuration', false) is bool
+          && request.resource.data.get('shareTakeaway', false) is bool
+          && request.resource.data.get('countPrivateForGroups', false) is bool
+          && request.resource.data.get('aiUseHistory', false) is bool
           && request.resource.data.notifications is map && request.resource.data.notifications.size() <= 20
           && request.resource.data.reader is map && request.resource.data.reader.size() <= 12;
         allow create, delete: if false;
       }
       match /private/stats {
-        // The owner, and friends only when the owner chose to show progress to friends.
-        allow read: if isOwner(uid) || (signedIn() && get(/databases/$(database)/documents/users/$(uid)).data.showStatsToFriends == true && friendsWith(uid));
+        // The owner, and friends only when the owner chose to show progress to friends. Blocked pairs never see each other.
+        allow read: if isOwner(uid) || (signedIn() && get(/databases/$(database)/documents/users/$(uid)).data.showStatsToFriends == true && friendsWith(uid) && !blockedEitherWay(uid));
         allow write: if false;
       }
       match /private/{doc} {
@@ -169,7 +177,11 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.uid == me() && validSession() && request.resource.data.createdAt == resource.data.createdAt;
 
       match /private/note {
-        allow read, delete: if signedIn() && resource.data.uid == me();
+        // The app clears the note on every edit and reads it when opening a session, whether or not one exists;
+        // a missing note is the owner's business too (a refused delete would fail the whole save batch).
+        function ownsSession() { return get(/databases/$(database)/documents/sessions/$(id)).data.uid == me(); }
+        allow get, delete: if signedIn() && (resource != null ? resource.data.uid == me() : ownsSession());
+        allow list: if signedIn() && resource.data.uid == me();
         allow create, update: if signedIn()
           && request.resource.data.keys().hasOnly(['uid', 'text', 'updatedAt'])
           && request.resource.data.uid == me()
@@ -189,7 +201,7 @@ service cloud.firestore {
         function post() { return get(/databases/$(database)/documents/posts/$(postId)).data; }
         allow read: if canSee(post()) || isAdmin();
         allow create: if canSee(post()) && newComment();
-        allow update: if editedComment();
+        allow update: if canSee(post()) && editedComment();
         allow delete: if signedIn() && resource.data.authorUid == me();
       }
       match /reactions/{uid} {
@@ -204,16 +216,22 @@ service cloud.firestore {
     }
 
     // ---------- friends and blocks (changes go through Functions) ----------
+    // Ids are {from}_{to}, {uidA}_{uidB} sorted, and {blocker}_{blocked}. The profile screen listens to the document
+    // between me and another person before it exists, so a missing document is readable by the people it would name
+    // (and by nobody else: otherwise "missing" versus "denied" would reveal who is connected to whom).
     match /friendRequests/{id} {
-      allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      allow get: if signedIn() && (resource != null ? (resource.data.from == me() || resource.data.to == me()) : (idStartsWithMe(id) || idEndsWithMe(id)));
+      allow list: if signedIn() && (resource.data.from == me() || resource.data.to == me());
       allow write: if false;
     }
     match /friendships/{id} {
-      allow read: if signedIn() && me() in resource.data.uids;
+      allow get: if signedIn() && (resource != null ? me() in resource.data.uids : (idStartsWithMe(id) || idEndsWithMe(id)));
+      allow list: if signedIn() && me() in resource.data.uids;
       allow write: if false;
     }
     match /blocks/{id} {
-      allow read: if signedIn() && resource.data.blocker == me();
+      allow get: if signedIn() && (resource != null ? resource.data.blocker == me() : idStartsWithMe(id));
+      allow list: if signedIn() && resource.data.blocker == me();
       allow write: if false;
     }
     match /usernames/{name} { allow read, write: if false; }
@@ -223,10 +241,18 @@ service cloud.firestore {
     match /groups/{gid} {
       // Members, plus members of the group's church when the group chose to be listed there.
       allow get: if signedIn() && (inGroup(gid) || isAdmin() || (resource.data.listedInChurch == true && resource.data.churchId != null && inChurch(resource.data.churchId)) || (resource.data.churchPending != null && adminsChurch(resource.data.churchPending)));
-      allow list: if signedIn() && ((resource.data.churchId != null && ((resource.data.listedInChurch == true && inChurch(resource.data.churchId)) || adminsChurch(resource.data.churchId))) || (resource.data.churchPending != null && adminsChurch(resource.data.churchPending)));
+      // Two statements on purpose: a list query constrains only one of churchId / churchPending, and a membership lookup
+      // on the unconstrained one fails the whole expression (even on the other side of an ||), not just its own branch.
+      allow list: if signedIn() && resource.data.churchId != null && ((resource.data.listedInChurch == true && inChurch(resource.data.churchId)) || adminsChurch(resource.data.churchId));
+      allow list: if signedIn() && resource.data.churchPending != null && adminsChurch(resource.data.churchPending);
       allow write: if false;
 
-      match /members/{uid} { allow read: if signedIn() && (inGroup(gid) || isAdmin()); allow write: if false; }
+      match /members/{uid} {
+        // Anyone may ask about their own membership (the group screen listens to it before and after joining).
+        allow get: if signedIn() && (isOwner(uid) || inGroup(gid) || isAdmin());
+        allow list: if signedIn() && (inGroup(gid) || isAdmin());
+        allow write: if false;
+      }
       match /feed/{postId} { allow read: if signedIn() && inGroup(gid); allow write: if false; }
       match /days/{date} { allow read: if signedIn() && inGroup(gid); allow write: if false; }
       match /badges/{id} { allow read: if signedIn() && inGroup(gid); allow write: if false; }
@@ -243,7 +269,7 @@ service cloud.firestore {
         match /days/{n}/comments/{cid} {
           allow read: if signedIn() && inGroup(gid);
           allow create: if signedIn() && inGroup(gid) && newComment();
-          allow update: if editedComment();
+          allow update: if signedIn() && inGroup(gid) && editedComment();
           allow delete: if signedIn() && resource.data.authorUid == me();
         }
       }
@@ -251,9 +277,16 @@ service cloud.firestore {
 
     // ---------- churches ----------
     match /churches/{cid} {
-      allow read: if signedIn();
+      // Readable by id. Only site admins may list: the documents carry invite codes, so the collection must not be enumerable.
+      allow get: if signedIn();
+      allow list: if isAdmin();
       allow write: if false;
-      match /members/{uid} { allow read: if signedIn() && (inChurch(cid) || isAdmin()); allow write: if false; }
+      match /members/{uid} {
+        // Anyone may ask about their own membership (the church screen listens to it before and after joining).
+        allow get: if signedIn() && (isOwner(uid) || inChurch(cid) || isAdmin());
+        allow list: if signedIn() && (inChurch(cid) || isAdmin());
+        allow write: if false;
+      }
       match /prayers/{id} { allow read: if signedIn() && inChurch(cid); allow write: if false; }
       match /announcements/{aid} {
         allow read: if signedIn() && inChurch(cid);
@@ -261,7 +294,7 @@ service cloud.firestore {
         match /comments/{mid} {
           allow read: if signedIn() && inChurch(cid);
           allow create: if signedIn() && inChurch(cid) && newComment();
-          allow update: if editedComment();
+          allow update: if signedIn() && inChurch(cid) && editedComment();
           allow delete: if signedIn() && resource.data.authorUid == me();
         }
         match /reactions/{uid} {
@@ -289,7 +322,7 @@ service cloud.firestore {
         function request_() { return get(/databases/$(database)/documents/prayerRequests/$(id)).data; }
         allow read: if canSee(request_()) || isAuthor() || isAdmin();
         allow create: if (canSee(request_()) || isAuthor()) && newComment();
-        allow update: if editedComment();
+        allow update: if (canSee(request_()) || isAuthor()) && editedComment();
         allow delete: if signedIn() && resource.data.authorUid == me();
       }
     }
