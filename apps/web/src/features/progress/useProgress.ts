@@ -13,7 +13,7 @@ export function useMyStats() {
   const today = todayLocal();
   return useMemo(() => {
     const stats = { ...emptyStats(), ...(raw ?? {}) } as UserStats;
-    const streak = computeStreak(stats.activeDays ?? [], today);
+    const streak = computeStreak(stats.activeDays ?? [], today, stats.lateDays ?? []);
     return { loading: raw === undefined, stats, streak, activeToday: (stats.activeDays ?? []).includes(today), today };
   }, [raw, today]);
 }

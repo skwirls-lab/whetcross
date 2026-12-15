@@ -23,6 +23,8 @@ service cloud.firestore {
     function sharesGroup(groupIds) { return groupIds.size() > 0 && myIndex().groupIds.hasAny(groupIds); }
     function sharesChurch(churchIds) { return churchIds.size() > 0 && myIndex().churchIds.hasAny(churchIds); }
     function isNow(t) { return t == request.time; }
+    // Commenting and reacting need a verified email address (§4.1). Google sign-ins are verified from the start.
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
     function isText(v, max) { return v is string && v.size() <= max; }
     function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     // For ids of the form {uidA}_{uidB}: whether my uid is the first or the second part.
@@ -50,7 +52,7 @@ service cloud.firestore {
         && (d.authorPhoto == null || isText(d.authorPhoto, 1000))
         && isText(d.text, 1000) && d.text.size() > 0;
     }
-    function newComment() { return validComment() && isNow(request.resource.data.createdAt) && request.resource.data.editedAt == null; }
+    function newComment() { return verified() && validComment() && isNow(request.resource.data.createdAt) && request.resource.data.editedAt == null; }
     function editedComment() {
       return validComment() && resource.data.authorUid == me() && changedOnly(['text', 'editedAt']) && isNow(request.resource.data.editedAt);
     }
@@ -58,7 +60,8 @@ service cloud.firestore {
     // ---------- users ----------
     match /users/{uid} {
       // Profiles hold only what other signed-in people may see. All changes go through Functions.
-      allow get: if signedIn();
+      // People who have blocked each other cannot open each other's profile.
+      allow get: if signedIn() && (isOwner(uid) || isAdmin() || !blockedEitherWay(uid));
       allow list: if false;
       allow write: if false;
 
@@ -163,6 +166,8 @@ service cloud.firestore {
           && (d.startedAt == null || d.startedAt is timestamp)
           && (d.endedAt == null || d.endedAt is timestamp)
           && d.localDate is string && d.localDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          // An entry is about something: a passage, some time spent, or at least a title.
+          && (d.passages.size() > 0 || (d.durationSec is int && d.durationSec > 0) || d.title.size() > 0)
           && isText(d.title, 120)
           && isText(d.takeaway, 500)
           && d.groupIds is list && d.groupIds.size() <= 20
@@ -172,9 +177,18 @@ service cloud.firestore {
           && (d.planRef == null || (d.planRef is map && d.planRef.keys().hasOnly(['planId', 'enrollmentId', 'day'])))
           && isNow(d.updatedAt);
       }
+      // The date is the client's word, so it is kept near the present: no later than tomorrow (the day may already
+      // have turned in the writer's time zone) and no more than 31 days back. Midnight UTC of the date is compared
+      // with the server's clock, with a day's allowance for time zones behind UTC. An impossible date is refused.
+      function dateNearNow(s) {
+        let day = timestamp.date(int(s[0:4]), int(s[5:7]), int(s[8:10]));
+        return day <= request.time + duration.value(1, 'd') && day >= request.time - duration.value(32, 'd');
+      }
       allow read, delete: if signedIn() && resource.data.uid == me();
-      allow create: if signedIn() && validSession() && isNow(request.resource.data.createdAt);
-      allow update: if signedIn() && resource.data.uid == me() && validSession() && request.resource.data.createdAt == resource.data.createdAt;
+      allow create: if signedIn() && validSession() && isNow(request.resource.data.createdAt) && dateNearNow(request.resource.data.localDate);
+      // Editing an old entry is fine; moving an entry to another date is held to the same limits as a new one.
+      allow update: if signedIn() && resource.data.uid == me() && validSession() && request.resource.data.createdAt == resource.data.createdAt
+        && (request.resource.data.localDate == resource.data.localDate || dateNearNow(request.resource.data.localDate));
 
       match /private/note {
         // The app clears the note on every edit and reads it when opening a session, whether or not one exists;
@@ -207,7 +221,7 @@ service cloud.firestore {
       match /reactions/{uid} {
         function post() { return get(/databases/$(database)/documents/posts/$(postId)).data; }
         allow read: if canSee(post());
-        allow create, update: if isOwner(uid) && canSee(post())
+        allow create, update: if isOwner(uid) && verified() && canSee(post())
           && request.resource.data.keys().hasOnly(['type', 'createdAt'])
           && request.resource.data.type in ['pray', 'heart', 'fire', 'amen']
           && isNow(request.resource.data.createdAt);
@@ -259,6 +273,8 @@ service cloud.firestore {
       match /prayers/{id} { allow read: if signedIn() && inGroup(gid); allow write: if false; }
       // Who was active on which day. Never readable by any client.
       match /internal/{doc} { allow read, write: if false; }
+      // The invite code lets anyone join, so only the people who hand it out may read it. Functions write it.
+      match /private/invite { allow get: if signedIn() && (leadsGroup(gid) || isAdmin()); allow list, write: if false; }
       match /joinRequests/{uid} {
         allow read: if signedIn() && (isOwner(uid) || leadsGroup(gid));
         allow write: if false;
@@ -277,10 +293,11 @@ service cloud.firestore {
 
     // ---------- churches ----------
     match /churches/{cid} {
-      // Readable by id. Only site admins may list: the documents carry invite codes, so the collection must not be enumerable.
+      // Readable by id; only site admins may list. The invite code is not here but in private/invite.
       allow get: if signedIn();
       allow list: if isAdmin();
       allow write: if false;
+      match /private/invite { allow get: if signedIn() && (adminsChurch(cid) || isAdmin()); allow list, write: if false; }
       match /members/{uid} {
         // Anyone may ask about their own membership (the church screen listens to it before and after joining).
         allow get: if signedIn() && (isOwner(uid) || inChurch(cid) || isAdmin());
@@ -299,7 +316,7 @@ service cloud.firestore {
         }
         match /reactions/{uid} {
           allow read: if signedIn() && inChurch(cid);
-          allow create, update: if isOwner(uid) && inChurch(cid)
+          allow create, update: if isOwner(uid) && verified() && inChurch(cid)
             && request.resource.data.keys().hasOnly(['type', 'createdAt'])
             && request.resource.data.type in ['pray', 'heart', 'fire', 'amen']
             && isNow(request.resource.data.createdAt);

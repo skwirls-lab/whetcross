@@ -44,7 +44,9 @@ const need = () => {
 };
 
 /** Firestore as a signed-in user. Site admins are recognised by the `admin: true` custom claim (see isAdmin() in the rules). */
-export const as = (uid: string, claims: Record<string, unknown> = {}): Firestore => need().authenticatedContext(uid, claims).firestore() as unknown as Firestore;
+export const as = (uid: string, claims: Record<string, unknown> = {}): Firestore => need().authenticatedContext(uid, { email_verified: true, ...claims }).firestore() as unknown as Firestore;
+/** Signed in with a password account whose email address has not been verified yet. */
+export const asUnverified = (uid: string): Firestore => as(uid, { email_verified: false });
 export const asAdmin = (uid = 'root'): Firestore => as(uid, { admin: true });
 export const anon = (): Firestore => need().unauthenticatedContext().firestore() as unknown as Firestore;
 
@@ -65,6 +67,9 @@ export async function seedOne(path: string, data: Record<string, unknown>) {
   await need().withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, path), data));
 }
 
+/** Today's date (UTC), which is what a session written now would carry. */
+export const TODAY = new Date().toISOString().slice(0, 10);
+export const dayOffset = (n: number) => new Date(Date.now() + n * 86400_000).toISOString().slice(0, 10);
 export const T0 = Timestamp.fromMillis(Date.UTC(2026, 0, 15, 12));
 export const now = serverTimestamp;
 export const friendshipId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
@@ -114,7 +119,7 @@ export const session = (uid: string, over: Record<string, unknown> = {}) => ({
   durationSec: 600,
   startedAt: null,
   endedAt: null,
-  localDate: '2026-01-15',
+  localDate: TODAY,
   title: 'Evening reading',
   takeaway: '',
   groupIds: [],
@@ -176,7 +181,7 @@ export const group = (ownerUid: string, over: Record<string, unknown> = {}) => (
   churchPending: null,
   listedInChurch: false,
   approveJoins: true,
-  inviteCode: 'secretcode',
+  inviteEnabled: true,
   ownerUid,
   memberCount: 1,
   xp: 0,
@@ -197,7 +202,7 @@ export const church = (createdBy: string, over: Record<string, unknown> = {}) =>
   statementOfFaith: '',
   verified: true,
   autoJoinFromGroups: false,
-  inviteCode: null,
+  inviteEnabled: true,
   memberCount: 1,
   groupCount: 0,
   totalXp: 0,
@@ -286,6 +291,8 @@ export function world(): Record<string, Record<string, unknown>> {
   docs['groups/g3'] = group('dave', { name: 'G3', churchId: 'c1', listedInChurch: false });
   docs['groups/g3/members/dave'] = member('dave', 'owner');
 
+  for (const g of ['g1', 'g2', 'g3']) docs[`groups/${g}/private/invite`] = { code: `secret${g}`, updatedAt: T0 };
+  for (const c of ['c1', 'c2']) docs[`churches/${c}/private/invite`] = { code: `secret${c}`, updatedAt: T0 };
   docs['churches/c1'] = church('frank', { name: 'C1', memberCount: 3 });
   docs['churches/c1/members/frank'] = member('frank', 'admin');
   docs['churches/c1/members/erin'] = member('erin', 'member');

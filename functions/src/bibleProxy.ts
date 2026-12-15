@@ -24,7 +24,10 @@ export async function fetchRemoteBook(translation: string, b: BookId): Promise<B
   const cfg = ((await db.doc('config/translations').get()).data()?.remote as RemoteTranslationConfig[] | undefined)?.find((t) => t.id === translation);
   if (!cfg) fail('not-found', 'That translation is not available.');
   const key = secretValue(API_BIBLE_KEY, 'API_BIBLE_KEY');
-  if (!key) fail('failed-precondition', 'Licensed translations are not set up yet.');
+  if (!key) {
+    console.log(JSON.stringify({ event: 'bible_proxy_skipped', reason: 'API key unset or disabled', translation }));
+    fail('failed-precondition', 'Licensed translations are not set up yet.');
+  }
   const total = book(b).chapters;
   const chapters: BookContent['chapters'] = [];
   for (let start = 1; start <= total; start += 6) {

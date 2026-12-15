@@ -1,7 +1,7 @@
 /** Churches: organizations that contain groups (§9). */
 import { z } from 'zod';
 import { COLOR_CHOICES, LIMITS, idSchema, type Church, type Group } from '@app/shared';
-import { FieldValue, action, db, ensure, fail, getProfile, now, randomCode, type Ctx } from './core';
+import { FieldValue, action, db, ensure, fail, getProfile, now, type Ctx } from './core';
 import { notify, notifyMany } from './notify';
 
 const churchFields = z.object({
@@ -52,14 +52,20 @@ export async function leaveChurchInternal(cid: string, uid: string) {
   });
   const { removePrayerAudience } = await import('./prayer');
   await removePrayerAudience(uid, { churchId: cid });
+  // Answered-prayer posts are the only posts that reach a church: theirs stop, and the church's leave their feed.
+  const { pruneFeedAfterLosingAccess } = await import('./social');
+  const posts = await db.collection('posts').where('authorUid', '==', uid).where('churchIds', 'array-contains', cid).get();
+  await Promise.all(posts.docs.map((p) => p.ref.update({ churchIds: FieldValue.arrayRemove(cid) })));
+  await pruneFeedAfterLosingAccess(uid, db.collection(`users/${uid}/feed`).where('churchIds', 'array-contains', cid));
 }
 
 action('createChurch', churchFields, { verified: true, rate: [3, 86400] }, async (ctx, d) => {
   const ref = db.collection('churches').doc();
-  const code = randomCode(10);
-  await db.doc(`invites/${code}`).set({ kind: 'church', id: ref.id, createdAt: now() });
-  const church: Omit<Church, 'createdAt'> = { ...d, verified: false, autoJoinFromGroups: true, inviteCode: code, memberCount: 0, groupCount: 0, totalXp: 0, activeThisWeek: 0, createdBy: ctx.uid };
+  const { inviteRef, newInvite } = await import('./groups');
+  const code = await newInvite('church', ref.id);
+  const church: Omit<Church, 'createdAt'> = { ...d, verified: false, autoJoinFromGroups: true, inviteEnabled: true, memberCount: 0, groupCount: 0, totalXp: 0, activeThisWeek: 0, createdBy: ctx.uid };
   await ref.set({ ...church, createdAt: now() });
+  await inviteRef('church', ref.id).set({ code, updatedAt: now() });
   await joinChurch(ref.id, ctx.uid, 'admin');
   return { id: ref.id, inviteCode: code };
 });
@@ -72,16 +78,8 @@ action('updateChurch', churchFields.partial().extend({ churchId: idSchema, autoJ
 
 action('setChurchInvite', z.object({ churchId: idSchema, mode: z.enum(['regenerate', 'disable']) }), {}, async (ctx, d) => {
   await requireChurchAdmin(ctx, d.churchId);
-  const ref = db.doc(`churches/${d.churchId}`);
-  const old = (await ref.get()).data()?.inviteCode as string | null;
-  if (old) await db.doc(`invites/${old}`).delete();
-  let code: string | null = null;
-  if (d.mode === 'regenerate') {
-    code = randomCode(10);
-    await db.doc(`invites/${code}`).set({ kind: 'church', id: d.churchId, createdAt: now() });
-  }
-  await ref.update({ inviteCode: code });
-  return { inviteCode: code };
+  const { setInviteCode } = await import('./groups');
+  return { inviteCode: await setInviteCode('church', d.churchId, d.mode) };
 });
 
 action('leaveChurch', z.object({ churchId: idSchema }), {}, async (ctx, d) => {

@@ -59,6 +59,13 @@ export async function checkRate(uid: string, name: string, [max, seconds]: [numb
   if (count > max) fail('resource-exhausted', 'You are doing that too often. Please wait a little and try again.');
 }
 
+/** Requires a completed profile and an account that is not suspended. Shared by every callable that needs one. */
+export async function assertActiveAccount(uid: string, admin = false): Promise<void> {
+  const [p, e] = await Promise.all([db.doc(`users/${uid}`).get(), db.doc(`users/${uid}/private/entitlement`).get()]);
+  if (!p.exists) fail('failed-precondition', 'Finish setting up your account first.');
+  if ((e.data() as Entitlement | undefined)?.suspended && !admin) fail('permission-denied', 'This account has been suspended. Contact support if you think this is a mistake.');
+}
+
 export async function runAction(name: string, data: unknown, authCtx: { uid: string; token: Record<string, any> } | undefined): Promise<unknown> {
   const h = handlers.get(name);
   if (!h) fail('not-found', `Unknown action: ${name}`);
@@ -66,11 +73,7 @@ export async function runAction(name: string, data: unknown, authCtx: { uid: str
   const ctx: Ctx = { uid: authCtx.uid, email: authCtx.token.email ?? null, emailVerified: authCtx.token.email_verified === true, admin: authCtx.token.admin === true };
   if (h.opts.admin && !ctx.admin) fail('permission-denied', 'Administrators only.');
   if (h.opts.verified && !ctx.emailVerified) fail('failed-precondition', 'Verify your email address first. Check your inbox for the verification link.');
-  if (h.opts.onboarded !== false) {
-    const [p, e] = await Promise.all([db.doc(`users/${ctx.uid}`).get(), db.doc(`users/${ctx.uid}/private/entitlement`).get()]);
-    if (!p.exists) fail('failed-precondition', 'Finish setting up your account first.');
-    if ((e.data() as Entitlement | undefined)?.suspended && !ctx.admin) fail('permission-denied', 'This account has been suspended. Contact support if you think this is a mistake.');
-  }
+  if (h.opts.onboarded !== false) await assertActiveAccount(ctx.uid, ctx.admin);
   const parsed = h.schema.safeParse(data ?? {});
   if (!parsed.success) fail('invalid-argument', parsed.error.issues[0]?.message ?? 'Invalid request.');
   if (h.opts.rate) await checkRate(ctx.uid, name, h.opts.rate);

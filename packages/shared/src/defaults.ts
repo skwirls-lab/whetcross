@@ -4,7 +4,8 @@ import type { NotificationPrefs, UserSettings } from './types';
 export const DEFAULT_TRANSLATION = 'KJV';
 
 export const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
-  dailyReminder: false,
+  // On by default (§14.1). Nothing is sent until a device has turned push on.
+  dailyReminder: true,
   reminderMinutes: 7 * 60,
   verseOfDay: false,
   planReminder: true,

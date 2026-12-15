@@ -1,6 +1,6 @@
 /** Collective group progress: daily XP from breadth of participation, levels, totals, and badges (§11). */
 import { XP, addDays, dayXp, diffDays, emptyGroupTotals, groupBadgesFor, levelForXp, weekStart, weekXp, toLocalDate, type Group, type GroupDay, type LocalDate } from '@app/shared';
-import { db, now } from './core';
+import { FieldValue, db, now } from './core';
 import { notifyMany } from './notify';
 
 /** One member's counted contribution to one group on one day. Stored where clients cannot read it. */
@@ -12,6 +12,27 @@ export interface Contribution {
   /** New Testament chapter ids, for the "New Testament Together" badge. */
   nt: string[];
 }
+
+/** How many recent day documents the group streak is counted from. */
+const STREAK_WINDOW = 500;
+
+/** The run of consecutive days ending at the latest date, and the longest run, in a set of active dates. */
+export function streakOf(dates: LocalDate[]): { current: number; longest: number; last: LocalDate | null } {
+  const sorted = [...new Set(dates)].sort();
+  let run = 0;
+  let longest = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    run = i > 0 && diffDays(sorted[i - 1]!, sorted[i]!) === 1 ? run + 1 : 1;
+    longest = Math.max(longest, run);
+  }
+  return { current: run, longest, last: sorted.at(-1) ?? null };
+}
+
+/**
+ * Who has already had (or is not due) the one-time welcome bonus. Kept under `internal`, which no client can read:
+ * on the member row it would tell the whole group who has logged.
+ */
+export const welcomedRef = (gid: string) => db.doc(`groups/${gid}/internal/welcomed`);
 
 const zero: Contribution = { active: false, seconds: 0, chapters: 0, sessions: 0, nt: [] };
 
@@ -41,26 +62,33 @@ async function memberUids(gid: string): Promise<string[]> {
  * Sets one member's contribution for one day and applies the difference to the group. Safe to repeat:
  * the stored contribution is compared with the new one, so replays change nothing.
  */
-export async function setContribution(gid: string, date: LocalDate, uid: string, next: Contribution): Promise<void> {
+export async function setContribution(gid: string, date: LocalDate, uid: string, next: Contribution, memberToday: LocalDate = date): Promise<void> {
   const groupRef = db.doc(`groups/${gid}`);
   const internalRef = db.doc(`groups/${gid}/internal/${date}`);
   const dayRef = db.doc(`groups/${gid}/days/${date}`);
   const memberRef = db.doc(`groups/${gid}/members/${uid}`);
   const ntRef = db.doc(`groups/${gid}/internal/nt`);
+  const welcomeRef = welcomedRef(gid);
 
   const result = await db.runTransaction(async (tx) => {
-    const [g, i, d, m, nt] = await Promise.all([tx.get(groupRef), tx.get(internalRef), tx.get(dayRef), tx.get(memberRef), tx.get(ntRef)]);
+    const [g, i, d, m, nt, w] = await Promise.all([tx.get(groupRef), tx.get(internalRef), tx.get(dayRef), tx.get(memberRef), tx.get(ntRef), tx.get(welcomeRef)]);
     if (!g.exists) return null;
     const group = g.data() as Group;
     const contrib = (i.data()?.members ?? {}) as Record<string, Contribution>;
     const prev = contrib[uid] ?? zero;
+    // A day that has not started yet, for the member or for the group, earns nothing: dates are the client's word.
+    const future = date > memberToday && date > toLocalDate(new Date(), group.timeZone);
     // A member who has left no longer contributes.
-    const cur = m.exists ? next : zero;
+    const cur = m.exists && !future ? next : zero;
     if (prev.active === cur.active && prev.seconds === cur.seconds && prev.chapters === cur.chapters && prev.sessions === cur.sessions) return null;
 
+    const activeBefore = Object.values(contrib).filter((c) => c.active).length;
     if (cur.active || cur.sessions) contrib[uid] = { ...cur, nt: [] };
     else delete contrib[uid];
     const activeCount = Object.values(contrib).filter((c) => c.active).length;
+    // The group streak depends on which days had anyone active, so it is recounted from the day documents whenever
+    // this day starts or stops being one of them. That keeps it right when reading is logged late or removed.
+    const recentDays = (activeBefore > 0) !== (activeCount > 0) ? await tx.get(groupRef.collection('days').orderBy('date', 'desc').limit(STREAK_WINDOW)) : null;
     const day = d.data() as GroupDay | undefined;
     const memberCount = day?.memberCount ?? Math.max(group.memberCount, 1);
     const wasFull = day ? day.activeCount >= day.memberCount && day.memberCount >= XP.minMembers : false;
@@ -73,32 +101,36 @@ export async function setContribution(gid: string, date: LocalDate, uid: string,
     totals.chapters = Math.max(0, totals.chapters + cur.chapters - prev.chapters);
     totals.sessions = Math.max(0, totals.sessions + cur.sessions - prev.sessions);
     totals.fullHouseDays = Math.max(0, totals.fullHouseDays + (isFull ? 1 : 0) - (wasFull ? 1 : 0));
-    if (cur.active && activeCount > 0) {
-      const last = totals.lastActiveDate;
-      if (!last || date > last) {
-        totals.streak = last && diffDays(last, date) === 1 ? totals.streak + 1 : 1;
-        totals.lastActiveDate = date;
-        totals.bestStreak = Math.max(totals.bestStreak, totals.streak);
-      }
+    if (recentDays) {
+      const dates = recentDays.docs.filter((x) => x.id !== date && ((x.data().activeCount as number | undefined) ?? 0) > 0).map((x) => x.id);
+      if (activeCount > 0) dates.push(date);
+      const s = streakOf(dates);
+      // A run that fills the whole window may be longer than what was read; then carry the stored count forward.
+      const clipped = recentDays.size >= STREAK_WINDOW && s.current >= dates.length;
+      const extends1 = activeCount > 0 && totals.lastActiveDate !== null && diffDays(totals.lastActiveDate, date) === 1;
+      totals.streak = clipped ? Math.max(s.current, totals.streak + (extends1 ? 1 : 0)) : s.current;
+      totals.lastActiveDate = s.last;
+      totals.bestStreak = Math.max(totals.bestStreak, totals.streak, s.longest);
     }
 
     // First qualifying session after joining: a one-time welcome bonus.
     let welcomed = false;
-    if (cur.active && m.exists && !m.data()!.firstSessionAwarded && group.memberCount >= XP.minMembers) {
+    const alreadyWelcomed = ((w.data()?.uids as string[] | undefined) ?? []).includes(uid) || m.data()?.firstSessionAwarded === true;
+    if (cur.active && m.exists && !alreadyWelcomed && group.memberCount >= XP.minMembers) {
       xpDelta += XP.newMemberFirstSession;
       welcomed = true;
     }
 
     const ntSet = new Set<string>((nt.data()?.chapters as string[] | undefined) ?? []);
     const ntBefore = ntSet.size;
-    for (const c of next.nt) ntSet.add(c);
+    for (const c of cur === zero ? [] : next.nt) ntSet.add(c);
 
     const xp = Math.max(0, group.xp + xpDelta);
     const level = Math.max(group.level, levelForXp(xp).level); // levels never drop
     tx.set(internalRef, { members: contrib }, { merge: false });
     tx.set(dayRef, { date, activeCount, memberCount, xp: xpDay, prayerXp: day?.prayerXp ?? 0 });
     tx.update(groupRef, { xp, level, totals });
-    if (welcomed) tx.update(memberRef, { firstSessionAwarded: true });
+    if (welcomed) tx.set(welcomeRef, { uids: FieldValue.arrayUnion(uid) }, { merge: true });
     if (ntSet.size !== ntBefore) tx.set(ntRef, { chapters: [...ntSet] });
     return { group, level, levelBefore: group.level, totals, ntCount: ntSet.size, becameFull: isFull && !wasFull };
   });

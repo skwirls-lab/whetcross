@@ -84,6 +84,11 @@ export interface UserStats {
   lastActive: LocalDate | null;
   /** Every active day, sorted. The app recomputes the streak from this with today's date. */
   activeDays: LocalDate[];
+  /**
+   * Active days that were only logged more than STREAK.backfillDays after the fact. They count as active days but
+   * do not hold or repair a streak. Always a subset of activeDays; pass it to computeStreak with them.
+   */
+  lateDays?: LocalDate[];
   totalSeconds: number;
   totalSessions: number;
   /** Chapter readings, counting re-reads. */
@@ -100,6 +105,8 @@ export interface UserDay {
   seconds: number;
   sessions: number;
   qualifying: boolean;
+  /** Present (true) only when every qualifying session for the day was logged too late to count for the streak. */
+  late?: boolean;
   /** Chapter id -> times read that day. */
   chapters: Record<string, number>;
   byType: Partial<Record<SessionType, number>>;
@@ -124,6 +131,8 @@ export interface MemberIndex {
   groupIds: string[];
   churchIds: string[];
   friendCount: number;
+  /** Groups the user has asked to join and not yet heard back from. */
+  requestedGroupIds?: string[];
 }
 
 export interface Device {
@@ -268,7 +277,8 @@ export interface Group {
   churchPending: string | null;
   listedInChurch: boolean;
   approveJoins: boolean;
-  inviteCode: string | null;
+  /** Whether an invite link exists. The code itself is in groups/{gid}/private/invite, readable by leaders only. */
+  inviteEnabled: boolean;
   ownerUid: string;
   memberCount: number;
   xp: number;
@@ -283,7 +293,6 @@ export interface GroupMember {
   username: string;
   photoURL: string | null;
   joinedAt: Ts;
-  firstSessionAwarded?: boolean;
 }
 
 /** groups/{gid}/days/{date} — collective numbers only. */
@@ -314,12 +323,14 @@ export interface Church {
   statementOfFaith: string;
   verified: boolean;
   autoJoinFromGroups: boolean;
-  inviteCode: string | null;
+  /** Whether an invite link exists. The code itself is in churches/{cid}/private/invite, readable by admins only. */
+  inviteEnabled: boolean;
   memberCount: number;
   groupCount: number;
   totalXp: number;
   activeThisWeek: number;
-  createdBy: string;
+  /** Null once the creator's account has been deleted. */
+  createdBy: string | null;
   createdAt: Ts;
 }
 
@@ -428,7 +439,8 @@ export interface PlanRun {
   revision: number | null;
   dayCount: number;
   startDate: LocalDate;
-  startedBy: string;
+  /** Null once that leader's account has been deleted. */
+  startedBy: string | null;
   /** Day number -> how many members finished it. Counts only. */
   completedCounts: Record<string, number>;
   finishedCount: number;

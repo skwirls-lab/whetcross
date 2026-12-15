@@ -12,13 +12,19 @@ export const OPENROUTER_API_KEY = defineSecret('OPENROUTER_API_KEY');
 export const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 export const API_BIBLE_KEY = defineSecret('API_BIBLE_KEY');
 
-/** In the emulator and in tests, secrets are plain environment variables and may be missing. */
+/**
+ * In the emulator and in tests, secrets are plain environment variables and may be missing. A secret must exist
+ * to deploy, so an integration that is not in use is given the placeholder value "disabled": that reads as unset.
+ */
 export function secretValue(s: { value(): string }, envName: string): string {
+  let raw: string;
   try {
-    return s.value() || process.env[envName] || '';
+    raw = s.value() || process.env[envName] || '';
   } catch {
-    return process.env[envName] || '';
+    raw = process.env[envName] || '';
   }
+  const v = raw.trim();
+  return v.toLowerCase() === 'disabled' ? '' : v;
 }
 
 export const isEmulator = () => process.env.FUNCTIONS_EMULATOR === 'true';

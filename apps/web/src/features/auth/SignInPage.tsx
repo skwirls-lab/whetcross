@@ -36,7 +36,7 @@ export default function SignInPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 py-10">
+    <main id="main" className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 py-10">
       <Link to="/" className="mb-6 flex items-center gap-3">
         <Logo size={44} />
         <div>
@@ -91,6 +91,6 @@ export default function SignInPage() {
         By continuing you agree to the <Link className="underline" to="/terms">Terms</Link>, <Link className="underline" to="/privacy">Privacy Policy</Link>, and <Link className="underline" to="/guidelines">Community Guidelines</Link>.
       </p>
       <Link to="/read" className="mt-4 text-center text-sm font-medium text-accent">Just read the Bible →</Link>
-    </div>
+    </main>
   );
 }

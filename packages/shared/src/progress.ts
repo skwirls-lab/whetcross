@@ -10,7 +10,8 @@ import { computeStreak } from './streak';
 import type { Session, UserCoverage, UserDay, UserStats } from './types';
 import { ALL_CHAPTER_IDS, chapterId } from './versification';
 
-export type DaySession = Pick<Session, 'type' | 'durationSec' | 'passages' | 'title'> & { hour: number };
+/** `late`: logged too long after its date to count for the streak (see isLateBackfill). */
+export type DaySession = Pick<Session, 'type' | 'durationSec' | 'passages' | 'title'> & { hour: number; late?: boolean };
 
 export const emptyDay = (date: LocalDate): UserDay => ({ date, seconds: 0, sessions: 0, qualifying: false, chapters: {}, byType: {}, byHour: {} });
 
@@ -22,6 +23,7 @@ export const emptyStats = (): UserStats => ({
   graceDays: [],
   lastActive: null,
   activeDays: [],
+  lateDays: [],
   totalSeconds: 0,
   totalSessions: 0,
   totalChapters: 0,
@@ -34,11 +36,15 @@ export const emptyCoverage = (): UserCoverage => ({ chapters: {}, lastRead: {}, 
 /** Totals for one calendar day from that day's sessions. */
 export function summarizeDay(date: LocalDate, sessions: DaySession[]): UserDay {
   const day = emptyDay(date);
+  let onTime = false;
   for (const s of sessions) {
     const sec = Math.max(0, s.durationSec ?? 0);
     day.sessions++;
     day.seconds += sec;
-    if (isQualifying(s)) day.qualifying = true;
+    if (isQualifying(s)) {
+      day.qualifying = true;
+      if (!s.late) onTime = true;
+    }
     for (const c of chaptersForPassages(s.passages)) day.chapters[c] = (day.chapters[c] ?? 0) + 1;
     if (sec) {
       day.byType[s.type] = (day.byType[s.type] ?? 0) + sec;
@@ -46,6 +52,7 @@ export function summarizeDay(date: LocalDate, sessions: DaySession[]): UserDay {
       day.byHour[h] = (day.byHour[h] ?? 0) + sec;
     }
   }
+  if (day.qualifying && !onTime) day.late = true;
   return day;
 }
 
@@ -74,35 +81,8 @@ function timesThroughBible(chapters: Record<string, number>): number {
   return min;
 }
 
-/**
- * Replaces one day's contribution: subtracts `before`, adds `after`, and recomputes everything derived.
- * `today` is the user's current local date (the streak depends on it).
- */
-export function applyDay(stats: UserStats, coverage: UserCoverage, before: UserDay | null, after: UserDay, today: LocalDate): { stats: UserStats; coverage: UserCoverage } {
-  const s: UserStats = { ...emptyStats(), ...stats, secondsByType: { ...stats.secondsByType }, secondsByHour: [...(stats.secondsByHour?.length === 24 ? stats.secondsByHour : emptyStats().secondsByHour)], activeDays: [...(stats.activeDays ?? [])] };
-  const c: UserCoverage = { chapters: { ...coverage.chapters }, lastRead: { ...coverage.lastRead }, booksCompleted: { ...coverage.booksCompleted }, bibleCompletions: [...(coverage.bibleCompletions ?? [])] };
-  const old = before ?? emptyDay(after.date);
-
-  s.totalSeconds += after.seconds - old.seconds;
-  s.totalSessions += after.sessions - old.sessions;
-  s.totalChapters += sum(after.chapters) - sum(old.chapters);
-  addMap<SessionType>(s.secondsByType, old.byType, -1);
-  addMap<SessionType>(s.secondsByType, after.byType, 1);
-  for (const [h, v] of Object.entries(old.byHour)) s.secondsByHour[Number(h)] = Math.max(0, (s.secondsByHour[Number(h)] ?? 0) - v);
-  for (const [h, v] of Object.entries(after.byHour)) s.secondsByHour[Number(h)] = (s.secondsByHour[Number(h)] ?? 0) + v;
-
-  const active = new Set(s.activeDays);
-  if (after.qualifying) active.add(after.date);
-  else active.delete(after.date);
-  s.activeDays = [...active].sort();
-  const streak = computeStreak(s.activeDays, today);
-  s.currentStreak = streak.current;
-  s.longestStreak = streak.longest;
-  s.totalActiveDays = streak.totalActiveDays;
-  s.graceBanked = streak.graceBanked;
-  s.graceDays = streak.graceDays;
-  s.lastActive = streak.lastActive;
-
+/** Folds one day's change into coverage, in place. Exact only when days are folded in calendar order. */
+function foldCoverage(c: UserCoverage, old: UserDay, after: UserDay): void {
   const touchedBooks = new Set<BookId>();
   addMap(c.chapters, old.chapters, -1);
   addMap(c.chapters, after.chapters, 1);
@@ -121,6 +101,65 @@ export function applyDay(stats: UserStats, coverage: UserCoverage, before: UserD
     while (c.bibleCompletions.length < times) c.bibleCompletions.push(after.date);
     c.bibleCompletions.length = Math.min(c.bibleCompletions.length, times);
   }
+}
+
+/**
+ * Whether replacing `before` with `after` can leave the dated parts of coverage (last read, book and Bible
+ * completion dates) different from what a rebuild would compute. Folding a day in is exact only when nothing is
+ * taken away and nothing later has been recorded: removing a chapter from a day may move its last-read date back
+ * to an earlier day, and a chapter logged for an earlier date may complete a book that was really finished later.
+ * When this returns true, recompute coverage with `coverageFromDays`.
+ */
+export function coverageNeedsReplay(coverage: Pick<UserCoverage, 'lastRead'>, before: UserDay | null, after: UserDay): boolean {
+  const old = before?.chapters ?? {};
+  for (const id of Object.keys(old)) if (!after.chapters[id]) return true;
+  if (!Object.keys(after.chapters).some((id) => !old[id])) return false;
+  for (const d of Object.values(coverage.lastRead ?? {})) if (d > after.date) return true;
+  return false;
+}
+
+/** Coverage from scratch: every day folded in calendar order. This is what a full rebuild produces. */
+export function coverageFromDays(days: UserDay[]): UserCoverage {
+  const c = emptyCoverage();
+  for (const d of [...days].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) foldCoverage(c, emptyDay(d.date), d);
+  return c;
+}
+
+/**
+ * Replaces one day's contribution: subtracts `before`, adds `after`, and recomputes everything derived.
+ * `today` is the user's current local date (the streak depends on it). The returned coverage is exact unless
+ * `coverageNeedsReplay` says otherwise for this change.
+ */
+export function applyDay(stats: UserStats, coverage: UserCoverage, before: UserDay | null, after: UserDay, today: LocalDate): { stats: UserStats; coverage: UserCoverage } {
+  const s: UserStats = { ...emptyStats(), ...stats, secondsByType: { ...stats.secondsByType }, secondsByHour: [...(stats.secondsByHour?.length === 24 ? stats.secondsByHour : emptyStats().secondsByHour)], activeDays: [...(stats.activeDays ?? [])] };
+  const c: UserCoverage = { chapters: { ...coverage.chapters }, lastRead: { ...coverage.lastRead }, booksCompleted: { ...coverage.booksCompleted }, bibleCompletions: [...(coverage.bibleCompletions ?? [])] };
+  const old = before ?? emptyDay(after.date);
+
+  s.totalSeconds += after.seconds - old.seconds;
+  s.totalSessions += after.sessions - old.sessions;
+  s.totalChapters += sum(after.chapters) - sum(old.chapters);
+  addMap<SessionType>(s.secondsByType, old.byType, -1);
+  addMap<SessionType>(s.secondsByType, after.byType, 1);
+  for (const [h, v] of Object.entries(old.byHour)) s.secondsByHour[Number(h)] = Math.max(0, (s.secondsByHour[Number(h)] ?? 0) - v);
+  for (const [h, v] of Object.entries(after.byHour)) s.secondsByHour[Number(h)] = (s.secondsByHour[Number(h)] ?? 0) + v;
+
+  const active = new Set(s.activeDays);
+  if (after.qualifying) active.add(after.date);
+  else active.delete(after.date);
+  s.activeDays = [...active].sort();
+  const late = new Set((stats.lateDays ?? []).filter((d) => active.has(d)));
+  if (after.qualifying && after.late) late.add(after.date);
+  else late.delete(after.date);
+  s.lateDays = [...late].sort();
+  const streak = computeStreak(s.activeDays, today, s.lateDays);
+  s.currentStreak = streak.current;
+  s.longestStreak = streak.longest;
+  s.totalActiveDays = streak.totalActiveDays;
+  s.graceBanked = streak.graceBanked;
+  s.graceDays = streak.graceDays;
+  s.lastActive = streak.lastActive;
+
+  foldCoverage(c, old, after);
   return { stats: s, coverage: c };
 }
 

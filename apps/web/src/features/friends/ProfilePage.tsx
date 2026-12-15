@@ -113,7 +113,7 @@ export default function ProfilePage() {
         </Page>
       </>
     );
-  const streak = stats ? computeStreak(stats.activeDays ?? [], todayLocal()) : null;
+  const streak = stats ? computeStreak(stats.activeDays ?? [], todayLocal(), stats.lateDays ?? []) : null;
 
   return (
     <>

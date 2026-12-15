@@ -1,6 +1,9 @@
 import { STREAK } from './config';
 import { addDays, diffDays, type LocalDate } from './dates';
 
+/** Whether something logged on `loggedOn` for `date` came too late to count for the streak. */
+export const isLateBackfill = (date: LocalDate, loggedOn: LocalDate): boolean => diffDays(date, loggedOn) > STREAK.backfillDays;
+
 export interface StreakResult {
   current: number;
   longest: number;
@@ -20,13 +23,16 @@ export interface StreakResult {
  * - A missed day uses a banked grace day and the streak carries on; with none banked the streak resets.
  * - Today never counts as missed: the day is not over yet.
  * - The streak length counts active days only; grace days hold it but do not add to it.
+ * - `lateDays` are active days that were only logged more than `backfillDays` after the fact (§10.1). They count
+ *   toward the total, but for the streak they are still missed days: a late backfill does not repair it.
  */
-export function computeStreak(activeDays: Iterable<LocalDate>, today: LocalDate): StreakResult {
+export function computeStreak(activeDays: Iterable<LocalDate>, today: LocalDate, lateDays: Iterable<LocalDate> = []): StreakResult {
   const days = [...new Set(activeDays)].filter((d) => d <= today).sort();
+  const late = new Set(lateDays);
   const result: StreakResult = { current: 0, longest: 0, totalActiveDays: days.length, graceBanked: 0, graceDays: [], lastActive: days.at(-1) ?? null };
   if (!days.length) return result;
 
-  const active = new Set(days);
+  const active = new Set(days.filter((d) => !late.has(d)));
   let run = 0;
   let bank = 0;
   let pendingGrace: LocalDate[] = [];

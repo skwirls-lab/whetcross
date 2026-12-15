@@ -3,6 +3,7 @@ import { BOOKS, book } from './books';
 import { addDays } from './dates';
 import { applyDay, emptyCoverage, emptyStats, milestonesFor, summarizeDay, type DaySession } from './progress';
 import { rangeId, wholeChapters } from './refs';
+import { computeStreak, isLateBackfill } from './streak';
 import type { UserDay } from './types';
 
 const sess = (passages: string[], durationSec: number | null = 600, type: DaySession['type'] = 'bible', hour = 7): DaySession => ({ type, durationSec, passages, title: '', hour });
@@ -85,5 +86,61 @@ describe('applyDay', () => {
   it('does not complete a book from a partial chapter list', () => {
     const { coverage } = run([['2026-01-01', [sess(['RUT.1.1-RUT.3.18'])]]], '2026-01-01');
     expect(coverage.booksCompleted.RUT).toBeUndefined();
+  });
+});
+
+describe('late backfills (§10.1)', () => {
+  const late = (passages: string[]): DaySession => ({ ...sess(passages), late: true });
+  const A = '2026-03-01';
+  const day = (n: number) => addDays(A, n);
+
+  it('isLateBackfill: within two days repairs, after that it does not', () => {
+    expect(isLateBackfill(day(0), day(0))).toBe(false);
+    expect(isLateBackfill(day(0), day(2))).toBe(false);
+    expect(isLateBackfill(day(0), day(3))).toBe(true);
+    // Logging ahead of the date (the day has already turned somewhere) is never late.
+    expect(isLateBackfill(day(1), day(0))).toBe(false);
+  });
+
+  it('a day is late only when no qualifying session for it was logged in time', () => {
+    expect(summarizeDay(A, [late(['JHN.1.1'])])).toMatchObject({ qualifying: true, late: true });
+    expect(summarizeDay(A, [late(['JHN.1.1']), sess(['JHN.2.1'])])).not.toHaveProperty('late');
+    expect(summarizeDay(A, [sess(['JHN.1.1'])])).not.toHaveProperty('late');
+    // A session that does not qualify cannot rescue the day, and a day that is not active is not "late" either.
+    expect(summarizeDay(A, [late(['JHN.1.1']), sess([], 30, 'sermon')])).toMatchObject({ qualifying: true, late: true });
+    expect(summarizeDay(A, [{ ...sess([], 30, 'sermon'), late: true }])).not.toHaveProperty('late');
+  });
+
+  it('computeStreak: a late day counts as active but is still a missed day for the streak', () => {
+    const days = [day(0), day(1), day(2), day(3)];
+    expect(computeStreak(days, day(3))).toMatchObject({ current: 4, longest: 4, totalActiveDays: 4 });
+    expect(computeStreak(days, day(3), [day(1)])).toMatchObject({ current: 2, longest: 2, totalActiveDays: 4, lastActive: day(3) });
+    // With a grace day banked, the late day is covered by grace like any other missed day.
+    const long = Array.from({ length: 10 }, (_, i) => day(i));
+    expect(computeStreak(long, day(9), [day(8)])).toMatchObject({ current: 9, totalActiveDays: 10, graceDays: [day(8)], graceBanked: 0 });
+  });
+
+  it('a backfill within two days repairs a broken streak; a later one does not', () => {
+    const base: [string, DaySession[]][] = [[day(0), [sess(['JHN.1.1'])]], [day(2), [sess(['JHN.3.1'])]]];
+    expect(run(base, day(2)).stats).toMatchObject({ currentStreak: 1, totalActiveDays: 2 });
+    const repaired = run([...base, [day(1), [sess(['JHN.2.1'])]]], day(2)).stats;
+    expect(repaired).toMatchObject({ currentStreak: 3, longestStreak: 3, totalActiveDays: 3, lateDays: [] });
+    const tooLate = run([...base, [day(1), [late(['JHN.2.1'])]]], day(5)).stats;
+    expect(tooLate).toMatchObject({ longestStreak: 1, totalActiveDays: 3, activeDays: [day(0), day(1), day(2)], lateDays: [day(1)], totalSessions: 3 });
+  });
+
+  it('a late day stops being late when it gets an on-time session, and is forgotten when removed', () => {
+    const steps: [string, DaySession[]][] = [[day(0), [sess(['JHN.1.1'])]], [day(2), [sess(['JHN.3.1'])]], [day(1), [late(['JHN.2.1'])]]];
+    expect(run([...steps, [day(1), [late(['JHN.2.1']), sess(['JHN.2.2'])]]], day(2)).stats).toMatchObject({ lateDays: [], currentStreak: 3 });
+    const removed = run([...steps, [day(1), []]], day(2)).stats;
+    expect(removed).toMatchObject({ lateDays: [], activeDays: [day(0), day(2)], currentStreak: 1 });
+  });
+
+  it('gives the same result whatever order the days are applied in (incremental equals rebuild)', () => {
+    const steps: [string, DaySession[]][] = [[day(0), [sess(['JHN.1.1'])]], [day(1), [late(['JHN.2.1'])]], [day(2), [sess(['JHN.3.1'])]], [day(3), [sess(['JHN.4.1'])]], [day(4), [late(['JHN.5.1'])]]];
+    const forward = run(steps, day(6)).stats;
+    const backward = run([...steps].reverse(), day(6)).stats;
+    expect(backward).toEqual(forward);
+    expect(forward).toMatchObject({ lateDays: [day(1), day(4)], totalActiveDays: 5, longestStreak: 2 });
   });
 });

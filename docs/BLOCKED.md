@@ -42,7 +42,7 @@ Nothing here stops the app from running on the emulators.
 |---|---|
 | A declined join request leaves the leaders' notification in place. | Cosmetic; the notification links to a request that is gone. |
 | After someone deletes their account, old notification text other people received can still contain that person's display name. | Ids are removed everywhere; the text of past notices is not rewritten. |
-| A church whose only admin deletes their account is left without an admin. | A site admin can assign one (Admin > Users / Churches). |
+| A church whose only admin deletes their account is left without an admin. | The backend gives site admins church-admin rights on every church, but there is no screen for promoting a member from outside the church yet; it needs a small admin tool or a manual data fix. |
 | Leaving a group does not remove that day's contribution to the group. | The day's count stays as it was when they read. |
 | Verbatim Scripture typed by the AI model with no quotation marks cannot be detected by the shared validator. | The prompt forbids it and quoted text is stripped; passages are always rendered from the app's Bible data. Worth a spot check during the real-model evaluation. |
 | A per-user default for "show what I read" (passages) does not exist; the quick log has the toggle, auto-logged sittings share passages when shared. | Add a `sharePassages` setting if wanted. |

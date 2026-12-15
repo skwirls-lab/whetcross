@@ -36,10 +36,18 @@ action(
     let revision = 1;
     if (id) {
       const plan = await ownPlan(ctx, id);
-      const locked = plan.latestRevision === plan.liveRevision || plan.status === 'in_review' || plan.status === 'held';
+      // A revision that is live, or that a reviewer has already looked at, is never edited in place: the edit starts
+      // the next revision, so a decision about the reviewed one can only ever publish what was reviewed.
+      const reviewed = (plan as Plan & { review?: { revision?: number } }).review?.revision === plan.latestRevision;
+      const locked = plan.latestRevision === plan.liveRevision || reviewed || plan.status === 'in_review' || plan.status === 'held';
       ensure(plan.status !== 'in_review', 'failed-precondition', 'This is being reviewed right now. You can edit it again in a moment.');
+      // Held for a person: what they are reading must not change under them. The author edits again after the decision.
+      ensure(plan.status !== 'held', 'failed-precondition', 'This is waiting for a reviewer. You can edit it again once they have decided.');
       revision = locked ? plan.latestRevision + 1 : plan.latestRevision;
-      await planRef(id).update({ ...d.meta, dayCount: days.length, hasContent, latestRevision: revision, status: locked && plan.liveRevision !== null ? plan.status : 'draft', updatedAt: now(), ...(plan.liveRevision === null ? {} : { pendingMeta: d.meta }) });
+      // While a revision is live, readers keep seeing its title and length: the edit waits in pendingMeta and in the
+      // new revision until that revision is published.
+      const shown = plan.liveRevision === null ? { ...d.meta, dayCount: days.length, hasContent } : { pendingMeta: d.meta };
+      await planRef(id).update({ ...shown, latestRevision: revision, status: plan.latestRevision === plan.liveRevision ? plan.status : 'draft', updatedAt: now() });
     } else {
       const mine = await db.collection('plans').where('authorUid', '==', ctx.uid).count().get();
       ensure(mine.data().count < 200, 'resource-exhausted', 'You have reached the limit of 200 plans.');
@@ -52,7 +60,7 @@ action(
     const existing = await col.select().get();
     const ops: Op[] = days.map((day) => (b: FirebaseFirestore.WriteBatch) => b.set(col.doc(String(day.n)), day));
     for (const e of existing.docs) if (Number(e.id) > days.length) ops.push((b) => b.delete(e.ref));
-    ops.push((b) => b.set(planRef(id).collection('revisions').doc(String(revision)), { n: revision, meta: d.meta, dayCount: days.length, savedAt: now() }));
+    ops.push((b) => b.set(planRef(id).collection('revisions').doc(String(revision)), { n: revision, meta: d.meta, dayCount: days.length, hasContent, savedAt: now() }));
     await commitInChunks(ops);
     return { planId: id, revision };
   },
@@ -61,7 +69,7 @@ action(
 /** Makes the newest revision the one readers see. */
 export async function publishRevision(planId: string, revision: number, extra: Record<string, unknown> = {}) {
   const rev = (await planRef(planId).collection('revisions').doc(String(revision)).get()).data();
-  await planRef(planId).update({ ...(rev?.meta ?? {}), dayCount: rev?.dayCount ?? FieldValue.delete(), liveRevision: revision, status: 'published', rejectionReason: '', pendingMeta: FieldValue.delete(), updatedAt: now(), ...extra });
+  await planRef(planId).update({ ...(rev?.meta ?? {}), dayCount: rev?.dayCount ?? FieldValue.delete(), ...(typeof rev?.hasContent === 'boolean' ? { hasContent: rev.hasContent } : {}), liveRevision: revision, status: 'published', rejectionReason: '', pendingMeta: FieldValue.delete(), updatedAt: now(), ...extra });
 }
 
 action(

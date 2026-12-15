@@ -127,7 +127,9 @@ action('adminReviewDecision', z.object({ planId: idSchema, decision: z.enum(['ap
   ensure(d.decision === 'approve' || d.reason, 'invalid-argument', 'Give the author a reason.');
   const link = `/plans/${d.planId}`;
   if (d.decision === 'approve') {
-    await publishRevision(d.planId, plan.status === 'unpublished' && plan.liveRevision !== null ? plan.liveRevision : plan.latestRevision, { listed: true, reportCount: 0 });
+    // Publish what was actually reviewed, never a later edit that nobody has looked at.
+    const reviewed = plan.status === 'unpublished' && plan.liveRevision !== null ? plan.liveRevision : (plan.review?.revision ?? plan.latestRevision);
+    await publishRevision(d.planId, reviewed, { listed: true, reportCount: 0 });
     if (plan.authorUid) await notify(plan.authorUid, { type: 'plan_review', title: 'Your devotional is published', body: `“${plan.title}” is now in the public library.`, link, tag: `rv_${d.planId}` });
   } else {
     // A rejected new revision leaves any earlier approved revision in place, unless the item was pulled after reports.
@@ -135,7 +137,10 @@ action('adminReviewDecision', z.object({ planId: idSchema, decision: z.enum(['ap
     await ref.update({ status: d.decision === 'reject' ? 'rejected' : 'changes_requested', rejectionReason: d.reason, updatedAt: now(), ...(pulled ? { listed: false, liveRevision: null, featured: false } : {}) });
     if (plan.authorUid) await notify(plan.authorUid, { type: 'plan_review', title: d.decision === 'reject' ? 'Your devotional was not accepted' : 'Changes requested on your devotional', body: d.reason.slice(0, 160), link, tag: `rv_${d.planId}` });
   }
-  await ref.collection('reviews').add({ revision: plan.latestRevision, stage: 'human', verdict: d.decision, categories: [], findings: [], summary: d.reason, model: null, by: ctx.uid, createdAt: now() });
+  await ref.collection('reviews').add({ revision: plan.review?.revision ?? plan.latestRevision, stage: 'human', verdict: d.decision, categories: [], findings: [], summary: d.reason, model: null, by: ctx.uid, createdAt: now() });
+  // The decision answers the reports that led here, so they stop counting toward the unpublish threshold.
+  const reported = await db.collection('reports').where('targetPath', '==', `plans/${d.planId}`).where('status', '==', 'open').get();
+  await Promise.all(reported.docs.map((r) => r.ref.update({ status: 'resolved', resolvedBy: ctx.uid, resolvedAt: now() })));
   const open = await db.collection('adminQueue').where('planId', '==', d.planId).where('status', '==', 'open').get();
   await Promise.all(open.docs.map((q) => q.ref.update({ status: 'done' })));
 });

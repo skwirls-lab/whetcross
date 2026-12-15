@@ -7,7 +7,7 @@ import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import type { Post, Session, UserSettings } from '@app/shared';
-import { checkRate, fail, runAction } from './core';
+import { assertActiveAccount, checkRate, fail, runAction } from './core';
 import { API_BIBLE_KEY, OPENROUTER_API_KEY, RESEND_API_KEY } from './params';
 
 // Registering handlers is a side effect of importing these modules.
@@ -40,6 +40,8 @@ export const api = onCall({ enforceAppCheck, secrets: [RESEND_API_KEY], maxInsta
 
 export const aiAssistant = onCall({ enforceAppCheck, secrets: [OPENROUTER_API_KEY, RESEND_API_KEY], maxInstances: 5, timeoutSeconds: 300 }, async (req) => {
   if (!req.auth) fail('unauthenticated', 'Sign in to continue.');
+  // The assistant costs money per request: it is for people with a finished, unsuspended account, like `api`.
+  await assertActiveAccount(req.auth.uid, req.auth.token.admin === true);
   await checkRate(req.auth.uid, 'ai', [30, 600]);
   const body = (req.data ?? {}) as { kind?: string };
   if (body.kind === 'check') {
@@ -73,26 +75,33 @@ export const postWritten = onDocumentWritten('posts/{id}', async (e) => {
 
 const created = (e: { data?: { before: { exists: boolean }; after: { exists: boolean; data(): any } } }) => (e.data && !e.data.before.exists && e.data.after.exists ? e.data.after.data() : null);
 
+const commentOf = (e: { document: string; data?: { after: { exists: boolean; data(): any } } }) => ({ path: e.document, data: e.data?.after.exists ? e.data.after.data() : undefined });
+
 export const postCommentWritten = onDocumentWritten('posts/{id}/comments/{cid}', async (e) => {
-  await onCommentWritten(`posts/${e.params.id}`, created(e));
+  await onCommentWritten(`posts/${e.params.id}`, created(e), commentOf(e));
 });
 
 export const prayerCommentWritten = onDocumentWritten('prayerRequests/{id}/comments/{cid}', async (e) => {
-  await onCommentWritten(`prayerRequests/${e.params.id}`, created(e));
+  await onCommentWritten(`prayerRequests/${e.params.id}`, created(e), commentOf(e));
 });
 
 export const announcementCommentWritten = onDocumentWritten('churches/{cid}/announcements/{id}/comments/{mid}', async (e) => {
-  await onCommentWritten(`churches/${e.params.cid}/announcements/${e.params.id}`, null);
+  await onCommentWritten(`churches/${e.params.cid}/announcements/${e.params.id}`, null, commentOf(e));
+});
+
+// Plan discussion comments have no counter to keep; this only corrects the author's name and photo.
+export const planCommentWritten = onDocumentWritten('groups/{gid}/planRuns/{rid}/days/{n}/comments/{cid}', async (e) => {
+  await onCommentWritten('', null, commentOf(e));
 });
 
 export const reactionWritten = onDocumentWritten('posts/{id}/reactions/{uid}', async (e) => {
   const c = created(e);
-  await onReactionWritten(`posts/${e.params.id}`, c ? { uid: e.params.uid, type: c.type } : null);
+  await onReactionWritten(`posts/${e.params.id}`, c ? { uid: e.params.uid, type: c.type } : null, { uid: e.params.uid, exists: Boolean(e.data?.after.exists) });
 });
 
 export const announcementReactionWritten = onDocumentWritten('churches/{cid}/announcements/{id}/reactions/{uid}', async (e) => {
   const c = created(e);
-  await onReactionWritten(`churches/${e.params.cid}/announcements/${e.params.id}`, c ? { uid: e.params.uid, type: c.type } : null);
+  await onReactionWritten(`churches/${e.params.cid}/announcements/${e.params.id}`, c ? { uid: e.params.uid, type: c.type } : null, { uid: e.params.uid, exists: Boolean(e.data?.after.exists) });
 });
 
 export const planWritten = onDocumentWritten({ document: 'plans/{id}', secrets: [OPENROUTER_API_KEY, RESEND_API_KEY], timeoutSeconds: 540, maxInstances: 3 }, async (e) => {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defaultSettings, displayNameSchema, LIMITS, timeZoneSchema, usernameSchema, type UserProfile } from '@app/shared';
-import { action, auth, db, deleteQuery, deleteTree, ensure, fail, friendUids, getMemberIndex, getProfile, now, Timestamp, FieldValue, isBlockedEitherWay, friendshipId } from './core';
+import { FieldPath } from 'firebase-admin/firestore';
+import { action, auth, db, deleteQuery, deleteTree, ensure, fail, friendUids, getMemberIndex, getProfile, now, publicUser, Timestamp, FieldValue, isBlockedEitherWay, friendshipId } from './core';
 import { ADMIN_EMAILS } from './params';
 import { leaveGroupInternal } from './groups';
 import { leaveChurchInternal } from './churches';
@@ -128,7 +129,9 @@ action('blockUser', z.object({ uid: z.string().min(1).max(128), block: z.boolean
   ensure(d.uid !== ctx.uid, 'invalid-argument', 'You cannot block yourself.');
   const ref = db.doc(`blocks/${ctx.uid}_${d.uid}`);
   if (!d.block) return void (await ref.delete());
-  await ref.set({ blocker: ctx.uid, blocked: d.uid, createdAt: now() });
+  // The name is kept on the block so the blocker can still recognise who to unblock; the profile itself is hidden both ways.
+  const blockedName = (await getProfile(d.uid))?.displayName ?? null;
+  await ref.set({ blocker: ctx.uid, blocked: d.uid, blockedName, createdAt: now() });
   // Blocking ends a friendship and clears pending requests in both directions.
   const fid = friendshipId(ctx.uid, d.uid);
   if ((await db.doc(`friendships/${fid}`).get()).exists) {
@@ -136,6 +139,7 @@ action('blockUser', z.object({ uid: z.string().min(1).max(128), block: z.boolean
     await Promise.all([ctx.uid, d.uid].map((u) => db.doc(`users/${u}/private/memberIndex`).set({ friendCount: FieldValue.increment(-1) }, { merge: true })));
   }
   await Promise.all([db.doc(`friendRequests/${ctx.uid}_${d.uid}`).delete(), db.doc(`friendRequests/${d.uid}_${ctx.uid}`).delete()]);
+  await Promise.all([db.doc(`users/${ctx.uid}/notifications/fr_${d.uid}`).delete(), db.doc(`users/${d.uid}/notifications/fr_${ctx.uid}`).delete()]);
   await Promise.all([deleteQuery(db.collection(`users/${ctx.uid}/feed`).where('authorUid', '==', d.uid)), deleteQuery(db.collection(`users/${d.uid}/feed`).where('authorUid', '==', ctx.uid))]);
 });
 
@@ -168,6 +172,11 @@ action('exportMyData', z.object({}), { rate: [5, 3600] }, async (ctx) => {
     prayerRequests: await Promise.all((await u.collection('prayerFeed').where('mine', '==', true).get()).docs.map(async (e) => ({ id: e.id, ...(toJson((await db.doc(`prayerRequests/${e.id}`).get()).data() ?? {}) as object) }))),
     plans: await dump(db.collection('plans').where('authorUid', '==', ctx.uid)),
     aiThreads: await Promise.all(threads.docs.map(async (t) => ({ id: t.id, ...(toJson(t.data()) as object), messages: await dump(t.ref.collection('messages').orderBy('createdAt')) }))),
+    // Comments carry their path, since the same id can occur under different posts.
+    comments: (await db.collectionGroup('comments').where('authorUid', '==', ctx.uid).get()).docs.map((d) => ({ id: d.id, path: d.ref.path, ...(toJson(d.data()) as object) })),
+    friends: (await Promise.all((await friendUids(ctx.uid)).map(async (f) => ({ uid: f, profile: await getProfile(f) })))).map((f) => (f.profile ? publicUser(f.uid, f.profile) : { uid: f.uid })),
+    devices: await dump(u.collection('devices')),
+    notifications: await dump(u.collection('notifications')),
   };
 });
 
@@ -175,27 +184,101 @@ action('exportMyData', z.object({}), { rate: [5, 3600] }, async (ctx) => {
 export async function deleteAccountData(uid: string, keepPublicPlans: boolean) {
   const profile = await getProfile(uid);
   const idx = await getMemberIndex(uid);
-  for (const g of idx.groupIds) await leaveGroupInternal(g, uid, { deleting: true }).catch((e) => console.error('leave group', g, e));
-  for (const c of idx.churchIds) await leaveChurchInternal(c, uid).catch((e) => console.error('leave church', c, e));
+  const userRef = db.doc(`users/${uid}`);
+  const attempt = async (what: string, fn: () => Promise<unknown>) => fn().catch((e) => console.error('delete account:', what, e));
+  const del = async (q: FirebaseFirestore.Query) => {
+    const snap = await q.get();
+    for (const d of snap.docs) await deleteTree(d.ref);
+  };
+
+  // The profile and the username go first. From here on the session and post triggers see that the account is gone
+  // and leave its derived data alone, instead of writing it back while it is being removed.
+  const first = db.batch();
+  first.delete(userRef);
+  if (profile) first.delete(db.doc(`usernames/${profile.usernameLower}`));
+  await first.commit();
+
+  // Their prayer requests go while their groups and friendships still exist: those are how the copies in other
+  // people's lists are found.
+  const myPrayers = await db.collection(`users/${uid}/prayerFeed`).where('mine', '==', true).get();
+  for (const e of myPrayers.docs) await attempt('prayer request', () => deletePrayerInternal(e.id));
+
+  // Things in other people's spaces that can only be found from this account's own records.
+  const enrollments = await userRef.collection('enrollments').get();
+  for (const e of enrollments.docs) {
+    const x = e.data() as { runId?: string | null; groupId?: string | null; completedDays?: number[]; finishedAt?: unknown };
+    if (!x.runId || !x.groupId) continue;
+    const patch: Record<string, unknown> = { joinedCount: FieldValue.increment(-1) };
+    for (const day of x.completedDays ?? []) patch[`completedCounts.${day}`] = FieldValue.increment(-1);
+    if (x.finishedAt) patch.finishedCount = FieldValue.increment(-1);
+    await attempt('plan run counts', () => db.doc(`groups/${x.groupId}/planRuns/${x.runId}`).update(patch));
+  }
+  const reacted = await userRef.collection('reacted').get();
+  for (const r of reacted.docs) await attempt('reaction', () => db.doc(r.data().path as string).delete());
+  const prayed = await userRef.collection('prayedLog').get();
+  for (const p of prayed.docs) {
+    // The prayer still happened, so the count stays; only the name comes off it.
+    await attempt('prayed marker', async () => {
+      const marks = await db.collection(`prayerRequests/${p.id}/prayed`).where('uid', '==', uid).get();
+      await Promise.all(marks.docs.map((m) => m.ref.update({ uid: null, name: null, photoURL: null })));
+    });
+  }
+  const { clearJoinRequest } = await import('./groups');
+  for (const g of idx.requestedGroupIds ?? []) await attempt('join request', () => clearJoinRequest(g, uid));
+
+  for (const g of idx.groupIds) {
+    const groupRef = db.doc(`groups/${g}`);
+    await attempt('group internals', async () => {
+      // Which days they were active on is kept only as a count from here on.
+      const internal = await groupRef.collection('internal').get();
+      await Promise.all(
+        internal.docs.map((d) => {
+          const x = d.data();
+          if (x.members && uid in (x.members as object)) return d.ref.update(new FieldPath('members', uid), FieldValue.delete());
+          if (Array.isArray(x.uids) && x.uids.includes(uid)) return d.ref.update({ uids: FieldValue.arrayRemove(uid) });
+          return null;
+        }),
+      );
+      const runs = await groupRef.collection('planRuns').where('startedBy', '==', uid).get();
+      await Promise.all(runs.docs.map((r) => r.ref.update({ startedBy: null })));
+    });
+    await attempt('leave group', () => leaveGroupInternal(g, uid, { deleting: true }));
+  }
+  for (const c of idx.churchIds) {
+    await attempt('announcements', () => del(db.collection(`churches/${c}/announcements`).where('authorUid', '==', uid)));
+    await attempt('leave church', () => leaveChurchInternal(c, uid));
+  }
+  await attempt('churches created', async () => {
+    const made = await db.collection('churches').where('createdBy', '==', uid).get();
+    await Promise.all(made.docs.map((c) => c.ref.update({ createdBy: null })));
+  });
 
   const friends = await friendUids(uid);
   await Promise.all(friends.map((f) => db.doc(`users/${f}/private/memberIndex`).set({ friendCount: FieldValue.increment(-1) }, { merge: true })));
+  // Friends' feeds and inboxes: once the friendship is gone, the post trigger no longer knows to look there.
+  for (const f of friends) {
+    await attempt('friend feed', () => deleteQuery(db.collection(`users/${f}/feed`).where('authorUid', '==', uid)));
+    await attempt('friend notices', () => deleteQuery(db.collection(`users/${f}/notifications`).where('link', '==', `/u/${uid}`)));
+    await attempt('friend request notice', () => db.doc(`users/${f}/notifications/fr_${uid}`).delete());
+  }
+  const asked = await db.collection('friendRequests').where('from', '==', uid).get();
+  await Promise.all(asked.docs.map((r) => db.doc(`users/${r.data().to}/notifications/fr_${uid}`).delete()));
   await deleteQuery(db.collection('friendships').where('uids', 'array-contains', uid));
   await deleteQuery(db.collection('friendRequests').where('from', '==', uid));
   await deleteQuery(db.collection('friendRequests').where('to', '==', uid));
   await deleteQuery(db.collection('blocks').where('blocker', '==', uid));
   await deleteQuery(db.collection('blocks').where('blocked', '==', uid));
+  await deleteQuery(db.collection('nudges').where('from', '==', uid));
+  await deleteQuery(db.collection('nudges').where('to', '==', uid));
 
-  const del = async (q: FirebaseFirestore.Query) => {
-    const snap = await q.get();
-    for (const d of snap.docs) await deleteTree(d.ref);
-  };
   await del(db.collection('sessions').where('uid', '==', uid));
   await del(db.collection('posts').where('authorUid', '==', uid));
-  const myPrayers = await db.collection(`users/${uid}/prayerFeed`).where('mine', '==', true).get();
-  for (const e of myPrayers.docs) await deletePrayerInternal(e.id).catch((err) => console.error('prayer', e.id, err));
   await deleteQuery(db.collectionGroup('comments').where('authorUid', '==', uid));
-  await deleteQuery(db.collection('reports').where('reporter', '==', uid));
+  // Reports they made, and reports about them or their things (which are gone now), with their admin queue entries.
+  for (const field of ['reporter', 'targetOwner']) {
+    const reports = await db.collection('reports').where(field, '==', uid).get();
+    await Promise.all(reports.docs.flatMap((r) => [r.ref.delete(), db.doc(`adminQueue/rep_${r.id}`).delete()]));
+  }
 
   const plans = await db.collection('plans').where('authorUid', '==', uid).get();
   for (const p of plans.docs) {
@@ -203,12 +286,20 @@ export async function deleteAccountData(uid: string, keepPublicPlans: boolean) {
     if (keepPublicPlans && d.scope === 'public' && d.status === 'published') await p.ref.update({ authorUid: null, authorName: 'A former member' });
     else await deleteTree(p.ref);
   }
-  if (profile) await db.doc(`usernames/${profile.usernameLower}`).delete();
-  await deleteTree(db.doc(`users/${uid}`));
+  await db.doc(`reminders/${uid}`).delete();
+  await db.doc('adminData/admins').set({ uids: FieldValue.arrayRemove(uid) }, { merge: true });
+  await deleteTree(userRef);
   await auth.deleteUser(uid).catch(() => {});
-  await db.doc('adminData/counters').set({ users: FieldValue.increment(-1) }, { merge: true });
+  // Rate-limit counters are keyed by uid; this call's own counter is among them.
+  await deleteQuery(db.collection('rateLimits').where(FieldPath.documentId(), '>=', `${uid}_`).where(FieldPath.documentId(), '<', `${uid}_`));
+  if (profile) await db.doc('adminData/counters').set({ users: FieldValue.increment(-1) }, { merge: true });
 }
 
 action('deleteAccount', z.object({ confirm: z.literal('DELETE'), keepPublicPlans: z.boolean().default(false) }), { onboarded: false, rate: [3, 3600] }, async (ctx, d) => {
   await deleteAccountData(ctx.uid, d.keepPublicPlans);
+});
+
+/** Ends every session of this account on every device: refresh tokens issued before now stop working. */
+action('signOutEverywhere', z.object({}), { onboarded: false, rate: [10, 3600] }, async (ctx) => {
+  await auth.revokeRefreshTokens(ctx.uid);
 });

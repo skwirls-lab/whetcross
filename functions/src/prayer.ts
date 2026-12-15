@@ -14,7 +14,7 @@ import { canModerateGroup } from './social';
 type Op = (b: FirebaseFirestore.WriteBatch) => void;
 type Aud = { groupIds: string[]; churchIds: string[]; friends: boolean };
 
-async function authorOf(id: string): Promise<string | null> {
+export async function authorOf(id: string): Promise<string | null> {
   return ((await db.doc(`prayerRequests/${id}/private/author`).get()).data()?.uid as string | undefined) ?? null;
 }
 
@@ -121,9 +121,9 @@ action('markPrayerAnswered', z.object({ id: idSchema, note: z.string().trim().ma
   await ref.update({ status: 'answered', answeredNote: d.note, lastActivityAt: now() });
   await syncIndexes(d.id, ctx.uid, req, { ...req, status: 'answered' });
   // A celebration post goes to the same people, unless the author declines or asked anonymously.
-  if (d.celebrate && !req.anonymous && (req.groupIds.length || req.friends)) {
+  if (d.celebrate && !req.anonymous && (req.groupIds.length || req.churchIds.length || req.friends)) {
     const p = (await getProfile(ctx.uid))!;
-    await db.doc(`posts/pa_${d.id}`).set({ authorUid: ctx.uid, authorName: p.displayName, authorPhoto: p.photoURL, kind: 'prayer_answered', text: d.note || 'A prayer was answered. Thank you for praying.', emoji: '🙌', prayerId: d.id, groupIds: req.groupIds, churchIds: [], friends: req.friends, reactionCounts: {}, commentCount: 0, createdAt: now(), updatedAt: now() });
+    await db.doc(`posts/pa_${d.id}`).set({ authorUid: ctx.uid, authorName: p.displayName, authorPhoto: p.photoURL, kind: 'prayer_answered', text: d.note || 'A prayer was answered. Thank you for praying.', emoji: '🙌', prayerId: d.id, groupIds: req.groupIds, churchIds: req.churchIds ?? [], friends: req.friends, reactionCounts: {}, commentCount: 0, createdAt: now(), updatedAt: now() });
   }
   const prayed = await ref.collection('prayed').select('uid').limit(300).get();
   const who = [...new Set(prayed.docs.map((x) => x.data().uid as string | null).filter((u): u is string => Boolean(u) && u !== ctx.uid))];
@@ -138,16 +138,35 @@ export async function deletePrayerInternal(id: string) {
   await db.recursiveDelete(ref);
 }
 
-action('deletePrayer', z.object({ id: idSchema, groupId: idSchema.optional() }), {}, async (ctx, d) => {
+/**
+ * Takes a request out of some of its audiences (a leader or church admin moderating their own space). The request
+ * is deleted only when nobody is left to see it. Returns false if it was not shared with any of them.
+ */
+export async function removePrayerFromAudiences(id: string, drop: { groupIds?: string[]; churchIds?: string[] }): Promise<boolean> {
+  const ref = db.doc(`prayerRequests/${id}`);
+  const [snap, author] = await Promise.all([ref.get(), authorOf(id)]);
+  const req = snap.data() as PrayerRequest | undefined;
+  if (!req) return false;
+  const after = { ...req, groupIds: req.groupIds.filter((g) => !(drop.groupIds ?? []).includes(g)), churchIds: (req.churchIds ?? []).filter((c) => !(drop.churchIds ?? []).includes(c)) };
+  if (after.groupIds.length === req.groupIds.length && after.churchIds.length === (req.churchIds ?? []).length) return false;
+  if (!author || (!after.groupIds.length && !after.friends && !after.churchIds.length) || (req.anonymous && !after.groupIds.length)) {
+    await deletePrayerInternal(id);
+    return true;
+  }
+  await ref.update({ groupIds: after.groupIds, churchIds: after.churchIds });
+  await syncIndexes(id, author, req, after);
+  return true;
+}
+
+action('deletePrayer', z.object({ id: idSchema, groupId: idSchema.optional(), churchId: idSchema.optional() }), {}, async (ctx, d) => {
   const author = await authorOf(d.id);
   if (author === ctx.uid || ctx.admin) return void (await deletePrayerInternal(d.id));
-  const snap = await db.doc(`prayerRequests/${d.id}`).get();
-  const req = snap.data() as PrayerRequest | undefined;
-  ensure(req && author && d.groupId && req.groupIds.includes(d.groupId) && (await canModerateGroup(ctx, d.groupId)), 'permission-denied', 'You cannot remove this request.');
-  const after = { ...req, groupIds: req.groupIds.filter((g) => g !== d.groupId) };
-  if (!after.groupIds.length && !after.friends && !after.churchIds.length) return void (await deletePrayerInternal(d.id));
-  await snap.ref.update({ groupIds: after.groupIds });
-  await syncIndexes(d.id, author, req, after);
+  // A group leader or a church admin removes it from their own group or church only.
+  const req = (await db.doc(`prayerRequests/${d.id}`).get()).data() as PrayerRequest | undefined;
+  const viaGroup = Boolean(req && d.groupId && req.groupIds.includes(d.groupId) && (await canModerateGroup(ctx, d.groupId)));
+  const viaChurch = Boolean(req && d.churchId && (req.churchIds ?? []).includes(d.churchId) && (await db.doc(`churches/${d.churchId}/members/${ctx.uid}`).get()).data()?.role === 'admin');
+  ensure(viaGroup || viaChurch, 'permission-denied', 'You cannot remove this request.');
+  await removePrayerFromAudiences(d.id, { groupIds: viaGroup ? [d.groupId!] : [], churchIds: viaChurch ? [d.churchId!] : [] });
 });
 
 /** Removes one group or church from everything a user asked prayer for there (they left, or were removed). */
@@ -172,7 +191,11 @@ export async function removePrayerAudience(uid: string, where: { groupId?: strin
     const ops: Op[] = [];
     for (const e of seen.docs) {
       const x = e.data() as { mine?: boolean; groupIds: string[]; friends: boolean };
-      if (!x.mine && !x.friends && !x.groupIds.some((g) => g !== where.groupId && idx.groupIds.includes(g))) ops.push((b) => b.delete(e.ref));
+      if (x.mine || x.groupIds.some((g) => g !== where.groupId && idx.groupIds.includes(g))) continue;
+      // "Shared with friends" keeps it only for people who really are the author's friends.
+      const author = x.friends ? await authorOf(e.id) : null;
+      if (author && (await areFriends(uid, author))) continue;
+      ops.push((b) => b.delete(e.ref));
     }
     await commitInChunks(ops);
   }

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { LIMITS, idSchema, type Plan, type ReportTargetType } from '@app/shared';
 import { FieldValue, action, auth, db, ensure, getProfile, now } from './core';
 import { notify, notifyMany } from './notify';
-import { RESEND_API_KEY, SUPPORT_EMAIL, secretValue } from './params';
+import { RESEND_API_KEY, SUPPORT_EMAIL, isEmulator, secretValue } from './params';
 
 export async function adminUids(): Promise<string[]> {
   return ((await db.doc('adminData/admins').get()).data()?.uids as string[] | undefined) ?? [];
@@ -14,7 +14,11 @@ export async function adminUids(): Promise<string[]> {
 export async function emailSupport(subject: string, text: string) {
   const to = SUPPORT_EMAIL.value();
   const key = secretValue(RESEND_API_KEY, 'RESEND_API_KEY');
-  if (!to || !key) return;
+  // Never from the emulator: tests and local runs must not reach outside services.
+  if (!to || !key || isEmulator()) {
+    console.log(JSON.stringify({ event: 'email_skipped', reason: !to ? 'no support address' : !key ? 'email key unset or disabled' : 'emulator', subject }));
+    return;
+  }
   try {
     await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -58,17 +62,24 @@ action(
     ensure(target.exists, 'not-found', 'That item is no longer there.');
     const data = target.data()!;
     const parts = d.targetPath.split('/');
-    const groupId = parts[0] === 'groups' ? parts[1]! : (d.groupId && ((data.groupIds as string[] | undefined) ?? []).includes(d.groupId) ? d.groupId : (((data.groupIds as string[] | undefined) ?? [])[0] ?? null));
-    const churchId = parts[0] === 'churches' ? parts[1]! : null;
+    // A comment has no audience of its own: it belongs to the groups and churches its post or request was shared with.
+    const home = d.targetType === 'comment' && (parts[0] === 'posts' || parts[0] === 'prayerRequests') ? ((await db.doc(`${parts[0]}/${parts[1]}`).get()).data() ?? {}) : data;
+    const shared = (k: 'groupIds' | 'churchIds') => (d.targetType === 'plan' ? [] : ((home[k] as string[] | undefined) ?? []));
+    const groupIds = parts[0] === 'groups' ? [parts[1]!] : shared('groupIds');
+    const churchIds = parts[0] === 'churches' ? [parts[1]!] : shared('churchIds');
+    // The first is the one the reporter was looking at, when they said so.
+    const groupId = d.groupId && groupIds.includes(d.groupId) ? d.groupId : (groupIds[0] ?? null);
+    const churchId = churchIds[0] ?? null;
     // One report per person per item.
     const id = createHash('sha256').update(`${ctx.uid}:${d.targetPath}`).digest('hex').slice(0, 32);
     const created = await db
       .doc(`reports/${id}`)
-      .create({ reporter: ctx.uid, targetType: d.targetType, targetPath: d.targetPath, targetOwner: (data.authorUid as string | null | undefined) ?? (d.targetType === 'profile' ? parts[1]! : null), groupId, churchId, reason: d.reason, status: 'open', createdAt: now() })
+      .create({ reporter: ctx.uid, targetType: d.targetType, targetPath: d.targetPath, targetOwner: (data.authorUid as string | null | undefined) ?? (d.targetType === 'profile' ? parts[1]! : null), groupId, churchId, groupIds, churchIds, reason: d.reason, status: 'open', createdAt: now() })
       .then(() => true, () => false);
     if (!created) return { already: true };
 
-    const count = (await db.collection('reports').where('targetPath', '==', d.targetPath).count().get()).data().count;
+    // Open reports only: ones an admin or leader has already dealt with do not count against the item again.
+    const count = (await db.collection('reports').where('targetPath', '==', d.targetPath).where('status', '==', 'open').count().get()).data().count;
     const summary = `Reported ${d.targetType}: “${d.reason.slice(0, 200)}”`;
 
     if (d.targetType === 'plan') {
@@ -83,10 +94,13 @@ action(
     }
     // Route to the people who can act: group leaders, church admins, and always the app admins.
     const to = new Set<string>();
-    if (groupId && d.targetType !== 'plan') for (const m of (await db.collection(`groups/${groupId}/members`).where('role', 'in', ['owner', 'leader']).get()).docs) to.add(m.id);
-    if (churchId) for (const m of (await db.collection(`churches/${churchId}/members`).where('role', '==', 'admin').get()).docs) to.add(m.id);
-    to.delete(ctx.uid);
-    await notifyMany([...to], { type: 'report', title: 'Something was reported', body: summary, link: groupId ? `/groups/${groupId}?tab=reports` : `/churches/${churchId}?tab=reports`, tag: `rep_${id}` });
+    const tell = async (members: FirebaseFirestore.Query, link: string) => {
+      const uids = (await members.get()).docs.map((m) => m.id).filter((u) => u !== ctx.uid && !to.has(u));
+      uids.forEach((u) => to.add(u));
+      await notifyMany(uids, { type: 'report', title: 'Something was reported', body: summary, link, tag: `rep_${id}` });
+    };
+    for (const g of groupIds) await tell(db.collection(`groups/${g}/members`).where('role', 'in', ['owner', 'leader']), `/groups/${g}?tab=reports`);
+    for (const c of churchIds) await tell(db.collection(`churches/${c}/members`).where('role', '==', 'admin'), `/churches/${c}?tab=reports`);
     await alertAdmins('New report', summary, `rep_${id}`, { kind: 'report', path: d.targetPath, link: '/admin?tab=reports' });
     return { already: false };
   },
@@ -94,19 +108,25 @@ action(
 
 /** Leaders see open reports about content in their group or church. */
 action('listReports', z.object({ groupId: idSchema.optional(), churchId: idSchema.optional() }), {}, async (ctx, d) => {
-  let q: FirebaseFirestore.Query = db.collection('reports').where('status', '==', 'open');
+  const open = db.collection('reports').where('status', '==', 'open');
+  let q: FirebaseFirestore.Query = open;
+  // Reports name every group and church the item was shared with; older ones named only the first.
+  let also: FirebaseFirestore.Query | null = null;
   if (d.groupId) {
     const role = (await db.doc(`groups/${d.groupId}/members/${ctx.uid}`).get()).data()?.role;
     ensure(ctx.admin || role === 'owner' || role === 'leader', 'permission-denied', 'Only group leaders can see reports.');
-    q = q.where('groupId', '==', d.groupId);
+    q = open.where('groupIds', 'array-contains', d.groupId);
+    also = open.where('groupId', '==', d.groupId);
   } else if (d.churchId) {
     ensure(ctx.admin || (await db.doc(`churches/${d.churchId}/members/${ctx.uid}`).get()).data()?.role === 'admin', 'permission-denied', 'Only church admins can see reports.');
-    q = q.where('churchId', '==', d.churchId);
+    q = open.where('churchIds', 'array-contains', d.churchId);
+    also = open.where('churchId', '==', d.churchId);
   } else ensure(ctx.admin, 'permission-denied', 'Administrators only.');
-  const snap = await q.limit(100).get();
+  const found = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+  for (const x of [q, also]) if (x) for (const r of (await x.limit(100).get()).docs) found.set(r.id, r);
   return {
     reports: await Promise.all(
-      snap.docs.map(async (r) => {
+      [...found.values()].slice(0, 100).map(async (r) => {
         const x = r.data();
         const t = (await db.doc(x.targetPath).get()).data();
         return { id: r.id, targetType: x.targetType, targetPath: x.targetPath, reason: x.reason, createdAt: x.createdAt?.toMillis?.() ?? 0, preview: t ? String(t.text ?? t.title ?? t.name ?? t.displayName ?? '').slice(0, 300) : null, authorName: t ? String(t.authorName ?? t.displayName ?? '') : '' };
@@ -119,32 +139,53 @@ action('resolveReport', z.object({ id: idSchema, remove: z.boolean().default(fal
   const ref = db.doc(`reports/${d.id}`);
   const r = (await ref.get()).data();
   ensure(r, 'not-found', 'That report is no longer there.');
-  let allowed = ctx.admin;
-  if (!allowed && r.groupId) allowed = ['owner', 'leader'].includes((await db.doc(`groups/${r.groupId}/members/${ctx.uid}`).get()).data()?.role);
-  if (!allowed && r.churchId) allowed = (await db.doc(`churches/${r.churchId}/members/${ctx.uid}`).get()).data()?.role === 'admin';
-  ensure(allowed, 'permission-denied', 'You cannot resolve this report.');
+  const groupIds = [...new Set([...((r.groupIds as string[] | undefined) ?? []), ...(r.groupId ? [r.groupId as string] : [])])];
+  const churchIds = [...new Set([...((r.churchIds as string[] | undefined) ?? []), ...(r.churchId ? [r.churchId as string] : [])])];
+  // The groups and churches this person may moderate, out of the ones the item was shared with.
+  const myGroups: string[] = [];
+  const myChurches: string[] = [];
+  if (!ctx.admin) {
+    for (const g of groupIds) if (['owner', 'leader'].includes((await db.doc(`groups/${g}/members/${ctx.uid}`).get()).data()?.role)) myGroups.push(g);
+    for (const c of churchIds) if ((await db.doc(`churches/${c}/members/${ctx.uid}`).get()).data()?.role === 'admin') myChurches.push(c);
+  }
+  ensure(ctx.admin || myGroups.length || myChurches.length, 'permission-denied', 'You cannot resolve this report.');
+  const type = r.targetType as ReportTargetType;
+  const path = r.targetPath as string;
   if (d.remove) {
-    const type = r.targetType as ReportTargetType;
-    const path = r.targetPath as string;
     if (type === 'comment' || type === 'announcement') await db.recursiveDelete(db.doc(path));
     else if (type === 'post') {
       // A leader removes the post from their group; an admin removes it everywhere.
       const snap = await db.doc(path).get();
       if (snap.exists) {
-        const groupIds = ctx.admin ? [] : ((snap.data()!.groupIds as string[]) ?? []).filter((g) => g !== r.groupId);
-        if (snap.id.startsWith('s_')) await db.doc(`sessions/${snap.id.slice(2)}`).update(ctx.admin ? { groupIds, friends: false } : { groupIds }).catch(() => {});
-        if (!groupIds.length && (ctx.admin || !snap.data()!.friends)) await db.recursiveDelete(snap.ref);
-        else await snap.ref.update({ groupIds });
+        ensure(ctx.admin || myGroups.length, 'permission-denied', 'Only a group leader or an administrator can remove this.');
+        const left = ctx.admin ? [] : ((snap.data()!.groupIds as string[]) ?? []).filter((g) => !myGroups.includes(g));
+        if (snap.id.startsWith('s_')) await db.doc(`sessions/${snap.id.slice(2)}`).update(ctx.admin ? { groupIds: left, friends: false } : { groupIds: left }).catch(() => {});
+        if (!left.length && (ctx.admin || (!snap.data()!.friends && !((snap.data()!.churchIds as string[] | undefined) ?? []).length))) await db.recursiveDelete(snap.ref);
+        else await snap.ref.update({ groupIds: left });
       }
     } else if (type === 'prayer') {
-      const { deletePrayerInternal } = await import('./prayer');
-      ensure(ctx.admin || r.groupId, 'permission-denied', 'Only an administrator can remove this.');
-      await deletePrayerInternal(path.split('/')[1]!);
+      // An admin removes the request altogether. A leader or church admin takes it out of their own group or church;
+      // the other audiences it was shared with keep it.
+      const { authorOf, deletePrayerInternal, removePrayerFromAudiences } = await import('./prayer');
+      if (ctx.admin || (await authorOf(path.split('/')[1]!)) === ctx.uid) await deletePrayerInternal(path.split('/')[1]!);
+      else await removePrayerFromAudiences(path.split('/')[1]!, { groupIds: myGroups, churchIds: myChurches });
     } else ensure(ctx.admin && false, 'failed-precondition', 'Use the admin tools to act on this kind of item.');
   }
   const same = await db.collection('reports').where('targetPath', '==', r.targetPath).get();
-  await Promise.all(same.docs.map((x) => x.ref.update({ status: 'resolved', resolvedBy: ctx.uid, resolvedAt: now() })));
-  await db.doc(`adminQueue/rep_${d.id}`).set({ status: 'done' }, { merge: true }).catch(() => {});
+  // A leader answers for their own group or church. If the item is still there for other groups or churches, the
+  // reports stay open for those; otherwise they are closed, along with their entries in the admin queue.
+  const stillThere = type === 'post' || type === 'prayer' ? (await db.doc(path).get()).exists : !d.remove;
+  await Promise.all(
+    same.docs.map(async (x) => {
+      const data = x.data();
+      const g = [...new Set([...((data.groupIds as string[] | undefined) ?? []), ...(data.groupId ? [data.groupId as string] : [])])].filter((id) => !myGroups.includes(id));
+      const c = [...new Set([...((data.churchIds as string[] | undefined) ?? []), ...(data.churchId ? [data.churchId as string] : [])])].filter((id) => !myChurches.includes(id));
+      const others = !ctx.admin && (type === 'post' || type === 'prayer') && stillThere && d.remove && (g.length > 0 || c.length > 0);
+      if (others) return void (await x.ref.update({ groupIds: g, churchIds: c, groupId: g[0] ?? null, churchId: c[0] ?? null }));
+      await x.ref.update({ status: 'resolved', resolvedBy: ctx.uid, resolvedAt: now() });
+      await db.doc(`adminQueue/rep_${x.id}`).set({ status: 'done' }, { merge: true }).catch(() => {});
+    }),
+  );
 });
 
 // ---------- admin tools ----------

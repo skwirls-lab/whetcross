@@ -81,6 +81,20 @@ export default defineConfig({
       devOptions: { enabled: false },
     }),
   ],
-  build: { target: 'es2022', sourcemap: false },
+  build: {
+    target: 'es2022',
+    sourcemap: false,
+    rollupOptions: {
+      output: {
+        // Keep the large, rarely-changing libraries in their own files so app updates do not re-download them.
+        manualChunks(id: string) {
+          if (id.includes('node_modules/@firebase/firestore') || id.includes('node_modules/firebase/firestore')) return 'firestore';
+          if (id.includes('node_modules/@firebase') || id.includes('node_modules/firebase')) return 'firebase';
+          if (id.includes('node_modules/react') || id.includes('node_modules/scheduler')) return 'react';
+          return undefined;
+        },
+      },
+    },
+  },
   server: { port: 5173, strictPort: true },
 });

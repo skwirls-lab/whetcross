@@ -6,7 +6,7 @@ import { AI, BRAND, LIMITS, type NotificationPrefs } from '@app/shared';
 import { Button, Card, Field, Input, SectionTitle, Select, Sheet, Textarea, Toggle, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { auth, call, db, errorMessage } from '@/lib/firebase';
-import { useProfile } from '@/lib/data';
+
 import { useQuery } from '@/lib/hooks';
 import { PUSH_HELP, disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { deviceTimeZone, updateSettings, useSession } from '@/lib/session';
@@ -90,7 +90,7 @@ function NotificationsSection() {
           <Toggle label="Daily reminder" description="A gentle invitation, skipped when you have already read." checked={n.dailyReminder} onChange={(dailyReminder) => set({ dailyReminder })} />
           <div className="flex items-center justify-between gap-4 py-2">
             <label htmlFor="reminder-time" className="text-[15px] text-ink">Reminder time</label>
-            <Input id="reminder-time" type="time" step={900} className="!w-36" value={timeValue(n.reminderMinutes)} onChange={(e) => e.target.value && set({ reminderMinutes: Math.round(toMinutes(e.target.value) / 15) * 15 % 1440 })} />
+            <Input id="reminder-time" type="time" step={900} className="!w-32 shrink-0" value={timeValue(n.reminderMinutes)} onChange={(e) => e.target.value && set({ reminderMinutes: Math.round(toMinutes(e.target.value) / 15) * 15 % 1440 })} />
           </div>
           <Toggle label="Plan reminders" description="Today’s reading for plans you are doing." checked={n.planReminder} onChange={(planReminder) => set({ planReminder })} />
           <Toggle label="Verse of the day" checked={n.verseOfDay} onChange={(verseOfDay) => set({ verseOfDay })} />
@@ -105,11 +105,11 @@ function NotificationsSection() {
         <div className="mt-2 border-t border-line pt-2">
           <Toggle label="Quiet hours" description="No notifications between these times." checked={quiet} onChange={(on) => set(on ? { quietStart: 21 * 60, quietEnd: 7 * 60 } : { quietStart: null, quietEnd: null })} />
           {quiet && (
-            <div className="flex items-center gap-3 py-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
               <label className="text-sm text-muted" htmlFor="quiet-from">From</label>
-              <Input id="quiet-from" type="time" className="!w-32" value={timeValue(n.quietStart!)} onChange={(e) => e.target.value && set({ quietStart: toMinutes(e.target.value) })} />
+              <Input id="quiet-from" type="time" className="!w-28" value={timeValue(n.quietStart!)} onChange={(e) => e.target.value && set({ quietStart: toMinutes(e.target.value) })} />
               <label className="text-sm text-muted" htmlFor="quiet-to">to</label>
-              <Input id="quiet-to" type="time" className="!w-32" value={timeValue(n.quietEnd!)} onChange={(e) => e.target.value && set({ quietEnd: toMinutes(e.target.value) })} />
+              <Input id="quiet-to" type="time" className="!w-28" value={timeValue(n.quietEnd!)} onChange={(e) => e.target.value && set({ quietEnd: toMinutes(e.target.value) })} />
             </div>
           )}
         </div>
@@ -118,11 +118,10 @@ function NotificationsSection() {
   );
 }
 
-function BlockedRow({ uid }: { uid: string }) {
-  const p = useProfile(uid);
+function BlockedRow({ uid, name }: { uid: string; name?: string | null }) {
   return (
     <li className="flex items-center justify-between gap-3 py-2">
-      <span className="text-[15px] text-ink">{p ? `${p.displayName} (@${p.username})` : 'Someone'}</span>
+      <span className="text-[15px] text-ink">{name || 'Someone you blocked'}</span>
       <Button size="sm" variant="secondary" onClick={() => void call('blockUser', { uid, block: false }).catch((e) => toastError(errorMessage(e)))}>Unblock</Button>
     </li>
   );
@@ -132,7 +131,7 @@ function AccountSection() {
   const user = useSession((s) => s.user)!;
   const ent = useSession((s) => s.entitlement);
   const nav = useNavigate();
-  const blocks = useQuery<{ blocked: string }>(query(collection(db, 'blocks'), where('blocker', '==', user.uid)), `blocks:${user.uid}`);
+  const blocks = useQuery<{ blocked: string; blockedName?: string | null }>(query(collection(db, 'blocks'), where('blocker', '==', user.uid)), `blocks:${user.uid}`);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmText, setConfirmText] = useState('');
@@ -216,7 +215,7 @@ function AccountSection() {
         {(blocks?.length ?? 0) > 0 && (
           <div className="border-t border-line pt-2">
             <p className="text-sm font-medium text-ink">Blocked people</p>
-            <ul className="divide-y divide-line">{blocks!.map((b) => <BlockedRow key={b.id} uid={b.blocked} />)}</ul>
+            <ul className="divide-y divide-line">{blocks!.map((b) => <BlockedRow key={b.id} uid={b.blocked} name={b.blockedName} />)}</ul>
           </div>
         )}
         <div className="border-t border-line pt-3">

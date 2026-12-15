@@ -110,7 +110,7 @@ export function Chip({ active, children, className, ...rest }: ButtonHTMLAttribu
       type="button"
       aria-pressed={active}
       {...rest}
-      className={cx('h-9 shrink-0 rounded-full border px-3 text-sm transition', active ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-surface text-ink hover:bg-accent-soft', className)}
+      className={cx('h-9 max-w-full shrink-0 truncate rounded-full border px-3 text-sm transition', active ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-surface text-ink hover:bg-accent-soft', className)}
     >
       {children}
     </button>

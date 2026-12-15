@@ -44,22 +44,22 @@ async function remindUser(uid: string, when: Date) {
       const day = diffDays(e.startDate, today) + 1;
       if (day < 1 || day > e.dayCount || e.completedDays.includes(day)) continue;
       const d = await planDayFor(e, day);
-      await notify(uid, { type: 'plan_reminder', title: `${e.planTitle}: day ${day}`, body: d?.passages.length ? `Today's reading: ${fmt(d.passages)}` : (d?.title || 'Today’s reading is ready when you are.'), link: `/plans/run/${doc.id}`, pref: 'planReminder', pushOnly: true, tag: `plan_${doc.id}` });
+      await notify(uid, { type: 'plan_reminder', title: `${e.planTitle}: day ${day}`, body: d?.passages.length ? `Today's reading: ${fmt(d.passages)}` : (d?.title || 'Today’s reading is ready when you are.'), link: `/plans/run/${doc.id}`, pref: 'planReminder', optIn: true, tag: `plan_${doc.id}` });
       planSent = true;
     }
   }
   if (n.dailyReminder && !activeToday && !planSent) {
-    await notify(uid, { type: 'reminder', title: 'A few minutes in the Word?', body: 'Your Bible is ready whenever you are.', link: '/read', pref: 'dailyReminder', pushOnly: true, tag: 'daily' });
+    await notify(uid, { type: 'reminder', title: 'A few minutes in the Word?', body: 'Your Bible is ready whenever you are.', link: '/read', pref: 'dailyReminder', optIn: true, tag: 'daily' });
   }
   if (n.verseOfDay) {
     const r = parseRangeId(verseOfDay(today));
-    if (r) await notify(uid, { type: 'votd', title: 'Verse of the day', body: fmt([verseOfDay(today)]), link: '/?votd=1', pref: 'verseOfDay', pushOnly: true, tag: 'votd' });
+    if (r) await notify(uid, { type: 'votd', title: 'Verse of the day', body: fmt([verseOfDay(today)]), link: '/?votd=1', pref: 'verseOfDay', optIn: true, tag: 'votd' });
   }
   if (n.groupDigest) {
     const since = Timestamp.fromMillis(when.getTime() - 86400_000);
     const recent = await db.collection(`users/${uid}/feed`).where('createdAt', '>', since).limit(50).get();
     const count = recent.docs.filter((d) => d.data().authorUid !== uid && (d.data().groupIds ?? []).length).length;
-    if (count > 0) await notify(uid, { type: 'digest', title: 'From your groups', body: count === 1 ? 'There is 1 new post since yesterday.' : `There are ${count} new posts since yesterday.`, link: '/', pref: 'groupDigest', pushOnly: true, tag: 'digest' });
+    if (count > 0) await notify(uid, { type: 'digest', title: 'From your groups', body: count === 1 ? 'There is 1 new post since yesterday.' : `There are ${count} new posts since yesterday.`, link: '/', pref: 'groupDigest', optIn: true, tag: 'digest' });
   }
   // Personal prayer list reminders: daily items every day, weekly items on the weekday they were added.
   if (n.prayer) {
@@ -69,7 +69,7 @@ async function remindUser(uid: string, when: Date) {
       if (x.remind === 'daily') return true;
       return x.remind === 'weekly' && x.createdAt && weekdayIndex(toLocalDate((x.createdAt as Timestamp).toDate(), s.timeZone)) === weekdayIndex(today);
     }).length;
-    if (due > 0) await notify(uid, { type: 'prayer_reminder', title: 'Time to pray', body: due === 1 ? 'One item on your prayer list is waiting.' : `${due} items on your prayer list are waiting.`, link: '/prayer?tab=list', pref: 'prayer', pushOnly: true, tag: 'prayer_list' });
+    if (due > 0) await notify(uid, { type: 'prayer_reminder', title: 'Time to pray', body: due === 1 ? 'One item on your prayer list is waiting.' : `${due} items on your prayer list are waiting.`, link: '/prayer?tab=list', pref: 'prayer', optIn: true, tag: 'prayer_list' });
   }
 }
 

@@ -115,8 +115,9 @@ async function main() {
   }
 
   // A group with three members, joined through its invite link.
-  const group = await api<{ id: string }>('ruth', 'createGroup', { name: 'Tuesday Morning Group', description: 'Reading through John together.', emoji: '🌅', color: 'amber', timeZone: TZ });
-  const invite = (await db.doc(`groups/${group.id}`).get()).data()?.inviteCode as string;
+  const group = await api<{ id: string; inviteCode: string }>('ruth', 'createGroup', { name: 'Tuesday Morning Group', description: 'Reading through John together.', emoji: '🌅', color: 'amber', timeZone: TZ });
+  // The code is not on the group document (members can read that); creating the group returns it.
+  const invite = group.inviteCode;
   for (const other of ['sam', 'lydia'] as const) await api(other, 'joinByInvite', { code: invite });
 
   // A church that the group belongs to.

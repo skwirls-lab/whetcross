@@ -28,6 +28,9 @@ async function backfillFriendFeed(viewer: string, author: string) {
   await commitInChunks(posts.docs.map((p) => (b) => b.set(db.doc(`users/${viewer}/feed/${p.id}`), feedEntry(p.id, p.data() as Post), { merge: true })));
 }
 
+/** A friend request that has been answered or withdrawn no longer needs its notice in the recipient's inbox. */
+export const clearFriendRequestNotice = (from: string, to: string) => db.doc(`users/${to}/notifications/fr_${from}`).delete().catch(() => {});
+
 async function acceptFriend(me: string, other: string) {
   const fid = friendshipId(me, other);
   const created = await db.runTransaction(async (tx) => {
@@ -39,6 +42,7 @@ async function acceptFriend(me: string, other: string) {
     for (const u of [me, other]) tx.set(db.doc(`users/${u}/private/memberIndex`), { friendCount: FieldValue.increment(1) }, { merge: true });
     return true;
   });
+  await Promise.all([clearFriendRequestNotice(other, me), clearFriendRequestNotice(me, other)]);
   if (!created) return;
   await Promise.all([backfillFriendFeed(me, other), backfillFriendFeed(other, me)]);
   const p = await getProfile(me);
@@ -48,12 +52,16 @@ async function acceptFriend(me: string, other: string) {
 action('respondFriendRequest', z.object({ from: z.string().min(1).max(128), accept: z.boolean() }), { rate: [120, 3600] }, async (ctx, d) => {
   const ref = db.doc(`friendRequests/${d.from}_${ctx.uid}`);
   ensure((await ref.get()).exists, 'not-found', 'That request is no longer there.');
-  if (!d.accept) return void (await ref.delete());
+  if (!d.accept) {
+    await ref.delete();
+    return void (await clearFriendRequestNotice(d.from, ctx.uid));
+  }
   await acceptFriend(ctx.uid, d.from);
 });
 
 action('cancelFriendRequest', z.object({ to: z.string().min(1).max(128) }), {}, async (ctx, d) => {
   await db.doc(`friendRequests/${ctx.uid}_${d.to}`).delete();
+  await clearFriendRequestNotice(ctx.uid, d.to);
 });
 
 export async function pruneFeedAfterLosingAccess(viewer: string, where: FirebaseFirestore.Query) {
@@ -61,8 +69,8 @@ export async function pruneFeedAfterLosingAccess(viewer: string, where: Firebase
   const snap = await where.get();
   const ops: ((b: FirebaseFirestore.WriteBatch) => void)[] = [];
   for (const d of snap.docs) {
-    const e = d.data() as FeedEntry & { groupIds?: string[]; friends?: boolean };
-    const viaGroup = (e.groupIds ?? []).some((g) => idx.groupIds.includes(g));
+    const e = d.data() as FeedEntry & { groupIds?: string[]; churchIds?: string[]; friends?: boolean };
+    const viaGroup = (e.groupIds ?? []).some((g) => idx.groupIds.includes(g)) || (e.churchIds ?? []).some((c) => (idx.churchIds ?? []).includes(c));
     const viaFriend = e.friends && e.authorUid !== 'system' && (await areFriends(viewer, e.authorUid));
     if (!viaGroup && !viaFriend && e.authorUid !== viewer) ops.push((b) => b.delete(d.ref));
   }
@@ -157,13 +165,15 @@ async function deleteQueryUpdate(q: FirebaseFirestore.Query) {
   await commitInChunks(snap.docs.map((doc) => (b) => b.update(doc.ref, { pinned: false })));
 }
 
-const feedEntry = (postId: string, p: Post) => ({ postId, authorUid: p.authorUid, createdAt: p.createdAt ?? now(), groupIds: p.groupIds ?? [], friends: Boolean(p.friends) });
+const feedEntry = (postId: string, p: Post) => ({ postId, authorUid: p.authorUid, createdAt: p.createdAt ?? now(), groupIds: p.groupIds ?? [], churchIds: p.churchIds ?? [], friends: Boolean(p.friends) });
 
 async function audienceUsers(p: Post): Promise<Set<string>> {
   const users = new Set<string>();
   if (p.authorUid !== 'system') users.add(p.authorUid);
   if (p.friends && p.authorUid !== 'system') for (const f of await friendUids(p.authorUid)) users.add(f);
   for (const g of p.groupIds ?? []) for (const m of (await db.collection(`groups/${g}/members`).select().get()).docs) users.add(m.id);
+  // Only answered-prayer posts reach a church, and only the church the request was shared with.
+  for (const c of p.churchIds ?? []) for (const m of (await db.collection(`churches/${c}/members`).select().limit(2000).get()).docs) users.add(m.id);
   if (p.authorUid !== 'system') {
     const [a, b] = await Promise.all([db.collection('blocks').where('blocker', '==', p.authorUid).get(), db.collection('blocks').where('blocked', '==', p.authorUid).get()]);
     for (const d of a.docs) users.delete(d.data().blocked);
@@ -174,7 +184,7 @@ async function audienceUsers(p: Post): Promise<Set<string>> {
 
 /** Firestore trigger body for posts/{id}: keeps the group and home feeds in step with the post's audience. */
 export async function onPostWritten(postId: string, before: Post | undefined, after: Post | undefined) {
-  const same = before && after && JSON.stringify([before.groupIds, before.friends]) === JSON.stringify([after.groupIds, after.friends]);
+  const same = before && after && JSON.stringify([before.groupIds, before.churchIds ?? [], before.friends]) === JSON.stringify([after.groupIds, after.churchIds ?? [], after.friends]);
   if (same) return;
   const [was, is] = await Promise.all([before ? audienceUsers(before) : new Set<string>(), after ? audienceUsers(after) : new Set<string>()]);
   const ops: ((b: FirebaseFirestore.WriteBatch) => void)[] = [];
@@ -193,7 +203,7 @@ export async function onPostWritten(postId: string, before: Post | undefined, af
     // Opt-in "new post in my group" pushes. Off by default to keep things quiet.
     const what = after.kind === 'session' && after.session?.passages?.length ? `read ${after.session.passages.map((p) => parseRangeId(p)).filter((r) => r !== null).map((r) => formatRange(r, { short: true })).join('; ')}` : 'shared something';
     const others = [...is].filter((u) => u !== after.authorUid).slice(0, 200);
-    await Promise.all(others.map((u) => notify(u, { type: 'group_post', title: after.authorName, body: `${after.authorName} ${what}.`, link: `/post/${postId}`, pref: 'groupPosts', pushOnly: true, tag: `post_${postId}` })));
+    await Promise.all(others.map((u) => notify(u, { type: 'group_post', title: after.authorName, body: `${after.authorName} ${what}.`, link: `/post/${postId}`, pref: 'groupPosts', optIn: true, tag: `post_${postId}` })));
   }
 }
 
@@ -202,7 +212,17 @@ export async function onPostWritten(postId: string, before: Post | undefined, af
 export type Commentable = 'posts' | 'prayerRequests';
 
 /** Recounts comments under a parent and notifies its author about a new one. Counting keeps replays harmless. */
-export async function onCommentWritten(parentPath: string, created: { authorUid: string; authorName: string; text: string } | null) {
+export async function onCommentWritten(parentPath: string, created: { authorUid: string; authorName: string; text: string } | null, comment?: { path: string; data: { authorUid?: string; authorName?: string; authorPhoto?: string | null } | undefined }) {
+  // The name and photo on a comment come from the client. Replace them with the author's real ones if they differ
+  // (the corrected write runs this again, finds them equal, and stops).
+  if (comment?.data?.authorUid) {
+    const p = await getProfile(comment.data.authorUid);
+    if (p && (comment.data.authorName !== p.displayName || (comment.data.authorPhoto ?? null) !== (p.photoURL ?? null))) {
+      await db.doc(comment.path).update({ authorName: p.displayName, authorPhoto: p.photoURL ?? null }).catch(() => {});
+      if (created) created = { ...created, authorName: p.displayName };
+    }
+  }
+  if (!parentPath) return;
   const parent = db.doc(parentPath);
   const snap = await parent.get();
   if (!snap.exists) return;
@@ -218,8 +238,16 @@ export async function onCommentWritten(parentPath: string, created: { authorUid:
   }
 }
 
-export async function onReactionWritten(parentPath: string, created: { uid: string; type: string } | null) {
+/** Where a user's own record of one reaction lives. Reaction documents carry no uid field to search by. */
+export const reactedRef = (uid: string, parentPath: string) => db.doc(`users/${uid}/reacted/${parentPath.replace(/\//g, '__')}`);
+
+export async function onReactionWritten(parentPath: string, created: { uid: string; type: string } | null, who?: { uid: string; exists: boolean }) {
   const ref = db.doc(parentPath);
+  // Keep the reactor's own list of what they reacted to, so the reactions can be removed with their account.
+  if (who) {
+    if (!who.exists) await reactedRef(who.uid, parentPath).delete();
+    else if ((await db.doc(`users/${who.uid}`).get()).exists) await reactedRef(who.uid, parentPath).set({ path: `${parentPath}/reactions/${who.uid}`, at: now() });
+  }
   const snap = await ref.get();
   if (!snap.exists) return;
   const all = await ref.collection('reactions').get();

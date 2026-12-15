@@ -8,12 +8,15 @@ export interface Notice {
   title: string;
   body: string;
   link: string;
-  /** Which preference switch governs the push. In-app notifications are always recorded. */
+  /** Which preference switch governs the push. In-app notifications are recorded either way, unless `optIn`. */
   pref?: keyof NotificationPrefs;
   /** Replaces an earlier notification with the same tag on the device, and the same id in the list. */
   tag?: string;
-  /** Skip the in-app record (used for reminders that are only useful as a push). */
-  pushOnly?: boolean;
+  /**
+   * Reminders and other things a person switches on for themselves: with the preference off there is nothing to
+   * tell them at all. With it on, the in-app record is written like any other, so every push has one (§14.1).
+   */
+  optIn?: boolean;
 }
 
 function inQuietHours(p: NotificationPrefs, tz: string): boolean {
@@ -25,13 +28,14 @@ function inQuietHours(p: NotificationPrefs, tz: string): boolean {
 /** Records an in-app notification and, if the user's preferences allow, sends a push to their devices. */
 export async function notify(uid: string, n: Notice): Promise<void> {
   try {
-    if (!n.pushOnly) {
-      const ref = n.tag ? db.doc(`users/${uid}/notifications/${n.tag.replace(/[^\w-]/g, '_')}`) : db.collection(`users/${uid}/notifications`).doc();
-      await ref.set({ type: n.type, title: n.title, body: n.body, link: n.link, read: false, createdAt: now() });
-    }
     const settings = withSettingsDefaults((await db.doc(`users/${uid}/private/settings`).get()).data() as UserSettings | undefined);
     const prefs = settings.notifications;
-    if (n.pref && prefs[n.pref] === false) return;
+    const allowed = !n.pref || prefs[n.pref] !== false;
+    if (n.optIn && !allowed) return;
+    // The same tag replaces the earlier record instead of piling up.
+    const ref = n.tag ? db.doc(`users/${uid}/notifications/${n.tag.replace(/[^\w-]/g, '_')}`) : db.collection(`users/${uid}/notifications`).doc();
+    await ref.set({ type: n.type, title: n.title, body: n.body, link: n.link, read: false, createdAt: now() });
+    if (!allowed) return;
     if (inQuietHours(prefs, settings.timeZone)) return;
     const devices = await db.collection(`users/${uid}/devices`).get();
     if (devices.empty || isEmulator()) return;

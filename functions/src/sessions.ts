@@ -1,7 +1,7 @@
 /** Everything that follows from a session being created, edited, or deleted (§6.4). */
 import { z } from 'zod';
-import { XP, applyDay, book, chaptersForPassages, diffDays, emptyCoverage, emptyStats, isBookId, isLocalDate, isQualifying, localMinutes, milestonesFor, summarizeDay, toLocalDate, type DaySession, type Session, type UserCoverage, type UserDay, type UserStats } from '@app/shared';
-import { action, db, deleteQuery, getMemberIndex, getProfile, getSettings, now } from './core';
+import { STREAK, XP, applyDay, book, chaptersForPassages, coverageFromDays, coverageNeedsReplay, diffDays, emptyCoverage, emptyStats, isBookId, isLocalDate, isQualifying, localMinutes, milestonesFor, summarizeDay, toLocalDate, type DaySession, type Session, type UserCoverage, type UserDay, type UserStats } from '@app/shared';
+import { action, auth, db, deleteQuery, getMemberIndex, getProfile, getSettings, now } from './core';
 import { setContribution, type Contribution } from './groupProgress';
 
 type SessionDoc = Session & { id: string };
@@ -11,11 +11,14 @@ function hourOf(s: Session, tz: string): number {
   return t ? Math.floor(localMinutes(t.toDate(), tz) / 60) : 12;
 }
 
-/** Sessions dated more than two days before they were logged earn nothing for groups (§11.1). */
-function backdatedForGroups(s: Session, tz: string): boolean {
+/** How many days after its own date a session was logged. */
+function daysLate(s: Session, tz: string): number {
   const created = s.createdAt ? toLocalDate(s.createdAt.toDate(), tz) : s.localDate;
-  return diffDays(s.localDate, created) > XP.backdateDays;
+  return diffDays(s.localDate, created);
 }
+
+/** Sessions dated more than two days before they were logged earn nothing for groups (§11.1). */
+const backdatedForGroups = (s: Session, tz: string): boolean => daysLate(s, tz) > XP.backdateDays;
 
 /**
  * Recomputes one user's totals for one calendar day from that day's sessions, then updates stats, coverage,
@@ -32,17 +35,30 @@ export async function syncUserDay(uid: string, date: string): Promise<void> {
   const q = db.collection('sessions').where('uid', '==', uid).where('localDate', '==', date);
 
   const out = await db.runTransaction(async (tx) => {
-    const [sessSnap, statsSnap, covSnap, daySnap] = await Promise.all([tx.get(q), tx.get(statsRef), tx.get(covRef), tx.get(dayRef)]);
+    const [sessSnap, statsSnap, covSnap, daySnap, profileSnap] = await Promise.all([tx.get(q), tx.get(statsRef), tx.get(covRef), tx.get(dayRef), tx.get(db.doc(`users/${uid}`))]);
+    // An account that is gone (or being deleted) has no progress to keep: writing here would undo the deletion.
+    if (!profileSnap.exists) return null;
     const sessions = sessSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Session) }));
-    const after = summarizeDay(date, sessions.map((s): DaySession => ({ type: s.type, durationSec: s.durationSec, passages: s.passages ?? [], title: s.title ?? '', hour: hourOf(s, tz) })));
+    // A day logged more than two days late still counts as an active day, but does not repair the streak (§10.1).
+    const after = summarizeDay(date, sessions.map((s): DaySession => ({ type: s.type, durationSec: s.durationSec, passages: s.passages ?? [], title: s.title ?? '', hour: hourOf(s, tz), late: daysLate(s, tz) > STREAK.backfillDays })));
     const before = daySnap.exists ? (daySnap.data() as UserDay) : null;
-    const { stats, coverage } = applyDay({ ...emptyStats(), ...(statsSnap.data() as UserStats | undefined) }, { ...emptyCoverage(), ...(covSnap.data() as UserCoverage | undefined) }, before, after, today);
+    const covBefore = { ...emptyCoverage(), ...(covSnap.data() as UserCoverage | undefined) };
+    const applied = applyDay({ ...emptyStats(), ...(statsSnap.data() as UserStats | undefined) }, covBefore, before, after, today);
+    const stats = applied.stats;
+    let coverage = applied.coverage;
+    // Removing chapters, or logging for an earlier date, can move "last read" and completion dates in ways a
+    // single day's delta cannot express. Then coverage is recomputed from every day, exactly as a rebuild does.
+    if (coverageNeedsReplay(covBefore, before, after)) {
+      const others = (await tx.get(db.collection(`users/${uid}/days`))).docs.map((d) => d.data() as UserDay).filter((d) => d.date !== date);
+      coverage = coverageFromDays(after.sessions > 0 ? [...others, after] : others);
+    }
     tx.set(statsRef, { ...stats, updatedAt: now() });
     tx.set(covRef, { ...coverage, updatedAt: now() });
     if (after.sessions > 0) tx.set(dayRef, after);
     else tx.delete(dayRef);
     return { sessions, stats, coverage };
   });
+  if (!out) return;
 
   await awardMilestones(uid, out.stats, out.coverage);
 
@@ -62,7 +78,7 @@ export async function syncUserDay(uid: string, date: string): Promise<void> {
           return isBookId(b) && book(b).testament === 'NT';
         }),
       };
-      return setContribution(gid, date, uid, c).catch((e) => console.error('group contribution', gid, e));
+      return setContribution(gid, date, uid, c, today).catch((e) => console.error('group contribution', gid, e));
     }),
   );
 }
@@ -82,6 +98,9 @@ export async function syncSessionPost(id: string, s: SessionDoc | null): Promise
   const [profile, idx] = await Promise.all([getProfile(s.uid), getMemberIndex(s.uid)]);
   const groupIds = (s.groupIds ?? []).filter((g) => idx.groupIds.includes(g));
   if (!profile || (!groupIds.length && !s.friends)) return void (await db.recursiveDelete(ref));
+  // Sharing needs a verified email address (§4.1). Until then the session counts privately and nothing is posted.
+  const verified = await auth.getUser(s.uid).then((u) => u.emailVerified, () => false);
+  if (!verified) return void (await db.recursiveDelete(ref));
   const share = s.share ?? { duration: true, passages: true, takeaway: true };
   const data = {
     authorUid: s.uid,
