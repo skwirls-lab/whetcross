@@ -77,3 +77,21 @@ Choices made where the build instructions said "builder's choice", were silent, 
 | A review verdict of "pass" that carries any finding or category is treated as a flag. | The reviewer contract says a pass has neither; anything else is a sign the model was unsure, and a person should look. |
 | Made-up or out-of-range references in assistant prose are removed, not only those in passage blocks. | "The model never supplies Scripture" includes never inventing where Scripture is. |
 | Text that tries to close the reviewer's wrapper or address the reviewer directly is rejected by the mechanical check before any model sees it. | Prompt injection is cheaper to stop before the model than inside it. |
+
+## Decisions from the audit round
+
+| Decision | Reason |
+|---|---|
+| Invite codes live in `groups/{id}/private/invite` and `churches/{id}/private/invite`, readable only by leaders and admins. The parent document carries only `inviteEnabled`. | A code on the group or church document could be read by people who were only allowed to see the group's name. |
+| A session's date must be no later than tomorrow and no earlier than about a month back (rules). For group progress, a session counts unless it is in the future for both the group's time zone and the member's own. | Stops future-dated sessions inflating group XP without dropping honest reading by a member whose time zone is ahead of the group's. |
+| Comments, reactions, and sharing a session require a verified email. An unverified person's sessions still count privately and for their group's totals. | Spec §4.1: sharing surfaces need a verified address; private tracking should not. |
+| A day logged more than two days late still counts as an active day but does not repair a broken streak. | Spec §10.1; the two-day window is `STREAK.backfillDays`. |
+| The welcome XP for a member's first session in a group is recorded in the group's hidden `internal` data and is earned once, even after leaving and rejoining. | A flag on the member document showed other members who had logged. |
+| A blocked pair cannot read each other's profile. The blocker's list keeps the display name captured at the time of blocking. | The blocker must still recognise whom to unblock. |
+| Reactions are logged per user in `users/{uid}/reacted` by Functions. | Lets account deletion remove a person's reactions without a collection-group index on document ids. |
+| When a group leader removes a prayer request that is also shared elsewhere, it is removed from that group only. | A leader's authority ends at their own group. |
+| A revision that a reviewer has seen is never edited in place; the next save starts a new revision, and saving is refused while a plan is held. | "Approve" must publish exactly what was reviewed. |
+| Friend requests require a verified email (stricter than the spec asks). | Cuts spam at no cost to real users. |
+| Reminders and new-post notices leave an in-app record only when that notification type is switched on. | Otherwise turning a notice off would still fill the notification list. |
+| Lighthouse no longer has a PWA category. Installability is checked by the manifest, service worker and offline end-to-end test instead. | Tooling change; the requirement's intent is covered. See `docs/QUALITY.md`. |
+| The main script is split into `react`, `firebase` and `firestore` chunks. | The Firebase SDK is most of the download; separate files stay cached across app updates. |

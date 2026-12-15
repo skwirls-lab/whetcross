@@ -28,3 +28,21 @@ Nothing here stops the app from running on the emulators.
 | Deleting a church | No backend action in v1; a church with linked groups needs a careful unwinding. | Church admins can remove members and unlink groups; a site admin can remove a church's verification. |
 | A church admin unlinking a group | Only the group's leaders can unlink. | The church admin asks the leader, or a site admin steps in. |
 | Stripe / paid tier | Out of scope for v1 by agreement. | The supporter flag and its entitlement document exist; admins can set a user's tier by hand. |
+
+## Not testable on the emulators
+
+| Item | Why | What covers it instead |
+|---|---|---|
+| Scheduled functions (reminders every 15 minutes, weekly group bonus, daily maintenance, monthly AI budget reset) | The emulator does not load scheduled functions without a Pub/Sub emulator. | Their logic is in ordinary exported functions; the reminder index, archiving and XP math are tested directly. The schedules themselves first run after the real deploy: check Cloud Scheduler shows four jobs and that the Functions log has no errors after the first day. |
+| Actual push sending, quiet hours on the push itself, pruning of dead device tokens | Sends are skipped in the emulator. | The in-app notification records and preference handling are tested. |
+
+## Known small gaps
+
+| Item | Effect |
+|---|---|
+| A declined join request leaves the leaders' notification in place. | Cosmetic; the notification links to a request that is gone. |
+| After someone deletes their account, old notification text other people received can still contain that person's display name. | Ids are removed everywhere; the text of past notices is not rewritten. |
+| A church whose only admin deletes their account is left without an admin. | A site admin can assign one (Admin > Users / Churches). |
+| Leaving a group does not remove that day's contribution to the group. | The day's count stays as it was when they read. |
+| Verbatim Scripture typed by the AI model with no quotation marks cannot be detected by the shared validator. | The prompt forbids it and quoted text is stripped; passages are always rendered from the app's Bible data. Worth a spot check during the real-model evaluation. |
+| A per-user default for "show what I read" (passages) does not exist; the quick log has the toggle, auto-logged sittings share passages when shared. | Add a `sharePassages` setting if wanted. |

@@ -237,6 +237,8 @@ These are variables, not secrets; none of them is sensitive.
 | `AI_MODEL` | optional. The OpenRouter model id for the assistant. Default `anthropic/claude-sonnet-4.5` (confirm it exists on OpenRouter). |
 | `AI_REVIEW_MODEL` | optional. The model that reviews public devotionals. Same default. |
 | `AI_MONTHLY_BUDGET_USD` | optional. Default `25`. The assistant switches itself off for the month when this is reached. |
+| `APP_URL` | optional. Only when you move to a custom domain; default is `https://whetcrossbible.web.app`. Used for links in notifications. |
+| `APPCHECK_SITE_KEY`, `ENFORCE_APP_CHECK` | optional. See "Later". Leave unset for now. |
 
 ## First deploy
 
@@ -250,7 +252,7 @@ These are variables, not secrets; none of them is sensitive.
 - **Add or change the OpenRouter key:** run Block 1, then Block 6. Then re-run the Deploy workflow (Actions > Deploy > Run workflow) so the functions pick up the new version. Set a spending limit on the key at OpenRouter as well as the budget variable here.
 - **Before opening the public devotional library:** with the key in your own terminal environment, run `npm run eval:review` (see `docs/MODERATION.md`).
 - **Email alerts (Resend):** run Block 1, then `printf '%s' 'YOUR_KEY' | gcloud secrets versions add RESEND_API_KEY --data-file=-`, and re-run Deploy.
-- **App Check (optional hardening):** register the web app for App Check with reCAPTCHA Enterprise in the Firebase console, then ask for the `ENFORCE_APP_CHECK` switch to be turned on in code.
+- **App Check (optional hardening):** in the Firebase console open **App Check**, register the web app with **reCAPTCHA Enterprise**, and copy the site key into a GitHub variable `APPCHECK_SITE_KEY`. Deploy once and confirm in the App Check console that requests show as verified. Only then add the variable `ENFORCE_APP_CHECK` with the value `true` and deploy again. Setting it before the site key is live locks everyone out; remove the variable and redeploy to undo.
 
 ## Troubleshooting the first deploy
 

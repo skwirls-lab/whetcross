@@ -63,6 +63,7 @@ jobs:
           VITE_FIREBASE_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
           VITE_FCM_VAPID_KEY: ${{ vars.FCM_VAPID_KEY }}
           VITE_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+          VITE_APPCHECK_SITE_KEY: ${{ vars.APPCHECK_SITE_KEY }}
         run: npm run build -w apps/web
 
       - name: Build the functions
@@ -77,6 +78,7 @@ jobs:
           AI_MONTHLY_BUDGET_USD: ${{ vars.AI_MONTHLY_BUDGET_USD }}
           RUNTIME_SA_EMAIL: ${{ vars.RUNTIME_SA_EMAIL }}
           APP_URL: ${{ vars.APP_URL }}
+          ENFORCE_APP_CHECK: ${{ vars.ENFORCE_APP_CHECK }}
         run: |
           # Local-only files must never reach production.
           rm -f functions/.env.local functions/.secret.local
@@ -88,6 +90,7 @@ jobs:
             echo "AI_REVIEW_MODEL=${AI_REVIEW_MODEL:-anthropic/claude-sonnet-4.5}"
             echo "AI_MONTHLY_BUDGET_USD=${AI_MONTHLY_BUDGET_USD:-25}"
             echo "RUNTIME_SA_EMAIL=${RUNTIME_SA_EMAIL}"
+            echo "ENFORCE_APP_CHECK=${ENFORCE_APP_CHECK:-false}"
           } > "functions/.env.${GCP_PROJECT_ID}"
 
       - name: Deploy
