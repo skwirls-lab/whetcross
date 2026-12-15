@@ -1,0 +1,47 @@
+import { TRACKER } from './config';
+import type { NotificationPrefs, UserSettings } from './types';
+
+export const DEFAULT_TRANSLATION = 'KJV';
+
+export const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
+  dailyReminder: false,
+  reminderMinutes: 7 * 60,
+  verseOfDay: false,
+  planReminder: true,
+  reactions: true,
+  groupPosts: false,
+  groupDigest: false,
+  prayer: true,
+  nudges: true,
+  friends: true,
+  groupProgress: true,
+  quietStart: null,
+  quietEnd: null,
+};
+
+export const DEFAULT_READER: UserSettings['reader'] = { fontSize: 19, font: 'serif', lineHeight: 1.7, theme: 'system', verseNumbers: true, versePerLine: false };
+
+export function defaultSettings(timeZone = 'UTC'): UserSettings {
+  return {
+    timeZone,
+    translation: DEFAULT_TRANSLATION,
+    autoLog: 'ask',
+    minAutoLogSeconds: TRACKER.defaultMinLogSeconds,
+    defaultGroupIds: [],
+    defaultShareFriends: false,
+    shareDuration: true,
+    shareTakeaway: true,
+    countPrivateForGroups: true,
+    aiUseHistory: false,
+    notifications: { ...DEFAULT_NOTIFICATIONS },
+    reader: { ...DEFAULT_READER },
+    ageConfirmedAt: null,
+    termsAcceptedAt: null,
+  };
+}
+
+/** Fills in anything missing from a stored settings document. */
+export function withSettingsDefaults(s: Partial<UserSettings> | null | undefined, timeZone = 'UTC'): UserSettings {
+  const d = defaultSettings(timeZone);
+  return { ...d, ...s, notifications: { ...d.notifications, ...s?.notifications }, reader: { ...d.reader, ...s?.reader } };
+}

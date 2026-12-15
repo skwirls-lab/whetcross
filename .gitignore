@@ -1,0 +1,15 @@
+node_modules/
+dist/
+lib/
+*.log
+.firebase/
+.env
+.env.*
+!.env.example
+!apps/web/.env.emulator
+test-results/
+playwright-report/
+.cache/
+*.tsbuildinfo
+dev-dist/
+emulator-data/

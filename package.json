@@ -1,0 +1,45 @@
+{
+  "name": "app-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/web",
+    "functions",
+    "packages/shared"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run build -w functions && firebase emulators:exec --project demo-app --only auth,firestore,functions --ui \"npm run seed && npm run dev -w apps/web\"",
+    "seed": "tsx scripts/seed.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/web --noEmit && tsc -p functions --noEmit && tsc -p tsconfig.scripts.json --noEmit",
+    "test:unit": "vitest run --project unit",
+    "test:rules": "firebase emulators:exec --project demo-app --only firestore \"vitest run --project rules\"",
+    "test:functions": "npm run build -w functions && firebase emulators:exec --project demo-app --only auth,firestore,functions \"vitest run --project integration\"",
+    "test:e2e": "npm run build -w functions && npm run build -w apps/web -- --mode emulator && firebase emulators:exec --project demo-app --only auth,firestore,functions,hosting \"playwright test --trace off\"",
+    "build": "npm run build -w apps/web && npm run build -w functions",
+    "gate:fast": "npm run lint && npm run typecheck && npm run test:unit",
+    "gate:phase": "npm run gate:fast && npm run test:rules && npm run test:functions && npm run build && npm run test:e2e",
+    "import:bible": "tsx scripts/import-bible.ts",
+    "eval:review": "tsx scripts/eval-review.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
+    "firebase-tools": "^15.40.0",
+    "globals": "^17.15.0",
+    "tsx": "^4.23.16",
+    "typescript": "6.0",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

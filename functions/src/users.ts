@@ -1,0 +1,211 @@
+import { z } from 'zod';
+import { defaultSettings, displayNameSchema, LIMITS, timeZoneSchema, usernameSchema, type UserProfile } from '@app/shared';
+import { action, auth, db, deleteQuery, deleteTree, ensure, fail, friendUids, getMemberIndex, getProfile, now, Timestamp, FieldValue, isBlockedEitherWay, friendshipId } from './core';
+import { ADMIN_EMAILS } from './params';
+import { leaveGroupInternal } from './groups';
+import { leaveChurchInternal } from './churches';
+
+const TRANSLATION = z.string().min(2).max(12);
+
+action(
+  'completeOnboarding',
+  z.object({
+    displayName: displayNameSchema,
+    username: usernameSchema,
+    age13: z.boolean(),
+    acceptTerms: z.boolean(),
+    timeZone: timeZoneSchema,
+    translation: TRANSLATION,
+    autoLog: z.enum(['ask', 'always', 'never']),
+    dailyReminder: z.boolean(),
+    reminderMinutes: z.number().int().min(0).max(1439),
+  }),
+  { onboarded: false, rate: [10, 3600] },
+  async (ctx, d) => {
+    if (!d.age13) {
+      // Under-13s may not have an account: remove the sign-in entirely.
+      await auth.deleteUser(ctx.uid).catch(() => {});
+      fail('failed-precondition', 'You must be 13 or older to use this app. Your sign-in has been removed.');
+    }
+    ensure(d.acceptTerms, 'failed-precondition', 'Please accept the terms to continue.');
+    const lower = d.username.toLowerCase();
+    const user = await auth.getUser(ctx.uid);
+    await db.runTransaction(async (tx) => {
+      const userRef = db.doc(`users/${ctx.uid}`);
+      const nameRef = db.doc(`usernames/${lower}`);
+      const [u, n] = await Promise.all([tx.get(userRef), tx.get(nameRef)]);
+      if (u.exists) fail('already-exists', 'Your account is already set up.');
+      if (n.exists && n.data()!.uid !== ctx.uid) fail('already-exists', 'That username is taken. Try another.');
+      const profile: Omit<UserProfile, 'createdAt'> = {
+        displayName: d.displayName,
+        username: d.username,
+        usernameLower: lower,
+        photoURL: user.photoURL ?? null,
+        bio: '',
+        discoverable: false,
+        showStatsToFriends: false,
+        onboarded: true,
+      };
+      const settings = defaultSettings(d.timeZone);
+      settings.translation = d.translation;
+      settings.autoLog = d.autoLog;
+      settings.notifications.dailyReminder = d.dailyReminder;
+      settings.notifications.reminderMinutes = d.reminderMinutes;
+      tx.set(userRef, { ...profile, createdAt: now() });
+      tx.set(nameRef, { uid: ctx.uid });
+      tx.set(db.doc(`users/${ctx.uid}/private/settings`), { ...settings, ageConfirmedAt: now(), termsAcceptedAt: now() });
+      tx.set(db.doc(`users/${ctx.uid}/private/entitlement`), { tier: 'free', source: 'default', expiresAt: null });
+      tx.set(db.doc(`users/${ctx.uid}/private/memberIndex`), { groupIds: [], churchIds: [], friendCount: 0 });
+      tx.set(db.doc('config/counters'), { users: FieldValue.increment(1) }, { merge: true });
+    });
+    return { ok: true };
+  },
+);
+
+/** Grants the admin claim to verified accounts whose email is listed in ADMIN_EMAILS, and removes it otherwise. */
+action('syncClaims', z.object({}), { onboarded: false, rate: [30, 3600] }, async (ctx) => {
+  const admins = ADMIN_EMAILS.value().split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const should = ctx.emailVerified && !!ctx.email && admins.includes(ctx.email.toLowerCase());
+  if (should === ctx.admin) return { changed: false };
+  const user = await auth.getUser(ctx.uid);
+  await auth.setCustomUserClaims(ctx.uid, { ...(user.customClaims ?? {}), admin: should });
+  return { changed: true };
+});
+
+action(
+  'updateProfile',
+  z.object({
+    displayName: displayNameSchema.optional(),
+    username: usernameSchema.optional(),
+    bio: z.string().trim().max(LIMITS.bioMax).optional(),
+    discoverable: z.boolean().optional(),
+    showStatsToFriends: z.boolean().optional(),
+  }),
+  { rate: [30, 3600] },
+  async (ctx, d) => {
+    const userRef = db.doc(`users/${ctx.uid}`);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      const cur = snap.data() as UserProfile;
+      const patch: Record<string, unknown> = {};
+      for (const k of ['displayName', 'bio', 'discoverable', 'showStatsToFriends'] as const) if (d[k] !== undefined) patch[k] = d[k];
+      if (d.username && d.username.toLowerCase() !== cur.usernameLower) {
+        const lower = d.username.toLowerCase();
+        const nameRef = db.doc(`usernames/${lower}`);
+        if ((await tx.get(nameRef)).exists) fail('already-exists', 'That username is taken. Try another.');
+        tx.set(nameRef, { uid: ctx.uid });
+        tx.delete(db.doc(`usernames/${cur.usernameLower}`));
+        patch.username = d.username;
+        patch.usernameLower = lower;
+      } else if (d.username) patch.username = d.username;
+      tx.update(userRef, patch);
+    });
+    // Keep the denormalized name on membership rows current.
+    if (d.displayName || d.username) {
+      const p = (await getProfile(ctx.uid))!;
+      const idx = await getMemberIndex(ctx.uid);
+      const row = { displayName: p.displayName, username: p.username, photoURL: p.photoURL };
+      await Promise.all([
+        ...idx.groupIds.map((g) => db.doc(`groups/${g}/members/${ctx.uid}`).update(row).catch(() => {})),
+        ...idx.churchIds.map((c) => db.doc(`churches/${c}/members/${ctx.uid}`).update(row).catch(() => {})),
+      ]);
+    }
+  },
+);
+
+action('findUser', z.object({ username: usernameSchema }), { rate: [60, 3600] }, async (ctx, d) => {
+  const n = await db.doc(`usernames/${d.username.toLowerCase()}`).get();
+  if (!n.exists) return { user: null };
+  const uid = n.data()!.uid as string;
+  const p = await getProfile(uid);
+  if (!p || uid === ctx.uid || !p.discoverable || (await isBlockedEitherWay(ctx.uid, uid))) return { user: null };
+  return { user: { uid, displayName: p.displayName, username: p.username, photoURL: p.photoURL } };
+});
+
+action('blockUser', z.object({ uid: z.string().min(1).max(128), block: z.boolean() }), { rate: [60, 3600] }, async (ctx, d) => {
+  ensure(d.uid !== ctx.uid, 'invalid-argument', 'You cannot block yourself.');
+  const ref = db.doc(`blocks/${ctx.uid}_${d.uid}`);
+  if (!d.block) return void (await ref.delete());
+  await ref.set({ blocker: ctx.uid, blocked: d.uid, createdAt: now() });
+  // Blocking ends a friendship and clears pending requests in both directions.
+  const fid = friendshipId(ctx.uid, d.uid);
+  if ((await db.doc(`friendships/${fid}`).get()).exists) {
+    await db.doc(`friendships/${fid}`).delete();
+    await Promise.all([ctx.uid, d.uid].map((u) => db.doc(`users/${u}/private/memberIndex`).set({ friendCount: FieldValue.increment(-1) }, { merge: true })));
+  }
+  await Promise.all([db.doc(`friendRequests/${ctx.uid}_${d.uid}`).delete(), db.doc(`friendRequests/${d.uid}_${ctx.uid}`).delete()]);
+  await Promise.all([deleteQuery(db.collection(`users/${ctx.uid}/feed`).where('authorUid', '==', d.uid)), deleteQuery(db.collection(`users/${d.uid}/feed`).where('authorUid', '==', ctx.uid))]);
+});
+
+const toJson = (v: unknown): unknown => {
+  if (v instanceof Timestamp) return v.toDate().toISOString();
+  if (Array.isArray(v)) return v.map(toJson);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toJson(x)]));
+  return v;
+};
+
+action('exportMyData', z.object({}), { rate: [5, 3600] }, async (ctx) => {
+  const u = db.doc(`users/${ctx.uid}`);
+  const dump = async (q: FirebaseFirestore.Query | FirebaseFirestore.CollectionReference) => (await q.get()).docs.map((d) => ({ id: d.id, ...(toJson(d.data()) as object) }));
+  const sessions = await db.collection('sessions').where('uid', '==', ctx.uid).get();
+  const notes = await Promise.all(sessions.docs.map(async (s) => [s.id, (await s.ref.collection('private').doc('note').get()).data()?.text ?? ''] as const));
+  const noteById = new Map(notes);
+  const priv = await u.collection('private').get();
+  const threads = await u.collection('aiThreads').get();
+  return {
+    exportedAt: new Date().toISOString(),
+    profile: toJson((await u.get()).data()),
+    private: Object.fromEntries(priv.docs.map((d) => [d.id, toJson(d.data())])),
+    sessions: sessions.docs.map((s) => ({ id: s.id, ...(toJson(s.data()) as object), privateNote: noteById.get(s.id) })),
+    annotations: await dump(u.collection('annotations')),
+    prayerList: await dump(u.collection('prayerList')),
+    enrollments: await dump(u.collection('enrollments')),
+    milestones: await dump(u.collection('milestones')),
+    days: await dump(u.collection('days')),
+    posts: await dump(db.collection('posts').where('authorUid', '==', ctx.uid)),
+    prayerRequests: await dump(db.collection('prayerRequests').where('authorUid', '==', ctx.uid)),
+    plans: await dump(db.collection('plans').where('authorUid', '==', ctx.uid)),
+    aiThreads: await Promise.all(threads.docs.map(async (t) => ({ id: t.id, ...(toJson(t.data()) as object), messages: await dump(t.ref.collection('messages').orderBy('createdAt')) }))),
+  };
+});
+
+/** Removes the account and everything it owns. Public devotionals are deleted or kept anonymously, as chosen. */
+export async function deleteAccountData(uid: string, keepPublicPlans: boolean) {
+  const profile = await getProfile(uid);
+  const idx = await getMemberIndex(uid);
+  for (const g of idx.groupIds) await leaveGroupInternal(g, uid, { deleting: true }).catch((e) => console.error('leave group', g, e));
+  for (const c of idx.churchIds) await leaveChurchInternal(c, uid).catch((e) => console.error('leave church', c, e));
+
+  const friends = await friendUids(uid);
+  await Promise.all(friends.map((f) => db.doc(`users/${f}/private/memberIndex`).set({ friendCount: FieldValue.increment(-1) }, { merge: true })));
+  await deleteQuery(db.collection('friendships').where('uids', 'array-contains', uid));
+  await deleteQuery(db.collection('friendRequests').where('from', '==', uid));
+  await deleteQuery(db.collection('friendRequests').where('to', '==', uid));
+  await deleteQuery(db.collection('blocks').where('blocker', '==', uid));
+  await deleteQuery(db.collection('blocks').where('blocked', '==', uid));
+
+  const del = async (q: FirebaseFirestore.Query) => {
+    const snap = await q.get();
+    for (const d of snap.docs) await deleteTree(d.ref);
+  };
+  await del(db.collection('sessions').where('uid', '==', uid));
+  await del(db.collection('posts').where('authorUid', '==', uid));
+  await del(db.collection('prayerRequests').where('authorUid', '==', uid));
+  await deleteQuery(db.collectionGroup('comments').where('authorUid', '==', uid));
+  await deleteQuery(db.collection('reports').where('reporter', '==', uid));
+
+  const plans = await db.collection('plans').where('authorUid', '==', uid).get();
+  for (const p of plans.docs) {
+    const d = p.data();
+    if (keepPublicPlans && d.scope === 'public' && d.status === 'published') await p.ref.update({ authorUid: null, authorName: 'A former member' });
+    else await deleteTree(p.ref);
+  }
+  if (profile) await db.doc(`usernames/${profile.usernameLower}`).delete();
+  await deleteTree(db.doc(`users/${uid}`));
+  await auth.deleteUser(uid).catch(() => {});
+  await db.doc('config/counters').set({ users: FieldValue.increment(-1) }, { merge: true });
+}
+
+action('deleteAccount', z.object({ confirm: z.literal('DELETE'), keepPublicPlans: z.boolean().default(false) }), { onboarded: false, rate: [3, 3600] }, async (ctx, d) => {
+  await deleteAccountData(ctx.uid, d.keepPublicPlans);
+});

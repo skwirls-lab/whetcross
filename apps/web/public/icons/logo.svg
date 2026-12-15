@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Logo">
+  <rect width="512" height="512" rx="112" fill="#7a4b2a"/>
+  <!-- whetstone: a slanted sharpening stone -->
+  <path d="M96 372 L340 372 L416 316 L172 316 Z" fill="#e9d8bd"/>
+  <path d="M96 372 L340 372 L340 404 L96 404 Z" fill="#cdb58f"/>
+  <path d="M340 372 L416 316 L416 348 L340 404 Z" fill="#b89a6e"/>
+  <!-- cross, its foot resting on the stone like a blade being sharpened -->
+  <path d="M232 92 h48 v84 h76 v48 h-76 v124 h-48 v-124 h-76 v-48 h76 z" fill="#fff8ec"/>
+  <!-- spark -->
+  <path d="M372 250 l10 22 22 10 -22 10 -10 22 -10 -22 -22 -10 22 -10z" fill="#f2b84b"/>
+</svg>

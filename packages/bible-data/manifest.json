@@ -1,0 +1,37 @@
+{
+  "version": "675cfd8232",
+  "translations": [
+    {
+      "id": "KJV",
+      "name": "King James Version",
+      "copyright": "King James Version (1769). Public domain.",
+      "chapters": 1189,
+      "verses": 31102,
+      "bytes": 4231545
+    },
+    {
+      "id": "ASV",
+      "name": "American Standard Version",
+      "copyright": "American Standard Version (1901). Public domain.",
+      "chapters": 1189,
+      "verses": 31102,
+      "bytes": 4232608
+    },
+    {
+      "id": "WEB",
+      "name": "World English Bible",
+      "copyright": "World English Bible. Public domain.",
+      "chapters": 1189,
+      "verses": 31102,
+      "bytes": 8587107
+    },
+    {
+      "id": "BSB",
+      "name": "Berean Standard Bible",
+      "copyright": "Berean Standard Bible. Public domain.",
+      "chapters": 1189,
+      "verses": 31102,
+      "bytes": 3964716
+    }
+  ]
+}
