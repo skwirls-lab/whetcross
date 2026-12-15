@@ -28,15 +28,15 @@ Firestore (nam5)   Secret Manager   Firebase Auth   FCM   OpenRouter (AI)   Rese
 | Path | Written by | Notes |
 |---|---|---|
 | `users/{uid}` and `usernames/{name}` | Functions | Public profile card. |
-| `users/{uid}/private/{settings,memberIndex,entitlement}` | settings: client (limited keys); others: Functions | `memberIndex` lists group and church ids and backs the rules. |
+| `users/{uid}/private/{settings,memberIndex,entitlement,publishing}` | settings: client (limited keys); others: Functions | `memberIndex` lists group and church ids and backs the rules. |
 | `users/{uid}/{days,milestones,feed,notifications,devices,annotations,prayerList,prayerFeed,enrollments,aiThreads,aiUsage}` | mixed | Per-user data, readable only by the user. |
 | `sessions/{id}` (+ `private/note`) | client | Validated by rules; the note is never shared. |
 | `posts/{id}` (+ `comments`, `reactions`) | Functions; comments and reactions by clients | Audience is `friends` flag plus `groupIds`. |
 | `friendships`, `friendRequests`, `blocks` | Functions | |
-| `groups/{id}` (+ `members`, `feed`, `days`, `badges`, `prayers`, `joinRequests`, `planRuns`, `internal`) | Functions | `internal` holds who was active; no client can read it. |
+| `groups/{id}` (+ `members`, `feed`, `days`, `badges`, `prayers`, `joinRequests`, `planRuns`, `internal`) | Functions | `internal` holds who was active and who is in each plan run (`runp_{runId}`); no client can read it. |
 | `churches/{id}` (+ `members`, `announcements`, `prayers`) | Functions | |
-| `prayerRequests/{id}` (+ `private/author`, `comments`, `prayed`) | Functions | The card is safe for its audience; the author is private when anonymous. |
-| `plans/{id}` (+ `revisions/{n}/days`, `reviews`) | Functions | Built-in plans are generated in code and have no documents. |
+| `prayerRequests/{id}` (+ `private/author`, `private/p_{uid}`, `comments`, `prayed`) | Functions | The card is safe for its audience; the author is private when anonymous. `private/p_{uid}` is the once-a-day check for "I prayed"; `prayed` entries have random ids. |
+| `plans/{id}` (+ `revisions/{n}/days`, `reviews`, `internal/moderation`) | Functions | Built-in plans are generated in code and have no documents. `internal/moderation` remembers reviewers' decisions and is never client-readable; a revision is readable by the plan's audience only when live or `published`. |
 | `invites`, `nudges`, `reminders`, `reports`, `adminQueue`, `adminData`, `config` | Functions | Operational. |
 
 Index definitions and the query each one serves are in `docs/INDEXES.md`.

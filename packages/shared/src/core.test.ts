@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOOKS, TOTAL_CHAPTERS } from './books';
-import { addDays, diffDays, isLocalDate, localMinutes, toLocalDate, weekStart, formatDuration } from './dates';
+import { addDays, canonicalTimeZone, diffDays, isLocalDate, isValidTimeZone, localMinutes, toLocalDate, utcDate, weekStart, formatDuration } from './dates';
 import { isQualifying, sessionInputSchema } from './schemas';
 import { computeStreak } from './streak';
 import { ALL_CHAPTER_IDS, versesIn, nextChapter, prevChapter } from './versification';
@@ -58,6 +58,35 @@ describe('dates', () => {
     expect(formatDuration(900)).toBe('15 min');
     expect(formatDuration(3600)).toBe('1 hr');
     expect(formatDuration(5400)).toBe('1 hr 30 min');
+  });
+});
+
+describe('time zone names', () => {
+  it('gives a real zone its one canonical name, however it is spelled', () => {
+    expect(canonicalTimeZone('America/Chicago')).toBe('America/Chicago');
+    expect(canonicalTimeZone('america/chicago')).toBe('America/Chicago');
+    expect(canonicalTimeZone('AMERICA/CHICAGO')).toBe('America/Chicago');
+    expect(canonicalTimeZone('UTC')).toBe('UTC');
+    expect(canonicalTimeZone('utc')).toBe('UTC');
+    // Two spellings of one zone come out the same, whichever of them this runtime prefers.
+    expect(canonicalTimeZone('Asia/Kolkata')).toBe(canonicalTimeZone('Asia/Calcutta'));
+    expect(canonicalTimeZone(canonicalTimeZone('Asia/Kolkata')!)).toBe(canonicalTimeZone('Asia/Kolkata'));
+  });
+
+  it('has no name for anything that is not an IANA zone', () => {
+    // Offsets are accepted by the runtime as zones; they are not names a person's device reports, and there is no end of them.
+    for (const bad of ['Mars/Olympus_Mons', 'Not/AZone', '', ' ', '+05:00', '-0800', '1/2', 'America/Chicago ', 'America/Chi cago', 'x'.repeat(65), `Zz/${'x'.repeat(61)}`]) {
+      expect(canonicalTimeZone(bad), bad).toBeNull();
+      expect(isValidTimeZone(bad), bad).toBe(false);
+    }
+    for (const notText of [undefined, null, 5, {}]) expect(canonicalTimeZone(notText as never)).toBeNull();
+    expect(isValidTimeZone('Europe/London')).toBe(true);
+  });
+
+  it('utcDate is the calendar date at Greenwich, whatever zone anyone claims', () => {
+    expect(utcDate(new Date('2026-12-15T23:59:59Z'))).toBe('2026-12-15');
+    expect(utcDate(new Date('2026-12-16T00:00:00Z'))).toBe('2026-12-16');
+    expect(utcDate()).toBe(new Date().toISOString().slice(0, 10));
   });
 });
 

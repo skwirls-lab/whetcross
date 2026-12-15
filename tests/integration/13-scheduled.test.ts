@@ -5,7 +5,7 @@
  * by a recorder: nothing is ever sent, and the sends that would have happened can be inspected.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_NOTIFICATIONS, defaultSettings, localMinutes, type NotificationPrefs } from '@app/shared';
+import { DEFAULT_NOTIFICATIONS, canonicalTimeZone, defaultSettings, localMinutes, type NotificationPrefs } from '@app/shared';
 import { Timestamp, createUser, db, docsOf, exists, get, ids, makeGroup, notifications, resetEmulators, waitFor, type TestUser } from './helpers';
 import { dailyMaintenance, resetAiBudget, sendReminders, weeklyBonuses } from '../../functions/src/scheduled';
 
@@ -36,8 +36,10 @@ let seq = 0;
 async function person(timeZone: string, reminderMinutes: number, prefs: Partial<NotificationPrefs> = {}): Promise<string> {
   const uid = `sched_${seq++}`;
   await db.doc(`users/${uid}/private/settings`).set({ ...defaultSettings(timeZone), notifications: { ...DEFAULT_NOTIFICATIONS, reminderMinutes, ...prefs } });
-  await waitFor(async () => expect(await get(`reminders/${uid}`)).toMatchObject({ timeZone, slot: Math.floor(reminderMinutes / 15) * 15 }));
-  await waitFor(async () => expect((await get('adminData/timezones'))?.zones).toContain(timeZone));
+  // The index holds the zone's one canonical name (a zone has several spellings), so the list of zones stays small.
+  const zone = canonicalTimeZone(timeZone)!;
+  await waitFor(async () => expect(await get(`reminders/${uid}`)).toMatchObject({ timeZone: zone, slot: Math.floor(reminderMinutes / 15) * 15 }));
+  await waitFor(async () => expect((await get('adminData/timezones'))?.zones).toContain(zone));
   return uid;
 }
 
@@ -103,6 +105,43 @@ describe('sendReminders', () => {
     expect(await ids(`users/${uid}/notifications`)).toEqual(['daily']);
     expect(await note(uid, 'daily')).toMatchObject({ read: false });
     expect((await get(`reminders/${uid}`))!.lastSent).toBe('2026-03-12');
+  });
+
+  it('a settings change after today’s reminder does not earn a second one', async () => {
+    const uid = await person('UTC', 4 * 60);
+    await sendReminders(at('2026-03-13T04:00:00Z'));
+    expect((await get(`reminders/${uid}`))!.lastSent).toBe('2026-03-13');
+    await db.doc(`users/${uid}/notifications/daily`).update({ read: true });
+    // They move their reminder to a later slot the same day. The index entry is updated, not started afresh.
+    await db.doc(`users/${uid}/private/settings`).update({ 'notifications.reminderMinutes': 5 * 60 });
+    await waitFor(async () => expect(await get(`reminders/${uid}`)).toMatchObject({ slot: 300 }));
+    expect((await get(`reminders/${uid}`))!.lastSent).toBe('2026-03-13');
+    await sendReminders(at('2026-03-13T05:00:00Z'));
+    expect(await note(uid, 'daily')).toMatchObject({ read: true });
+    // The next day, at the new time, they are reminded as usual.
+    await sendReminders(at('2026-03-14T05:00:00Z'));
+    expect(await note(uid, 'daily')).toMatchObject({ read: false });
+  });
+
+  it('walks only real zones under their own names, whatever the list holds', async () => {
+    const uid = await person('UTC', 6 * 60);
+    // Entries as older data or a made-up setting could have left them: another spelling of a zone, and no zone at all.
+    await db.doc('reminders/spelled').set({ timeZone: 'utc', slot: 360, updatedAt: Timestamp.now() });
+    await db.doc('reminders/invented').set({ timeZone: 'Mars/Olympus_Mons', slot: 360, updatedAt: Timestamp.now() });
+    for (const id of ['spelled', 'invented']) await db.doc(`users/${id}/private/settings`).set({ ...defaultSettings('UTC'), notifications: { ...DEFAULT_NOTIFICATIONS, reminderMinutes: 360 } });
+    // The settings trigger puts both back under UTC; set them wrong again once it has, so the job is what is tested.
+    await waitFor(async () => expect(await get('reminders/invented')).toMatchObject({ timeZone: 'UTC' }));
+    await waitFor(async () => expect(await get('reminders/spelled')).toMatchObject({ timeZone: 'UTC' }));
+    await db.doc('reminders/spelled').update({ timeZone: 'utc' });
+    await db.doc('reminders/invented').update({ timeZone: 'Mars/Olympus_Mons' });
+    const zones = (await get('adminData/timezones'))!.zones as string[];
+    await db.doc('adminData/timezones').update({ zones: ['utc', 'Mars/Olympus_Mons', '+06:00', ...zones] });
+    await sendReminders(at('2026-03-15T06:00:00Z'));
+    expect(await types(uid)).toEqual(['reminder']);
+    expect(await types('spelled')).toEqual([]);
+    expect(await types('invented')).toEqual([]);
+    await db.doc('adminData/timezones').update({ zones });
+    for (const id of ['spelled', 'invented']) await db.recursiveDelete(db.doc(`users/${id}`)).then(() => db.doc(`reminders/${id}`).delete());
   });
 
   it('skips the daily reminder for someone who has already read today, by their own calendar', async () => {

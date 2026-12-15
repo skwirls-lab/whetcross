@@ -81,6 +81,9 @@ describe('users/{uid}/private/settings', () => {
     const db = as('alice');
     await assertFails(updateDoc(ref(db), { timeZone: 'x'.repeat(65) }));
     await assertFails(updateDoc(ref(db), { timeZone: 5 }));
+    // Not the shape of a zone name: a path, spaces, or something that starts like an offset.
+    for (const timeZone of ['', 'a b', 'Europe/Lon don', '+05:00', 'zones/../x.y', 'Ünicode/Zone']) await assertFails(updateDoc(ref(db), { timeZone }));
+    for (const timeZone of ['UTC', 'America/Argentina/Buenos_Aires', 'Etc/GMT+5', 'America/Port-au-Prince']) await assertSucceeds(updateDoc(ref(db), { timeZone }));
     await assertFails(updateDoc(ref(db), { translation: 'x'.repeat(13) }));
     await assertFails(updateDoc(ref(db), { autoLog: 'sometimes' }));
     await assertFails(updateDoc(ref(db), { minAutoLogSeconds: -1 }));

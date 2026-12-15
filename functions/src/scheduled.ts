@@ -1,5 +1,5 @@
 /** Scheduled work: reminders, the weekly group bonus, and housekeeping (§14.1, §15.3). */
-import { diffDays, formatRanges, localMinutes, parseRangeId, toLocalDate, verseOfDay, weekdayIndex, withSettingsDefaults, type Enrollment, type Group, type UserSettings, type UserStats, type VerseRange } from '@app/shared';
+import { canonicalTimeZone, diffDays, formatRanges, localMinutes, parseRangeId, toLocalDate, verseOfDay, weekdayIndex, withSettingsDefaults, type Enrollment, type Group, type UserSettings, type UserStats, type VerseRange } from '@app/shared';
 import { FieldValue, Timestamp, db, deleteQuery, now } from './core';
 import { computeMetrics } from './admin';
 import { refreshChurchStats } from './churches';
@@ -10,16 +10,33 @@ import { archiveQuietPrayers } from './prayer';
 
 const SLOT = 15;
 
-/** Trigger body for users/{uid}/private/settings: keeps the small reminder index in step with the user's choices. */
-export async function syncReminderIndex(uid: string, raw: UserSettings | undefined) {
+/**
+ * Trigger body for users/{uid}/private/settings and users/{uid}/prayerList/{id}: keeps the small reminder index in
+ * step with the user's choices. It reads the settings as they are now, in a transaction with the write, so events
+ * that arrive late or out of order (or while an account is being deleted) cannot leave a stale entry behind.
+ */
+export async function syncReminderIndex(uid: string) {
   const ref = db.doc(`reminders/${uid}`);
-  if (!raw) return void (await ref.delete());
-  const s = withSettingsDefaults(raw);
-  const n = s.notifications;
-  const wants = n.dailyReminder || n.verseOfDay || n.planReminder || n.groupDigest;
-  if (!wants) return void (await ref.delete());
-  await ref.set({ timeZone: s.timeZone, slot: Math.floor(n.reminderMinutes / SLOT) * SLOT, updatedAt: now() });
-  await db.doc('adminData/timezones').set({ zones: FieldValue.arrayUnion(s.timeZone) }, { merge: true });
+  const timeZone = await db.runTransaction(async (tx) => {
+    const raw = (await tx.get(db.doc(`users/${uid}/private/settings`))).data() as UserSettings | undefined;
+    if (!raw) return void tx.delete(ref);
+    const s = withSettingsDefaults(raw);
+    const n = s.notifications;
+    let wants = n.dailyReminder || n.verseOfDay || n.planReminder || n.groupDigest;
+    // Someone whose only reminder is for items on their prayer list is reminded too.
+    if (!wants && n.prayer) {
+      const items = await tx.get(db.collection(`users/${uid}/prayerList`).where('done', '==', false).limit(200));
+      wants = items.docs.some((d) => d.data().remind === 'daily' || d.data().remind === 'weekly');
+    }
+    if (!wants) return void tx.delete(ref);
+    // The zone is the client's word. Only a real IANA zone is indexed, under its one canonical name, so the list of
+    // zones the reminder job walks cannot be grown by inventing names. Anything else is treated as UTC, as elsewhere.
+    const zone = canonicalTimeZone(s.timeZone) ?? 'UTC';
+    // Merged, so `lastSent` survives: saving settings must not earn a second reminder on the same day.
+    tx.set(ref, { timeZone: zone, slot: Math.floor(n.reminderMinutes / SLOT) * SLOT, updatedAt: now() }, { merge: true });
+    return zone;
+  });
+  if (timeZone) await db.doc('adminData/timezones').set({ zones: FieldValue.arrayUnion(timeZone) }, { merge: true });
 }
 
 const fmt = (ids: string[]) => formatRanges(ids.map((p) => parseRangeId(p)).filter((r): r is VerseRange => r !== null), { short: true });
@@ -30,8 +47,14 @@ async function remindUser(uid: string, when: Date) {
   const s = withSettingsDefaults(settingsSnap.data() as UserSettings);
   const n = s.notifications;
   const today = toLocalDate(when, s.timeZone);
-  // One reminder run per user per day, even if the job is retried.
-  const first = await db.doc(`reminders/${uid}`).update({ lastSent: today }).then(async () => true, () => false);
+  // One reminder run per user per day, even if the job is retried or two runs overlap.
+  const index = db.doc(`reminders/${uid}`);
+  const first = await db.runTransaction(async (tx) => {
+    const cur = await tx.get(index);
+    if (!cur.exists || cur.data()!.lastSent === today) return false;
+    tx.update(index, { lastSent: today });
+    return true;
+  });
   if (!first) return;
   const stats = statsSnap.data() as UserStats | undefined;
   const activeToday = stats?.lastActive === today;
@@ -76,13 +99,9 @@ async function remindUser(uid: string, when: Date) {
 /** Every 15 minutes: remind the users whose chosen local time falls in this window. */
 export async function sendReminders(when = new Date()) {
   const zones = ((await db.doc('adminData/timezones').get()).data()?.zones as string[] | undefined) ?? [];
-  for (const tz of zones) {
-    let slot: number;
-    try {
-      slot = Math.floor(localMinutes(when, tz) / SLOT) * SLOT;
-    } catch {
-      continue;
-    }
+  // Only real zones, each once: an entry that is not an IANA zone (older data, or a made-up name) is skipped.
+  for (const tz of new Set(zones.filter((z) => canonicalTimeZone(z) === z))) {
+    const slot = Math.floor(localMinutes(when, tz) / SLOT) * SLOT;
     const today = toLocalDate(when, tz);
     const due = await db.collection('reminders').where('timeZone', '==', tz).where('slot', '==', slot).limit(2000).get();
     const todo = due.docs.filter((d) => d.data().lastSent !== today);

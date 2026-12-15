@@ -31,14 +31,27 @@ export function localMinutes(when: Date, timeZone: string): number {
   }
 }
 
-export function isValidTimeZone(tz: unknown): tz is string {
-  if (typeof tz !== 'string' || !tz) return false;
+/**
+ * The canonical IANA name for a time zone ("america/chicago" and "US/Central" both give "America/Chicago"), or null
+ * when it is not an IANA zone. Fixed-offset strings such as "+05:00" are not zones and are refused. The set of names
+ * this can return is the IANA list, so anything keyed by it stays small whatever a client sends.
+ */
+export function canonicalTimeZone(tz: unknown): string | null {
+  if (typeof tz !== 'string' || !tz || tz.length > 64 || !/^[A-Za-z][A-Za-z0-9_+\-/]*$/.test(tz)) return null;
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
+    return new Intl.DateTimeFormat('en-US', { timeZone: tz }).resolvedOptions().timeZone || null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function isValidTimeZone(tz: unknown): tz is string {
+  return canonicalTimeZone(tz) !== null;
+}
+
+/** The UTC calendar date at `when`. Used where a day must not depend on anything the client can set. */
+export function utcDate(when: Date = new Date()): LocalDate {
+  return when.toISOString().slice(0, 10);
 }
 
 const utc = (d: LocalDate) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));

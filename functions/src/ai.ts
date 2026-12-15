@@ -1,11 +1,11 @@
 /** The AI Bible assistant (§12B). The model gives references; the app renders the text. */
 import { z } from 'zod';
-import { AI, AI_ANSWER_JSON_SCHEMA, AI_MODES, AI_QUOTE_CORRECTION, AI_SYSTEM_PROMPT, aiModeInstruction, formatRange, hasContent, idSchema, parseRangeId, planDaySchema, rangeIdSchema, toLocalDate, validateAnswer, type AiAnswer, type Entitlement } from '@app/shared';
+import { AI, AI_ANSWER_JSON_SCHEMA, AI_MODES, AI_QUOTE_CORRECTION, AI_SYSTEM_PROMPT, aiModeInstruction, formatRange, hasContent, idSchema, mechanicalCheck, parseRangeId, planDaySchema, rangeIdSchema, utcDate, validateAnswer, type AiAnswer, type Entitlement } from '@app/shared';
 import { FieldValue, db, ensure, fail, getSettings, now } from './core';
 import { passageText } from './bibleText';
 import { ModelError, assertAiAvailable, chatJson, type ChatMessage } from './openrouter';
 import { AI_MODEL } from './params';
-import { reviewContent } from './review';
+import { OVERSIZE_MESSAGE, askReviewer, buildReviewInput } from './review';
 
 export const aiRequestSchema = z.object({
   mode: z.enum(AI_MODES),
@@ -18,23 +18,33 @@ export type AiRequest = z.infer<typeof aiRequestSchema>;
 
 const FRIENDLY_FAILURE = 'The assistant could not give a reliable answer just now. Please try again, or rephrase your question.';
 
-/** Counts the request against today's allowance and returns what is left. */
-async function takeAllowance(uid: string, timeZone: string): Promise<{ remaining: number; limit: number }> {
+/**
+ * The allowance is counted per UTC day. The user's own time zone is a setting the client writes, so a day keyed on
+ * it could be started again by changing the setting.
+ */
+const usageRef = (uid: string) => db.doc(`users/${uid}/aiUsage/${utcDate()}`);
+
+async function dailyLimit(uid: string): Promise<number> {
   const ent = (await db.doc(`users/${uid}/private/entitlement`).get()).data() as Entitlement | undefined;
-  const limit = AI.dailyLimit[ent?.tier ?? 'free'] ?? AI.dailyLimit.free!;
-  const ref = db.doc(`users/${uid}/aiUsage/${toLocalDate(new Date(), timeZone)}`);
-  const used = await db.runTransaction(async (tx) => {
-    const n = ((await tx.get(ref)).data()?.count as number | undefined) ?? 0;
-    if (n >= limit) return -1;
-    tx.set(ref, { count: n + 1, updatedAt: now() }, { merge: true });
-    return n + 1;
-  });
-  if (used < 0) fail('resource-exhausted', `You have used today's ${limit} assistant requests. They reset tomorrow.`);
-  return { remaining: limit - used, limit };
+  return AI.dailyLimit[ent?.tier ?? 'free'] ?? AI.dailyLimit.free!;
 }
 
-async function refund(uid: string, timeZone: string) {
-  await db.doc(`users/${uid}/aiUsage/${toLocalDate(new Date(), timeZone)}`).set({ count: FieldValue.increment(-1) }, { merge: true }).catch(() => {});
+/** Counts `units` requests against today's allowance and returns what is left. */
+async function takeAllowance(uid: string, units = 1): Promise<{ remaining: number; limit: number }> {
+  const limit = await dailyLimit(uid);
+  const ref = usageRef(uid);
+  const used = await db.runTransaction(async (tx) => {
+    const n = ((await tx.get(ref)).data()?.count as number | undefined) ?? 0;
+    if (n + units > limit) return -1;
+    tx.set(ref, { count: n + units, updatedAt: now() }, { merge: true });
+    return n + units;
+  });
+  if (used < 0) fail('resource-exhausted', units > 1 ? `Checking something this long uses ${units} of today's ${limit} assistant requests, and there are not enough left. They reset at midnight UTC.` : `You have used today's ${limit} assistant requests. They reset at midnight UTC.`);
+  return { remaining: Math.max(0, limit - used), limit };
+}
+
+async function refund(uid: string, units = 1) {
+  await usageRef(uid).set({ count: FieldValue.increment(-units) }, { merge: true }).catch(() => {});
 }
 
 /** Chapters the user read in the last two weeks, only when they opted in. Never their notes. */
@@ -74,7 +84,7 @@ export async function runAssistant(uid: string, req: AiRequest) {
   ensure(req.text || req.refs.length || req.mode === 'devotional', 'invalid-argument', 'Ask a question or choose a passage.');
   await assertAiAvailable();
   const settings = await getSettings(uid);
-  const allowance = await takeAllowance(uid, settings.timeZone);
+  const allowance = await takeAllowance(uid);
   const threads = db.collection(`users/${uid}/aiThreads`);
   const thread = req.threadId ? threads.doc(req.threadId) : threads.doc();
 
@@ -91,12 +101,12 @@ export async function runAssistant(uid: string, req: AiRequest) {
   try {
     answer = await groundedAnswer([{ role: 'system', content: AI_SYSTEM_PROMPT }, ...history, { role: 'user', content: userMessage(req, extra) }]);
   } catch (e) {
-    await refund(uid, settings.timeZone);
+    await refund(uid);
     console.error('assistant failed', e instanceof ModelError ? e.message : e);
     fail('internal', FRIENDLY_FAILURE);
   }
   if (!answer) {
-    await refund(uid, settings.timeZone);
+    await refund(uid);
     fail('internal', FRIENDLY_FAILURE);
   }
 
@@ -117,16 +127,35 @@ export async function runAssistant(uid: string, req: AiRequest) {
 
 export const authorCheckSchema = z.object({ title: z.string().trim().max(200), description: z.string().trim().max(1000).default(''), days: z.array(planDaySchema).min(1).max(60) });
 
-/** Author's pre-submit check: runs the same review without saving anything, so the author sees what review will say. */
+/**
+ * Author's pre-submit check: runs the same review without saving anything, so the author sees what review will say.
+ * A check costs one request, plus one more for every further `AI.checkCharsPerRequest` characters sent to the
+ * reviewer, so a long devotional is not checked for the price of a one-line question.
+ */
 export async function runAuthorCheck(uid: string, d: z.infer<typeof authorCheckSchema>) {
   await assertAiAvailable();
-  const settings = await getSettings(uid);
-  const allowance = await takeAllowance(uid, settings.timeZone);
-  const outcome = await reviewContent({ title: d.title, description: d.description }, d.days);
-  if (outcome.stage === 'mechanical') return { ok: false, stage: 'mechanical', findings: outcome.findings, summary: 'These need fixing before review.', remaining: allowance.remaining };
+  const allowance = await takeAllowance(uid);
+  const meta = { title: d.title, description: d.description };
+  const findings = mechanicalCheck({ ...meta, days: d.days });
+  if (findings.length) return { ok: false, stage: 'mechanical', findings, summary: 'These need fixing before review.', remaining: allowance.remaining };
+  const seen = { complete: true };
+  const input = buildReviewInput(meta, d.days, seen);
+  // More than the reviewer can be shown: say so instead of answering for the part it would have seen.
+  if (!seen.complete) return { ok: false, stage: 'ai', findings: [], summary: `${OVERSIZE_MESSAGE} If you submit it to the public library, a person will read it before it is published.`, remaining: allowance.remaining };
+  const extra = Math.max(1, Math.ceil(input.length / AI.checkCharsPerRequest)) - 1;
+  let remaining = allowance.remaining;
+  if (extra > 0) {
+    remaining = (
+      await takeAllowance(uid, extra).catch(async (e) => {
+        await refund(uid);
+        throw e;
+      })
+    ).remaining;
+  }
+  const outcome = await askReviewer(input);
   if (outcome.stage === 'error') {
-    await refund(uid, settings.timeZone);
+    await refund(uid, 1 + extra);
     fail('internal', 'The check could not be completed just now. Please try again.');
   }
-  return { ok: outcome.result.verdict === 'pass', stage: 'ai', findings: outcome.result.findings, summary: outcome.result.summary, remaining: allowance.remaining };
+  return { ok: outcome.result.verdict === 'pass', stage: 'ai', findings: outcome.result.findings, summary: outcome.result.summary, remaining };
 }

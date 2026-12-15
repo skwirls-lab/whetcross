@@ -297,7 +297,7 @@ Lines closed then name the code and the test that covers them; the lines still m
 - [x] Church scope waits for a church admin (§12A) — `fn/plans.ts` (`reviewChurchPlan`); test `tests/integration/07-plans.test.ts`
 - [x] Public scope goes through review (§12A, §13) — `fn/review.ts`; test `tests/integration/07-plans.test.ts`
 - [x] An edit to a published plan is a new revision; the old one stays live until the new one passes (§12A) — `fn/plans.ts` (`publishRevision`); test `tests/integration/07-plans.test.ts`
-- [x] Unreviewed edits never appear on a published public plan (§12A, §13.2) — `savePlan` in `fn/plans.ts` writes only `pendingMeta` and a new revision while a revision is live; `publishRevision` applies the reviewed revision's title and length; test `tests/integration/07-plans.test.ts`
+- [x] Unreviewed edits never appear on a published public plan (§12A, §13.2) — `savePlan` in `fn/plans.ts` writes only a new revision (whose `meta` holds the pending title and description) while a revision is live; `publishRevision` applies the reviewed revision's title and length; test `tests/integration/07-plans.test.ts`
 - [x] Group runs with shared dates, joined and finished counts, day discussion (§12A) — `fn/plans.ts` (`startGroupRun`, `endGroupRun`), `web/features/groups/GroupPlans.tsx`; test `tests/integration/07-plans.test.ts`
 - [x] Public library: search by title, author or church; topics; length filter (§12A) — `web/features/plans/PlansPage.tsx`; test `e2e/plans.spec.ts`
 - [x] Featured plans and "used by" counts, no star ratings (§12A) — `fn/plans.ts` (`adminFeaturePlan`), `web/features/plans/PlansPage.tsx`

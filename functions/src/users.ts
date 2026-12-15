@@ -1,11 +1,12 @@
 import { z } from 'zod';
-import { defaultSettings, displayNameSchema, LIMITS, timeZoneSchema, usernameSchema, type UserProfile } from '@app/shared';
+import { defaultSettings, displayNameSchema, idSchema, LIMITS, timeZoneSchema, usernameSchema, type UserProfile } from '@app/shared';
 import { FieldPath } from 'firebase-admin/firestore';
 import { action, auth, db, deleteQuery, deleteTree, ensure, fail, friendUids, getMemberIndex, getProfile, now, publicUser, Timestamp, FieldValue, isBlockedEitherWay, friendshipId } from './core';
 import { ADMIN_EMAILS } from './params';
 import { leaveGroupInternal } from './groups';
 import { leaveChurchInternal } from './churches';
-import { deletePrayerInternal } from './prayer';
+import { leaveRun } from './plans';
+import { deletePrayerInternal, prayedMarkRef } from './prayer';
 
 const TRANSLATION = z.string().min(2).max(12);
 
@@ -125,7 +126,7 @@ action('findUser', z.object({ username: usernameSchema }), { rate: [60, 3600] },
   return { user: { uid, displayName: p.displayName, username: p.username, photoURL: p.photoURL } };
 });
 
-action('blockUser', z.object({ uid: z.string().min(1).max(128), block: z.boolean() }), { rate: [60, 3600] }, async (ctx, d) => {
+action('blockUser', z.object({ uid: idSchema, block: z.boolean() }), { rate: [60, 3600] }, async (ctx, d) => {
   ensure(d.uid !== ctx.uid, 'invalid-argument', 'You cannot block yourself.');
   const ref = db.doc(`blocks/${ctx.uid}_${d.uid}`);
   if (!d.block) return void (await ref.delete());
@@ -133,11 +134,13 @@ action('blockUser', z.object({ uid: z.string().min(1).max(128), block: z.boolean
   const blockedName = (await getProfile(d.uid))?.displayName ?? null;
   await ref.set({ blocker: ctx.uid, blocked: d.uid, blockedName, createdAt: now() });
   // Blocking ends a friendship and clears pending requests in both directions.
-  const fid = friendshipId(ctx.uid, d.uid);
-  if ((await db.doc(`friendships/${fid}`).get()).exists) {
-    await db.doc(`friendships/${fid}`).delete();
-    await Promise.all([ctx.uid, d.uid].map((u) => db.doc(`users/${u}/private/memberIndex`).set({ friendCount: FieldValue.increment(-1) }, { merge: true })));
-  }
+  // In one transaction, so two calls at once (or a block racing an unfriend) take the count down once.
+  const friendship = db.doc(`friendships/${friendshipId(ctx.uid, d.uid)}`);
+  await db.runTransaction(async (tx) => {
+    if (!(await tx.get(friendship)).exists) return;
+    tx.delete(friendship);
+    for (const u of [ctx.uid, d.uid]) tx.set(db.doc(`users/${u}/private/memberIndex`), { friendCount: FieldValue.increment(-1) }, { merge: true });
+  });
   await Promise.all([db.doc(`friendRequests/${ctx.uid}_${d.uid}`).delete(), db.doc(`friendRequests/${d.uid}_${ctx.uid}`).delete()]);
   await Promise.all([db.doc(`users/${ctx.uid}/notifications/fr_${d.uid}`).delete(), db.doc(`users/${d.uid}/notifications/fr_${ctx.uid}`).delete()]);
   await Promise.all([deleteQuery(db.collection(`users/${ctx.uid}/feed`).where('authorUid', '==', d.uid)), deleteQuery(db.collection(`users/${d.uid}/feed`).where('authorUid', '==', ctx.uid))]);
@@ -206,12 +209,9 @@ export async function deleteAccountData(uid: string, keepPublicPlans: boolean) {
   // Things in other people's spaces that can only be found from this account's own records.
   const enrollments = await userRef.collection('enrollments').get();
   for (const e of enrollments.docs) {
-    const x = e.data() as { runId?: string | null; groupId?: string | null; completedDays?: number[]; finishedAt?: unknown };
+    const x = e.data() as { runId?: string | null; groupId?: string | null };
     if (!x.runId || !x.groupId) continue;
-    const patch: Record<string, unknown> = { joinedCount: FieldValue.increment(-1) };
-    for (const day of x.completedDays ?? []) patch[`completedCounts.${day}`] = FieldValue.increment(-1);
-    if (x.finishedAt) patch.finishedCount = FieldValue.increment(-1);
-    await attempt('plan run counts', () => db.doc(`groups/${x.groupId}/planRuns/${x.runId}`).update(patch));
+    await attempt('plan run counts', () => leaveRun(x.groupId!, x.runId!, uid));
   }
   const reacted = await userRef.collection('reacted').get();
   for (const r of reacted.docs) await attempt('reaction', () => db.doc(r.data().path as string).delete());
@@ -221,6 +221,8 @@ export async function deleteAccountData(uid: string, keepPublicPlans: boolean) {
     await attempt('prayed marker', async () => {
       const marks = await db.collection(`prayerRequests/${p.id}/prayed`).where('uid', '==', uid).get();
       await Promise.all(marks.docs.map((m) => m.ref.update({ uid: null, name: null, photoURL: null })));
+      // The once-a-day check is keyed by their uid; the request may be gone already.
+      await prayedMarkRef(p.id, uid).delete();
     });
   }
   const { clearJoinRequest } = await import('./groups');
@@ -290,8 +292,9 @@ export async function deleteAccountData(uid: string, keepPublicPlans: boolean) {
   await db.doc('adminData/admins').set({ uids: FieldValue.arrayRemove(uid) }, { merge: true });
   await deleteTree(userRef);
   await auth.deleteUser(uid).catch(() => {});
-  // Rate-limit counters are keyed by uid; this call's own counter is among them.
-  await deleteQuery(db.collection('rateLimits').where(FieldPath.documentId(), '>=', `${uid}_`).where(FieldPath.documentId(), '<', `${uid}_`));
+  // Rate-limit counters are keyed by uid; this call's own counter is among them. The upper bound is written as an
+  // escape on purpose: typed as the character itself it is invisible, and the range reads as empty.
+  await deleteQuery(db.collection('rateLimits').where(FieldPath.documentId(), '>=', `${uid}_`).where(FieldPath.documentId(), '<', `${uid}_\uf8ff`));
   if (profile) await db.doc('adminData/counters').set({ users: FieldValue.increment(-1) }, { merge: true });
 }
 
@@ -302,4 +305,6 @@ action('deleteAccount', z.object({ confirm: z.literal('DELETE'), keepPublicPlans
 /** Ends every session of this account on every device: refresh tokens issued before now stop working. */
 action('signOutEverywhere', z.object({}), { onboarded: false, rate: [10, 3600] }, async (ctx) => {
   await auth.revokeRefreshTokens(ctx.uid);
+  // Signed out everywhere also means no device keeps receiving this account's notifications.
+  await deleteQuery(db.collection(`users/${ctx.uid}/devices`));
 });

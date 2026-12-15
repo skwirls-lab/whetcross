@@ -1,8 +1,9 @@
 /** Reports, routing, and the admin tools (§13.3–13.5). */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { LIMITS, idSchema, type Plan, type ReportTargetType } from '@app/shared';
-import { FieldValue, action, auth, db, ensure, getProfile, now } from './core';
+import { LIMITS, idSchema, type Plan, type PrayerRequest, type ReportTargetType } from '@app/shared';
+import { FieldValue, action, areFriends, auth, db, ensure, getMemberIndex, getProfile, isBlockedEitherWay, now, type Ctx } from './core';
+import { requireHumanReview } from './moderation';
 import { notify, notifyMany } from './notify';
 import { RESEND_API_KEY, SUPPORT_EMAIL, isEmulator, secretValue } from './params';
 
@@ -52,14 +53,71 @@ const TARGETS: Record<ReportTargetType, RegExp> = {
   announcement: /^churches\/[\w-]+\/announcements\/[\w-]+$/,
 };
 
+/**
+ * Whether this person can see the thing they are reporting, by the same tests the security rules apply to reading
+ * it. Reporting must not work as a way to probe for, or act on, things one has no access to.
+ */
+async function canSeeTarget(ctx: Ctx, type: ReportTargetType, path: string, data: FirebaseFirestore.DocumentData): Promise<boolean> {
+  if (ctx.admin) return true;
+  const parts = path.split('/');
+  const idx = await getMemberIndex(ctx.uid);
+  const inGroup = (g: unknown) => typeof g === 'string' && idx.groupIds.includes(g);
+  const inChurch = (c: unknown) => typeof c === 'string' && (idx.churchIds ?? []).includes(c);
+  const seesPost = async (p: FirebaseFirestore.DocumentData | undefined) => {
+    if (!p) return false;
+    const author = p.authorUid as string | null;
+    if (author === ctx.uid) return true;
+    const person = author && author !== 'system' ? author : null;
+    if (person && (await isBlockedEitherWay(ctx.uid, person))) return false;
+    return ((p.groupIds as string[] | undefined) ?? []).some(inGroup) || ((p.churchIds as string[] | undefined) ?? []).some(inChurch) || Boolean(p.friends && person && (await areFriends(ctx.uid, person)));
+  };
+  const seesPrayer = async (id: string, p: FirebaseFirestore.DocumentData | undefined) => {
+    if (!p) return false;
+    const { authorOf, canSeePrayer } = await import('./prayer');
+    const author = await authorOf(id);
+    if (!p.anonymous && author && author !== ctx.uid && (await isBlockedEitherWay(ctx.uid, author))) return false;
+    return canSeePrayer(ctx.uid, p as PrayerRequest, author);
+  };
+  switch (type) {
+    case 'post':
+      return seesPost(data);
+    case 'prayer':
+      return seesPrayer(parts[1]!, data);
+    case 'comment': {
+      if (parts[0] === 'posts') return seesPost((await db.doc(`posts/${parts[1]}`).get()).data());
+      if (parts[0] === 'prayerRequests') return seesPrayer(parts[1]!, (await db.doc(`prayerRequests/${parts[1]}`).get()).data());
+      return parts[0] === 'groups' ? inGroup(parts[1]) : inChurch(parts[1]);
+    }
+    case 'announcement':
+      return inChurch(parts[1]);
+    case 'plan': {
+      const p = data as Plan;
+      if (p.authorUid === ctx.uid || (p.scope === 'public' && p.listed)) return true;
+      if (p.liveRevision === null) return false;
+      return (p.scope === 'group' && inGroup(p.groupId)) || (p.scope === 'church' && inChurch(p.churchId));
+    }
+    case 'profile':
+      return parts[1] === ctx.uid || !(await isBlockedEitherWay(ctx.uid, parts[1]!));
+    case 'group':
+      return inGroup(parts[1]) || Boolean(data.listedInChurch && inChurch(data.churchId));
+    case 'church':
+      // Churches are a directory: any signed-in person can open one by id.
+      return true;
+  }
+}
+
+/** Reports about a group, a church or a person are for the site's administrators: the people they would otherwise go to are their subject. */
+const ADMIN_ONLY: ReportTargetType[] = ['group', 'church', 'profile'];
+
 action(
   'report',
   z.object({ targetType: z.enum(['post', 'comment', 'prayer', 'plan', 'profile', 'group', 'church', 'announcement']), targetPath: z.string().max(400), reason: z.string().trim().min(3).max(1000), groupId: idSchema.optional() }),
-  { rate: [20, 86400] },
+  { verified: true, rate: [20, 86400] },
   async (ctx, d) => {
     ensure(TARGETS[d.targetType].test(d.targetPath), 'invalid-argument', 'Unknown item.');
     const target = await db.doc(d.targetPath).get();
-    ensure(target.exists, 'not-found', 'That item is no longer there.');
+    // The same answer whether it is missing or simply not theirs to see.
+    ensure(target.exists && (await canSeeTarget(ctx, d.targetType, d.targetPath, target.data()!)), 'not-found', 'That item is no longer there.');
     const data = target.data()!;
     const parts = d.targetPath.split('/');
     // A comment has no audience of its own: it belongs to the groups and churches its post or request was shared with.
@@ -87,20 +145,25 @@ action(
       await target.ref.update({ reportCount: count });
       if (plan.scope === 'public' && plan.listed && count >= LIMITS.reportsToUnpublish) {
         await target.ref.update({ listed: false, status: 'unpublished' });
+        // Remembered apart from the status: from here on only a person puts it back in the library.
+        await requireHumanReview(target.id, 'reports');
         await alertAdmins('A devotional was unpublished after reports', `“${plan.title}” received ${count} reports and has been taken out of the library until you decide.`, `unpub_${target.id}`, { kind: 'unpublished', path: d.targetPath, planId: target.id, link: '/admin?tab=review' });
         if (plan.authorUid) await notify(plan.authorUid, { type: 'plan_review', title: 'Your devotional is under review', body: `“${plan.title}” was reported and is hidden while we take a look.`, link: `/plans/${target.id}` });
         return { already: false };
       }
     }
-    // Route to the people who can act: group leaders, church admins, and always the app admins.
+    // Route to the people who can act: group leaders, church admins, and always the app admins. A report about a
+    // group, a church or a person goes to the app admins alone: the leaders it would go to are its subject.
     const to = new Set<string>();
     const tell = async (members: FirebaseFirestore.Query, link: string) => {
       const uids = (await members.get()).docs.map((m) => m.id).filter((u) => u !== ctx.uid && !to.has(u));
       uids.forEach((u) => to.add(u));
       await notifyMany(uids, { type: 'report', title: 'Something was reported', body: summary, link, tag: `rep_${id}` });
     };
-    for (const g of groupIds) await tell(db.collection(`groups/${g}/members`).where('role', 'in', ['owner', 'leader']), `/groups/${g}?tab=reports`);
-    for (const c of churchIds) await tell(db.collection(`churches/${c}/members`).where('role', '==', 'admin'), `/churches/${c}?tab=reports`);
+    if (!ADMIN_ONLY.includes(d.targetType)) {
+      for (const g of groupIds) await tell(db.collection(`groups/${g}/members`).where('role', 'in', ['owner', 'leader']), `/groups/${g}?tab=reports`);
+      for (const c of churchIds) await tell(db.collection(`churches/${c}/members`).where('role', '==', 'admin'), `/churches/${c}?tab=reports`);
+    }
     await alertAdmins('New report', summary, `rep_${id}`, { kind: 'report', path: d.targetPath, link: '/admin?tab=reports' });
     return { already: false };
   },
@@ -124,9 +187,11 @@ action('listReports', z.object({ groupId: idSchema.optional(), churchId: idSchem
   } else ensure(ctx.admin, 'permission-denied', 'Administrators only.');
   const found = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
   for (const x of [q, also]) if (x) for (const r of (await x.limit(100).get()).docs) found.set(r.id, r);
+  // A leader is not shown reports that are for the site's administrators alone.
+  const mine = [...found.values()].filter((r) => ctx.admin || !ADMIN_ONLY.includes(r.data().targetType as ReportTargetType));
   return {
     reports: await Promise.all(
-      [...found.values()].slice(0, 100).map(async (r) => {
+      mine.slice(0, 100).map(async (r) => {
         const x = r.data();
         const t = (await db.doc(x.targetPath).get()).data();
         return { id: r.id, targetType: x.targetType, targetPath: x.targetPath, reason: x.reason, createdAt: x.createdAt?.toMillis?.() ?? 0, preview: t ? String(t.text ?? t.title ?? t.name ?? t.displayName ?? '').slice(0, 300) : null, authorName: t ? String(t.authorName ?? t.displayName ?? '') : '' };
@@ -134,6 +199,14 @@ action('listReports', z.object({ groupId: idSchema.optional(), churchId: idSchem
     ),
   };
 });
+
+/** Whether the report is about something this person wrote, including an anonymous prayer request of theirs. */
+async function ownContent(ctx: Ctx, r: FirebaseFirestore.DocumentData): Promise<boolean> {
+  if (r.targetOwner === ctx.uid) return true;
+  // The author of an anonymous request is not on the report; look them up.
+  if (r.targetType === 'prayer') return ((await db.doc(`${r.targetPath as string}/private/author`).get()).data()?.uid as string | undefined) === ctx.uid;
+  return false;
+}
 
 action('resolveReport', z.object({ id: idSchema, remove: z.boolean().default(false) }), {}, async (ctx, d) => {
   const ref = db.doc(`reports/${d.id}`);
@@ -149,6 +222,11 @@ action('resolveReport', z.object({ id: idSchema, remove: z.boolean().default(fal
     for (const c of churchIds) if ((await db.doc(`churches/${c}/members/${ctx.uid}`).get()).data()?.role === 'admin') myChurches.push(c);
   }
   ensure(ctx.admin || myGroups.length || myChurches.length, 'permission-denied', 'You cannot resolve this report.');
+  // A leader does not answer for their own group, church or self, and cannot wave away a report about their own
+  // content. They may take their own content down, but the report then stays open for the site's administrators.
+  ensure(ctx.admin || !ADMIN_ONLY.includes(r.targetType as ReportTargetType), 'permission-denied', 'An administrator needs to look at this report.');
+  const own = !ctx.admin && (await ownContent(ctx, r));
+  ensure(!own || d.remove, 'permission-denied', 'This report is about something you wrote, so someone else needs to decide on it.');
   const type = r.targetType as ReportTargetType;
   const path = r.targetPath as string;
   if (d.remove) {
@@ -182,6 +260,8 @@ action('resolveReport', z.object({ id: idSchema, remove: z.boolean().default(fal
       const c = [...new Set([...((data.churchIds as string[] | undefined) ?? []), ...(data.churchId ? [data.churchId as string] : [])])].filter((id) => !myChurches.includes(id));
       const others = !ctx.admin && (type === 'post' || type === 'prayer') && stillThere && d.remove && (g.length > 0 || c.length > 0);
       if (others) return void (await x.ref.update({ groupIds: g, churchIds: c, groupId: g[0] ?? null, churchId: c[0] ?? null }));
+      // Their own content: it leaves their list, and stays open (with its admin queue entry) for an administrator.
+      if (own) return void (await x.ref.update({ groupIds: g, churchIds: c, groupId: g[0] ?? null, churchId: c[0] ?? null, removedByAuthor: ctx.uid }));
       await x.ref.update({ status: 'resolved', resolvedBy: ctx.uid, resolvedAt: now() });
       await db.doc(`adminQueue/rep_${x.id}`).set({ status: 'done' }, { merge: true }).catch(() => {});
     }),
@@ -212,7 +292,7 @@ action('adminLookupUser', z.object({ query: z.string().trim().min(1).max(200) })
   };
 });
 
-action('adminSetUser', z.object({ uid: z.string().min(1).max(128), tier: z.enum(['free', 'supporter']).optional(), suspended: z.boolean().optional(), suspendedFromPublishing: z.boolean().optional() }), { admin: true }, async (ctx, d) => {
+action('adminSetUser', z.object({ uid: idSchema, tier: z.enum(['free', 'supporter']).optional(), suspended: z.boolean().optional(), suspendedFromPublishing: z.boolean().optional() }), { admin: true }, async (ctx, d) => {
   const patch: Record<string, unknown> = {};
   if (d.tier) Object.assign(patch, { tier: d.tier, source: d.tier === 'supporter' ? 'admin' : 'default', expiresAt: null });
   if (d.suspended !== undefined) patch.suspended = d.suspended;
@@ -239,12 +319,12 @@ action(
   },
 );
 
-action('adminRebuildUser', z.object({ uid: z.string().min(1).max(128) }), { admin: true }, async (_ctx, d) => {
+action('adminRebuildUser', z.object({ uid: idSchema }), { admin: true }, async (_ctx, d) => {
   const { rebuildUser } = await import('./sessions');
   return rebuildUser(d.uid);
 });
 
-action('adminCloseQueueItem', z.object({ id: z.string().min(1).max(200) }), { admin: true }, async (_ctx, d) => {
+action('adminCloseQueueItem', z.object({ id: idSchema }), { admin: true }, async (_ctx, d) => {
   await db.doc(`adminQueue/${d.id}`).update({ status: 'done' });
 });
 

@@ -19,6 +19,13 @@ export const LIMITS = {
   planDaysMax: 400,
   planBlocksPerDayMax: 40,
   planBlockTextMax: 5000,
+  /**
+   * The most written text (titles, descriptions and blocks together) one plan revision may hold. A year of daily
+   * devotionals at a generous length fits; nothing a person would read does not.
+   */
+  planTotalCharsMax: 1_000_000,
+  /** Chapters one session can add to a group's collective total: the longest book of the Bible, Psalms. */
+  groupChaptersPerSessionMax: 150,
   reportsToUnpublish: 3,
   prayerArchiveDays: 60,
 } as const;
@@ -62,6 +69,8 @@ export const AI = {
   maxInputChars: 4000,
   maxQuotedWords: 6,
   maxThreadMessages: 20,
+  /** The author's pre-submit check costs one request per this many characters sent to the reviewer. */
+  checkCharsPerRequest: 40_000,
 } as const;
 
 export const REACTIONS = ['pray', 'heart', 'fire', 'amen'] as const;

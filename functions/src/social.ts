@@ -1,12 +1,12 @@
 /** Friends, posts, feed fan-out, comments, and reactions (§7). */
 import { z } from 'zod';
-import { LIMITS, REACTIONS, audienceSchema, formatRange, parseRangeId, rangeIdSchema, type FeedEntry, type Post } from '@app/shared';
+import { LIMITS, REACTIONS, audienceSchema, formatRange, idSchema, parseRangeId, rangeIdSchema, type FeedEntry, type Post } from '@app/shared';
 import { FieldValue, action, areFriends, commitInChunks, db, deleteQuery, ensure, fail, friendUids, friendshipId, getMemberIndex, getProfile, isBlockedEitherWay, now, type Ctx } from './core';
 import { notify } from './notify';
 
 // ---------- friends ----------
 
-action('sendFriendRequest', z.object({ uid: z.string().min(1).max(128) }), { verified: true, rate: [40, 3600] }, async (ctx, d) => {
+action('sendFriendRequest', z.object({ uid: idSchema }), { verified: true, rate: [40, 3600] }, async (ctx, d) => {
   ensure(d.uid !== ctx.uid, 'invalid-argument', 'That is you.');
   const [me, them, idx] = await Promise.all([getProfile(ctx.uid), getProfile(d.uid), getMemberIndex(ctx.uid)]);
   ensure(them, 'not-found', 'That person could not be found.');
@@ -49,7 +49,7 @@ async function acceptFriend(me: string, other: string) {
   await notify(other, { type: 'friend_accepted', title: 'You have a new friend', body: `${p?.displayName ?? 'Someone'} accepted your friend request.`, link: `/u/${me}`, pref: 'friends' });
 }
 
-action('respondFriendRequest', z.object({ from: z.string().min(1).max(128), accept: z.boolean() }), { rate: [120, 3600] }, async (ctx, d) => {
+action('respondFriendRequest', z.object({ from: idSchema, accept: z.boolean() }), { rate: [120, 3600] }, async (ctx, d) => {
   const ref = db.doc(`friendRequests/${d.from}_${ctx.uid}`);
   ensure((await ref.get()).exists, 'not-found', 'That request is no longer there.');
   if (!d.accept) {
@@ -59,7 +59,7 @@ action('respondFriendRequest', z.object({ from: z.string().min(1).max(128), acce
   await acceptFriend(ctx.uid, d.from);
 });
 
-action('cancelFriendRequest', z.object({ to: z.string().min(1).max(128) }), {}, async (ctx, d) => {
+action('cancelFriendRequest', z.object({ to: idSchema }), {}, async (ctx, d) => {
   await db.doc(`friendRequests/${ctx.uid}_${d.to}`).delete();
   await clearFriendRequestNotice(ctx.uid, d.to);
 });
@@ -77,7 +77,7 @@ export async function pruneFeedAfterLosingAccess(viewer: string, where: Firebase
   await commitInChunks(ops);
 }
 
-action('removeFriend', z.object({ uid: z.string().min(1).max(128) }), {}, async (ctx, d) => {
+action('removeFriend', z.object({ uid: idSchema }), {}, async (ctx, d) => {
   const ref = db.doc(`friendships/${friendshipId(ctx.uid, d.uid)}`);
   const removed = await db.runTransaction(async (tx) => {
     if (!(await tx.get(ref)).exists) return false;
@@ -104,7 +104,7 @@ action(
     kind: z.enum(['text', 'note', 'milestone']),
     text: z.string().trim().max(LIMITS.postTextMax),
     ref: rangeIdSchema.nullish(),
-    milestoneId: z.string().max(60).nullish(),
+    milestoneId: idSchema.nullish(),
     audience: audienceSchema,
   }),
   { verified: true, rate: [40, 3600] },
@@ -134,7 +134,7 @@ export async function canModerateGroup(ctx: Ctx, gid: string): Promise<boolean> 
   return m.exists && ['owner', 'leader'].includes(m.data()!.role);
 }
 
-action('deletePost', z.object({ postId: z.string().min(1).max(160), groupId: z.string().max(128).optional() }), {}, async (ctx, d) => {
+action('deletePost', z.object({ postId: idSchema, groupId: idSchema.optional() }), {}, async (ctx, d) => {
   const ref = db.doc(`posts/${d.postId}`);
   const snap = await ref.get();
   if (!snap.exists) return;
@@ -152,7 +152,7 @@ action('deletePost', z.object({ postId: z.string().min(1).max(160), groupId: z.s
   else await ref.update({ groupIds, updatedAt: now() });
 });
 
-action('pinPost', z.object({ postId: z.string().min(1).max(160), groupId: z.string().min(1).max(128), pinned: z.boolean() }), {}, async (ctx, d) => {
+action('pinPost', z.object({ postId: idSchema, groupId: idSchema, pinned: z.boolean() }), {}, async (ctx, d) => {
   ensure(await canModerateGroup(ctx, d.groupId), 'permission-denied', 'Only group leaders can pin posts.');
   const entry = db.doc(`groups/${d.groupId}/feed/${d.postId}`);
   ensure((await entry.get()).exists, 'not-found', 'That post is not in this group.');

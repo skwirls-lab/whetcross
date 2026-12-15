@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import { collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, setDoc, updateDoc, where } from 'firebase/firestore';
-import { T0, anon, as, asAdmin, assertFails, assertSucceeds, expectAll, now, plan, resetWorld, setupEnv, teardownEnv } from './helpers';
+import { T0, anon, as, asAdmin, assertFails, assertSucceeds, expectAll, now, plan, resetWorld, seedOne, setupEnv, teardownEnv } from './helpers';
 
 beforeAll(setupEnv);
 afterAll(teardownEnv);
@@ -15,14 +15,19 @@ const PLANS: Record<string, Record<string, unknown>> = {
   ch: plan('alice', { scope: 'church', churchId: 'c1', churchName: 'C1', status: 'published', liveRevision: 1, latestRevision: 2 }),
   chWait: plan('erin', { scope: 'church', churchId: 'c1', churchName: 'C1', status: 'in_review', liveRevision: null }), // waiting for the church admin
   builtin: plan(null, { scope: 'builtin', status: 'published', liveRevision: 1 }),
+  // Revision 1 was published, revision 2 was rejected by a reviewer, revision 3 is live now.
+  revised: plan('dave', { scope: 'public', status: 'published', listed: true, liveRevision: 3, latestRevision: 3 }),
 };
+
+/** Revisions that went through publishing carry the flag Functions set (publishRevision). */
+const PUBLISHED: Record<string, number[]> = { pub: [1, 2], revised: [1, 3], grp: [1], ch: [1], priv: [1], pulled: [1], builtin: [1] };
 
 beforeEach(() => {
   const docs: Record<string, Record<string, unknown>> = {};
   for (const [id, p] of Object.entries(PLANS)) {
     docs[`plans/${id}`] = p;
     for (const rev of [1, 2, 3]) {
-      docs[`plans/${id}/revisions/${rev}`] = { number: rev, createdAt: T0 };
+      docs[`plans/${id}/revisions/${rev}`] = { number: rev, createdAt: T0, ...(PUBLISHED[id]?.includes(rev) ? { published: true } : {}) };
       docs[`plans/${id}/revisions/${rev}/days/1`] = { n: 1, title: 'Day one', passages: ['JHN.1'], blocks: [] };
     }
     docs[`plans/${id}/reviews/mech`] = { revision: 1, stage: 'mechanical', verdict: 'flag', categories: [], findings: [], summary: 'Fix day 2', model: null, createdAt: T0 };
@@ -30,6 +35,7 @@ beforeEach(() => {
     docs[`plans/${id}/reviews/err`] = { revision: 1, stage: 'error', verdict: 'error', categories: [], findings: [], summary: 'Timeout', model: 'm', createdAt: T0 };
   }
   docs['plans/pub/revisions/draft'] = { number: null, createdAt: T0 }; // an id that is not a number
+  docs['plans/pub/internal/moderation'] = { needsHuman: true, decidedRevision: 1 };
   return resetWorld(docs);
 });
 
@@ -44,6 +50,7 @@ const readers: Record<string, string[]> = {
   ch: ['alice', 'erin', 'frank'],
   chWait: ['erin', 'frank'], // author, and the church admin who must approve it
   builtin: [],
+  revised: everyone,
 };
 
 describe('plans/{id} get', () => {
@@ -144,9 +151,21 @@ describe('plans/{id}/revisions/{rev} and its days', () => {
   const both = (ok: boolean, u: string, id: string, n: number | string) =>
     expectAll(ok, () => rev(u, id, n), () => days(u, id, n), () => getDoc(doc(as(u), `plans/${id}/revisions/${n}/days/1`)));
 
-  it('a reader of a public plan reads revisions up to the live one', async () => {
+  it('a reader of a public plan reads the live revision and earlier ones that were published', async () => {
     await both(true, 'ivan', 'pub', 1);
     await both(true, 'ivan', 'pub', 2);
+    await both(true, 'ivan', 'revised', 3);
+    await both(true, 'ivan', 'revised', 1); // someone still part-way through the earlier published revision
+  });
+  it('a revision that was rejected is not readable just because a later one went live', async () => {
+    await both(false, 'ivan', 'revised', 2);
+    await both(false, 'alice', 'revised', 2);
+    await both(true, 'dave', 'revised', 2); // its author
+    await assertSucceeds(getDoc(doc(asAdmin(), 'plans/revised/revisions/2')));
+  });
+  it('the live revision is readable even without the published flag (older data)', async () => {
+    await seedOne('plans/revised/revisions/3', { number: 3, createdAt: T0 });
+    await both(true, 'ivan', 'revised', 3);
   });
   it('a reader cannot read a revision newer than the live one (unreviewed content)', async () => {
     await both(false, 'ivan', 'pub', 3);
@@ -192,6 +211,17 @@ describe('plans/{id}/revisions/{rev} and its days', () => {
       await assertFails(setDoc(doc(db, 'plans/pub/revisions/2/days/1'), { n: 1, title: 'Swapped after review', passages: [], blocks: [] }));
       await assertFails(updateDoc(doc(db, 'plans/pub/revisions/2/days/1'), { title: 'Swapped after review' }));
       await assertFails(deleteDoc(doc(db, 'plans/pub/revisions/2/days/1')));
+    }
+  });
+});
+
+describe('plans/{id}/internal (what moderation remembers)', () => {
+  it('nobody reads or writes it: not the author, not readers, not admins', async () => {
+    for (const db of [as('dave'), as('ivan'), asAdmin()]) {
+      await assertFails(getDoc(doc(db, 'plans/pub/internal/moderation')));
+      await assertFails(getDocs(collection(db, 'plans/pub/internal')));
+      await assertFails(setDoc(doc(db, 'plans/pub/internal/moderation'), { needsHuman: false }));
+      await assertFails(deleteDoc(doc(db, 'plans/pub/internal/moderation')));
     }
   });
 });

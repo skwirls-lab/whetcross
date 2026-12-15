@@ -157,6 +157,14 @@ describe('reports', () => {
     await expectFail(reporter.call('resolveReport', { id: r!.id, remove: true }), 'permission-denied');
     await leader.call('resolveReport', { id: r!.id, remove: true });
     expect(await exists(path)).toBe(false);
+    // The announcement was the church admin's own. Taking it down is theirs to do; closing a report about their
+    // own content is not, so it stays in the site admins' queue until one of them has looked.
+    expect(await get(`reports/${r!.id}`)).toMatchObject({ status: 'open', churchIds: [] });
+    expect(await get(`adminQueue/rep_${r!.id}`)).toMatchObject({ status: 'open' });
+    expect((await leader.call<{ reports: { id: string }[] }>('listReports', { churchId: church.id })).reports).toEqual([]);
+    await admin.call('resolveReport', { id: r!.id });
+    expect(await get(`reports/${r!.id}`)).toMatchObject({ status: 'resolved', resolvedBy: admin.uid });
+    expect(await get(`adminQueue/rep_${r!.id}`)).toMatchObject({ status: 'done' });
   });
 });
 

@@ -1,6 +1,6 @@
 /** Everything that follows from a session being created, edited, or deleted (§6.4). */
 import { z } from 'zod';
-import { STREAK, XP, applyDay, book, chaptersForPassages, coverageFromDays, coverageNeedsReplay, diffDays, emptyCoverage, emptyStats, isBookId, isLocalDate, isQualifying, localMinutes, milestonesFor, summarizeDay, toLocalDate, type DaySession, type Session, type UserCoverage, type UserDay, type UserStats } from '@app/shared';
+import { LIMITS, STREAK, XP, applyDay, book, chaptersForPassages, coverageFromDays, coverageNeedsReplay, diffDays, emptyCoverage, emptyStats, idSchema, isBookId, isLocalDate, isQualifying, localMinutes, milestonesFor, summarizeDay, toLocalDate, type DaySession, type Session, type UserCoverage, type UserDay, type UserStats } from '@app/shared';
 import { action, auth, db, deleteQuery, getMemberIndex, getProfile, getSettings, now } from './core';
 import { setContribution, type Contribution } from './groupProgress';
 
@@ -67,7 +67,8 @@ export async function syncUserDay(uid: string, date: string): Promise<void> {
   await Promise.all(
     groupIds.map((gid) => {
       const counted = out.sessions.filter((s) => !backdatedForGroups(s, tz) && (settings.countPrivateForGroups || (s.groupIds ?? []).includes(gid)));
-      const chapters = counted.flatMap((s) => chaptersForPassages(s.passages ?? []));
+      // One sitting adds at most a long book's worth of chapters to the group's total, however much it claims.
+      const chapters = counted.flatMap((s) => chaptersForPassages(s.passages ?? []).slice(0, LIMITS.groupChaptersPerSessionMax));
       const c: Contribution = {
         active: counted.some((s) => isQualifying(s)),
         seconds: counted.reduce((n, s) => n + Math.max(0, s.durationSec ?? 0), 0),
@@ -122,24 +123,36 @@ export async function syncSessionPost(id: string, s: SessionDoc | null): Promise
 /** Firestore trigger body for sessions/{id}. */
 export async function onSessionWritten(id: string, before: Session | undefined, after: Session | undefined) {
   const uid = (after ?? before)!.uid;
+  // What the rest of this run treats as the session's current state.
+  let live = after;
   if (after) {
     // The client supplies `chapters`; make sure it matches the passages.
     const chapters = chaptersForPassages(after.passages ?? []);
     if (JSON.stringify(chapters) !== JSON.stringify(after.chapters ?? [])) {
-      await db.doc(`sessions/${id}`).update({ chapters });
+      // The session may have been deleted since this event was sent. That is not a failure: this trigger retries,
+      // and a correction to a document that is gone would otherwise be retried for as long as retries last.
+      const corrected = await db.doc(`sessions/${id}`).update({ chapters }).then(() => true, (e: { code?: number | string }) => {
+        if (e?.code === 5 || e?.code === 'not-found') return false;
+        throw e;
+      });
+      // Gone: recount its days from what is left, and make sure no post is created for it.
+      if (!corrected) live = undefined;
     }
   } else {
     await db.doc(`sessions/${id}/private/note`).delete().catch(() => {});
   }
   const dates = new Set([before?.localDate, after?.localDate].filter((d): d is string => Boolean(d)));
   for (const d of dates) await syncUserDay(uid, d);
-  await syncSessionPost(id, after ? { id, ...after } : null);
-  if (after?.planRef && !before) await markPlanDayFromSession(uid, after).catch((e) => console.error('plan day', e));
+  await syncSessionPost(id, live ? { id, ...live } : null);
+  if (live?.planRef && !before) await markPlanDayFromSession(uid, live).catch((e) => console.error('plan day', e));
 }
 
 async function markPlanDayFromSession(uid: string, s: Session) {
+  // The client wrote this: act only on a well-formed reference to a whole day number.
+  const ref = s.planRef as { enrollmentId?: unknown; day?: unknown } | null | undefined;
+  if (!ref || typeof ref !== 'object' || !idSchema.safeParse(ref.enrollmentId).success || !Number.isInteger(ref.day) || (ref.day as number) < 1 || (ref.day as number) > LIMITS.planDaysMax) return;
   const { completePlanDay } = await import('./plans');
-  await completePlanDay(uid, s.planRef!.enrollmentId, s.planRef!.day);
+  await completePlanDay(uid, ref.enrollmentId as string, ref.day as number);
 }
 
 /** Recomputes a user's progress from scratch. Used by the admin "rebuild" tool and by tests. */

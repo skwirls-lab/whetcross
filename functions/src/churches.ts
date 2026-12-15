@@ -13,6 +13,18 @@ const churchFields = z.object({
   statementOfFaith: z.string().trim().max(8000).default(''),
 });
 
+/** What a church's settings screen may change. No defaults: a field the request leaves out is left as it is. */
+const churchUpdate = z.object({
+  churchId: idSchema,
+  name: z.string().trim().min(2).max(LIMITS.groupNameMax).optional(),
+  city: z.string().trim().max(80).optional(),
+  description: z.string().trim().max(LIMITS.descriptionMax).optional(),
+  emoji: z.string().min(1).max(8).optional(),
+  color: z.enum(COLOR_CHOICES).optional(),
+  statementOfFaith: z.string().trim().max(8000).optional(),
+  autoJoinFromGroups: z.boolean().optional(),
+});
+
 export async function isChurchAdmin(ctx: Ctx, cid: string): Promise<boolean> {
   if (ctx.admin) return true;
   return (await db.doc(`churches/${cid}/members/${ctx.uid}`).get()).data()?.role === 'admin';
@@ -70,10 +82,11 @@ action('createChurch', churchFields, { verified: true, rate: [3, 86400] }, async
   return { id: ref.id, inviteCode: code };
 });
 
-action('updateChurch', churchFields.partial().extend({ churchId: idSchema, autoJoinFromGroups: z.boolean().optional() }), {}, async (ctx, d) => {
+action('updateChurch', churchUpdate, { rate: [60, 3600] }, async (ctx, d) => {
   await requireChurchAdmin(ctx, d.churchId);
-  const { churchId, ...patch } = d;
-  await db.doc(`churches/${churchId}`).update(patch);
+  const { churchId, ...rest } = d;
+  const patch = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+  if (Object.keys(patch).length) await db.doc(`churches/${churchId}`).update(patch);
 });
 
 action('setChurchInvite', z.object({ churchId: idSchema, mode: z.enum(['regenerate', 'disable']) }), {}, async (ctx, d) => {
@@ -92,7 +105,7 @@ action('leaveChurch', z.object({ churchId: idSchema }), {}, async (ctx, d) => {
   await leaveChurchInternal(d.churchId, ctx.uid);
 });
 
-action('setChurchRole', z.object({ churchId: idSchema, uid: z.string().min(1).max(128), role: z.enum(['admin', 'member']) }), {}, async (ctx, d) => {
+action('setChurchRole', z.object({ churchId: idSchema, uid: idSchema, role: z.enum(['admin', 'member']) }), {}, async (ctx, d) => {
   await requireChurchAdmin(ctx, d.churchId);
   const members = db.collection(`churches/${d.churchId}/members`);
   ensure((await members.doc(d.uid).get()).exists, 'not-found', 'That person is not a member.');
@@ -103,44 +116,66 @@ action('setChurchRole', z.object({ churchId: idSchema, uid: z.string().min(1).ma
   await members.doc(d.uid).update({ role: d.role });
 });
 
-action('removeChurchMember', z.object({ churchId: idSchema, uid: z.string().min(1).max(128) }), {}, async (ctx, d) => {
+action('removeChurchMember', z.object({ churchId: idSchema, uid: idSchema }), {}, async (ctx, d) => {
   await requireChurchAdmin(ctx, d.churchId);
   ensure((await db.doc(`churches/${d.churchId}/members/${d.uid}`).get()).data()?.role !== 'admin', 'failed-precondition', 'Remove their admin role first.');
   await leaveChurchInternal(d.churchId, d.uid);
 });
 
 /** A group leader asks to link the group to a church; a church admin approves. */
-action('requestChurchLink', z.object({ groupId: idSchema, churchId: idSchema.nullable() }), {}, async (ctx, d) => {
+action('requestChurchLink', z.object({ groupId: idSchema, churchId: idSchema.nullable() }), { rate: [20, 3600] }, async (ctx, d) => {
   const g = db.doc(`groups/${d.groupId}`);
   const group = (await g.get()).data() as Group | undefined;
   ensure(group, 'not-found', 'Group not found.');
   const r = (await g.collection('members').doc(ctx.uid).get()).data()?.role;
   ensure(r === 'owner' || r === 'leader' || ctx.admin, 'permission-denied', 'Only group leaders can do that.');
   if (d.churchId === null) {
-    if (group.churchId) await db.doc(`churches/${group.churchId}`).update({ groupCount: FieldValue.increment(-1), totalXp: FieldValue.increment(-group.xp) });
-    return void (await g.update({ churchId: null, churchPending: null, listedInChurch: false }));
+    // Neither linked nor asking: nothing to undo.
+    if (!group.churchId && !group.churchPending) return { changed: false };
+    await unlinkGroup(d.groupId);
+    return;
   }
   const church = (await db.doc(`churches/${d.churchId}`).get()).data() as Church | undefined;
   ensure(church, 'not-found', 'Church not found.');
   ensure((await db.doc(`churches/${d.churchId}/members/${ctx.uid}`).get()).exists, 'permission-denied', 'Join the church first.');
+  // Already linked to it, or already waiting for its answer: asking again changes nothing and tells nobody twice.
+  if (group.churchId === d.churchId) return { changed: false };
   if (await isChurchAdmin(ctx, d.churchId)) return void (await linkGroup(d.groupId, d.churchId));
+  if (group.churchPending === d.churchId) return { changed: false };
   await g.update({ churchPending: d.churchId });
   const admins = await db.collection(`churches/${d.churchId}/members`).where('role', '==', 'admin').get();
   await notifyMany(admins.docs.map((a) => a.id), { type: 'church_link', title: church.name, body: `The group “${group.name}” asked to be linked to the church.`, link: `/churches/${d.churchId}?tab=groups`, tag: `link_${d.groupId}` });
 });
 
-async function linkGroup(gid: string, cid: string) {
+/** Both changes in one transaction, decided by what the group says now, so a repeated call cannot count a group twice. */
+async function unlinkGroup(gid: string) {
   const g = db.doc(`groups/${gid}`);
-  const group = (await g.get()).data() as Group;
-  if (group.churchId === cid) return;
-  await g.update({ churchId: cid, churchPending: null });
-  await db.doc(`churches/${cid}`).update({ groupCount: FieldValue.increment(1), totalXp: FieldValue.increment(group.xp) });
+  await db.runTransaction(async (tx) => {
+    const group = (await tx.get(g)).data() as Group | undefined;
+    if (!group) return;
+    const church = group.churchId ? await tx.get(db.doc(`churches/${group.churchId}`)) : null;
+    tx.update(g, { churchId: null, churchPending: null, listedInChurch: false });
+    if (church?.exists) tx.update(church.ref, { groupCount: FieldValue.increment(-1), totalXp: FieldValue.increment(-group.xp) });
+  });
 }
 
-action('respondChurchLink', z.object({ churchId: idSchema, groupId: idSchema, accept: z.boolean() }), {}, async (ctx, d) => {
+async function linkGroup(gid: string, cid: string) {
+  const g = db.doc(`groups/${gid}`);
+  await db.runTransaction(async (tx) => {
+    const group = (await tx.get(g)).data() as Group | undefined;
+    if (!group || group.churchId === cid) return;
+    const old = group.churchId ? await tx.get(db.doc(`churches/${group.churchId}`)) : null;
+    tx.update(g, { churchId: cid, churchPending: null });
+    if (old?.exists) tx.update(old.ref, { groupCount: FieldValue.increment(-1), totalXp: FieldValue.increment(-group.xp) });
+    tx.update(db.doc(`churches/${cid}`), { groupCount: FieldValue.increment(1), totalXp: FieldValue.increment(group.xp) });
+  });
+}
+
+action('respondChurchLink', z.object({ churchId: idSchema, groupId: idSchema, accept: z.boolean() }), { rate: [60, 3600] }, async (ctx, d) => {
   await requireChurchAdmin(ctx, d.churchId);
   const g = db.doc(`groups/${d.groupId}`);
   const group = (await g.get()).data() as Group | undefined;
+  // Answered already (or never asked): nothing changes and the owner is not told again.
   ensure(group?.churchPending === d.churchId, 'not-found', 'That request is no longer there.');
   if (d.accept) await linkGroup(d.groupId, d.churchId);
   else await g.update({ churchPending: null });

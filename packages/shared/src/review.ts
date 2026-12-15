@@ -153,6 +153,16 @@ export interface MechanicalInput {
   days: PlanDay[];
 }
 
+/** How much written text a plan holds: titles, the description and every block, in characters. */
+export function planTextSize(plan: MechanicalInput): number {
+  let n = plan.title.length + plan.description.length;
+  for (const d of plan.days) {
+    n += d.title.length;
+    for (const b of d.blocks) n += b.type === 'scripture' ? b.ref.length : (typeof b.text === 'string' ? b.text.length : 0) + (b.type === 'quote' ? (b.source ?? '').length : 0);
+  }
+  return n;
+}
+
 /** Checks that need no judgement. Any finding sends the devotional straight back to its author with the location. */
 export function mechanicalCheck(plan: MechanicalInput): ReviewFinding[] {
   const out: ReviewFinding[] = [];
@@ -172,6 +182,7 @@ export function mechanicalCheck(plan: MechanicalInput): ReviewFinding[] {
   if (plan.title.length > LIMITS.titleMax) add(0, plan.title, 'The title is too long.');
   if (plan.description.length > LIMITS.descriptionMax) add(0, plan.description, 'The description is too long.');
   if (plan.days.length > LIMITS.planDaysMax) add(0, '', 'There are too many days.');
+  if (planTextSize(plan) > LIMITS.planTotalCharsMax) add(0, '', 'This is too long. Please split it into more than one plan.');
   scan(0, 'Title', plan.title);
   scan(0, 'Description', plan.description);
   if (!plan.days.length) add(0, '', 'Add at least one day.');

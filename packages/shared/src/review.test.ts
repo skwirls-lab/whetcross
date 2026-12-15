@@ -3,7 +3,7 @@
  * checks that run before any model is asked. A false pass is the dangerous error, so the fixtures lean adversarial.
  */
 import { describe, expect, it } from 'vitest';
-import { DOCTRINAL_BASELINE, LIMITS, PROFANITY, REVIEW_CATEGORIES, REVIEW_JSON_SCHEMA, REVIEW_SYSTEM_PROMPT, findProfanity, mechanicalCheck, normalizeReview, type PlanBlock, type PlanDay } from './index';
+import { DOCTRINAL_BASELINE, LIMITS, PROFANITY, REVIEW_CATEGORIES, REVIEW_JSON_SCHEMA, REVIEW_SYSTEM_PROMPT, findProfanity, mechanicalCheck, normalizeReview, planTextSize, type PlanBlock, type PlanDay } from './index';
 
 const PROSE =
   'Paul writes to a church that is tired and tempted to give up. He does not begin with what they must do. He begins with what God has done for them in Christ, and only then turns to how they should live. Read the passage slowly and notice the order.';
@@ -249,6 +249,25 @@ describe('mechanicalCheck: structure and limits', () => {
 
   it('rejects a plan with no days', () => {
     expect(issues(plan({ days: [] }))).toContain('Add at least one day.');
+  });
+
+  it('measures the written text of a plan: titles, description and every block', () => {
+    expect(planTextSize({ title: 'abc', description: 'de', days: [] })).toBe(5);
+    const d = day(1, [para('12345'), { type: 'scripture', ref: 'JHN.3.16' }, { type: 'quote', text: '123', source: '45' }], { title: 'xy' });
+    expect(planTextSize({ title: '', description: '', days: [d, d] })).toBe(2 * (2 + 5 + 'JHN.3.16'.length + 3 + 2));
+  });
+
+  it('rejects more text than one plan may hold, and accepts a long plan under the limit', () => {
+    // Each block and each day is within its own limit; only the total is too much.
+    const text = `${PROSE} `.repeat(Math.floor(LIMITS.planBlockTextMax / (PROSE.length + 1))).trim();
+    const block = para(text);
+    expect(text.length).toBeLessThanOrEqual(LIMITS.planBlockTextMax);
+    const perDay = Array.from({ length: LIMITS.planBlocksPerDayMax }, () => block);
+    const daysFor = (chars: number) => Array.from({ length: Math.ceil(chars / (perDay.length * text.length)) }, (_, i) => day(i + 1, perDay));
+    const over = plan({ days: daysFor(LIMITS.planTotalCharsMax + 1) });
+    expect(over.days.length).toBeLessThanOrEqual(LIMITS.planDaysMax);
+    expect(issues(over)).toEqual(['This is too long. Please split it into more than one plan.']);
+    expect(mechanicalCheck(plan({ days: daysFor(LIMITS.planTotalCharsMax / 2) }))).toEqual([]);
   });
 
   it('rejects a plan with more days than a plan may have', () => {

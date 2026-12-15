@@ -22,6 +22,7 @@ beforeEach(() => {
   for (const [id, [card, author]] of Object.entries(REQUESTS)) {
     docs[`prayerRequests/${id}`] = card;
     docs[`prayerRequests/${id}/private/author`] = { uid: author };
+    docs[`prayerRequests/${id}/private/p_gina`] = { date: '2026-01-15', at: T0 }; // the once-a-day check for one person
     docs[`prayerRequests/${id}/prayed/h1`] = { uid: 'gina', name: 'gina', photoURL: null, date: '2026-01-15', createdAt: T0 };
     docs[`prayerRequests/${id}/prayed/h2`] = { uid: null, name: null, photoURL: null, date: '2026-01-15', createdAt: T0 };
     docs[`prayerRequests/${id}/comments/c_gina`] = oldComment('gina');
@@ -111,6 +112,17 @@ describe('prayerRequests/{id}/private/author (the real author) is never client-r
       await assertFails(setDoc(doc(db, 'prayerRequests/ra/private/other'), { uid: 'gina' }));
     }
     await assertFails(setDoc(doc(as('gina'), 'prayerRequests/fresh/private/author'), { uid: 'gina' }));
+  });
+});
+
+describe('prayerRequests/{id}/private/p_{uid} (the once-a-day check, keyed by who prayed)', () => {
+  it('nobody reads it: not the person who asked, not the person it is about, not admins', async () => {
+    for (const db of [as('alice'), as('gina'), as('bob'), asAdmin()]) {
+      await assertFails(getDoc(doc(db, 'prayerRequests/rg/private/p_gina')));
+      await assertFails(getDoc(doc(db, 'prayerRequests/ra/private/p_gina')));
+      await assertFails(setDoc(doc(db, 'prayerRequests/rg/private/p_gina'), { date: '2020-01-01' }));
+      await assertFails(deleteDoc(doc(db, 'prayerRequests/rg/private/p_gina')));
+    }
   });
 });
 

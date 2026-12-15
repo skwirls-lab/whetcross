@@ -70,7 +70,9 @@ service cloud.firestore {
         // Created by onboarding. The owner may change preferences but not the consent timestamps.
         allow update: if isOwner(uid)
           && changedOnly(['timeZone', 'translation', 'autoLog', 'minAutoLogSeconds', 'defaultGroupIds', 'defaultShareFriends', 'shareDuration', 'shareTakeaway', 'countPrivateForGroups', 'aiUseHistory', 'notifications', 'reader'])
-          && isText(request.resource.data.timeZone, 64)
+          // An IANA zone name by its shape. Whether it is a real zone is checked by Functions wherever it matters
+          // (the reminder index stores only real zones, and dates fall back to UTC for anything else).
+          && isText(request.resource.data.timeZone, 64) && request.resource.data.timeZone.matches('^[A-Za-z][A-Za-z0-9_+/-]*$')
           && isText(request.resource.data.translation, 12)
           && request.resource.data.autoLog in ['ask', 'always', 'never']
           && request.resource.data.minAutoLogSeconds is int && request.resource.data.minAutoLogSeconds >= 0 && request.resource.data.minAutoLogSeconds <= 3600
@@ -174,7 +176,11 @@ service cloud.firestore {
           && d.friends is bool
           && d.share is map && d.share.keys().hasOnly(['duration', 'passages', 'takeaway'])
           && d.auto is bool
-          && (d.planRef == null || (d.planRef is map && d.planRef.keys().hasOnly(['planId', 'enrollmentId', 'day'])))
+          // A plan reference names an enrollment and a whole day number. Functions decide whether it counts.
+          && (d.planRef == null || (d.planRef is map && d.planRef.keys().hasOnly(['planId', 'enrollmentId', 'day']) && d.planRef.keys().hasAll(['planId', 'enrollmentId', 'day'])
+            && d.planRef.planId is string && d.planRef.planId.matches('^[A-Za-z0-9_-]{1,128}$')
+            && d.planRef.enrollmentId is string && d.planRef.enrollmentId.matches('^[A-Za-z0-9_-]{1,128}$')
+            && d.planRef.day is int && d.planRef.day >= 1 && d.planRef.day <= 400))
           && isNow(d.updatedAt);
       }
       // The date is the client's word, so it is kept near the present: no later than tomorrow (the day may already
@@ -366,13 +372,24 @@ service cloud.firestore {
       );
       allow write: if false;
 
+      // What moderation remembers about the plan. Functions only.
+      match /internal/{doc} { allow read, write: if false; }
+
       match /revisions/{rev} {
-        function canReadRevision() {
-          return signedIn() && (plan().authorUid == me() || isAdmin() || (canReadPlan(plan()) && ((plan().liveRevision != null && int(rev) <= plan().liveRevision) || (plan().scope == 'church' && adminsChurch(plan().churchId)))));
+        // The author and admins read every revision. Everyone else who can read the plan reads only a revision that
+        // was published: the live one, or an earlier published one they are still part-way through. A revision that
+        // was rejected, or never reviewed, is not readable just because a later one went live.
+        function wasPublished(data) { return data.get('published', false) == true; }
+        function mayReadRevisions() {
+          return signedIn() && (plan().authorUid == me() || isAdmin() || (plan().scope == 'church' && plan().churchId != null && adminsChurch(plan().churchId)));
         }
-        allow read: if canReadRevision();
+        function isLive() { return plan().liveRevision != null && string(plan().liveRevision) == rev; }
+        allow read: if mayReadRevisions() || (canReadPlan(plan()) && (isLive() || wasPublished(resource.data)));
         allow write: if false;
-        match /days/{n} { allow read: if canReadRevision(); allow write: if false; }
+        match /days/{n} {
+          allow read: if mayReadRevisions() || (canReadPlan(plan()) && (isLive() || wasPublished(get(/databases/$(database)/documents/plans/$(planId)/revisions/$(rev)).data)));
+          allow write: if false;
+        }
       }
       match /reviews/{rid} {
         // Authors see the mechanical notes (what to fix). The reviewer's reports are for admins.

@@ -88,6 +88,16 @@ describe('sessions/{id} create', () => {
       { auto: 1 },
       { planRef: 'pl1' },
       { planRef: { planId: 'pl1', enrollmentId: 'e1', day: 1, xp: 500 } },
+      // A plan reference is an enrollment id and a whole day number in range; nothing else gets as far as Functions.
+      { planRef: { planId: 'pl1', enrollmentId: 'e1', day: 1.5 } },
+      { planRef: { planId: 'pl1', enrollmentId: 'e1', day: '1' } },
+      { planRef: { planId: 'pl1', enrollmentId: 'e1', day: 0 } },
+      { planRef: { planId: 'pl1', enrollmentId: 'e1', day: 401 } },
+      { planRef: { planId: 'pl1', enrollmentId: 'e1' } },
+      { planRef: { planId: 'pl1', day: 1 } },
+      { planRef: { planId: 'pl1', enrollmentId: 'a/b', day: 1 } },
+      { planRef: { planId: 'pl1', enrollmentId: 7, day: 1 } },
+      { planRef: { planId: 'x'.repeat(129), enrollmentId: 'e1', day: 1 } },
     ];
     for (const over of bad) await assertFails(setDoc(doc(db, 'sessions/f1'), session('alice', over)));
   });

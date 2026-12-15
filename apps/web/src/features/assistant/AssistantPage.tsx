@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { collection, deleteDoc, doc, getDocs, limit as qLimit, orderBy, query, writeBatch } from 'firebase/firestore';
-import { AI, formatRange, parseRangeId, toLocalDate, type AiAnswer, type AiBlock, type AiMode } from '@app/shared';
+import { AI, formatRange, parseRangeId, utcDate, type AiAnswer, type AiBlock, type AiMode } from '@app/shared';
 import { Button, Card, Chip, EmptyState, PageSpinner, Sheet, Spinner, Textarea, cx, timeAgo, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { Passage } from '@/components/Passage';
@@ -82,7 +82,6 @@ let lastAuto = { key: '', at: 0 };
 export default function AssistantPage() {
   const user = useSession((s) => s.user);
   const tier = useSession((s) => s.entitlement?.tier ?? 'free');
-  const timeZone = useSession((s) => s.settings.timeZone);
   const [params, setParams] = useSearchParams();
   const uid = user?.uid ?? null;
 
@@ -104,7 +103,8 @@ export default function AssistantPage() {
 
   const messages = useQuery<MessageDoc>(uid && threadId ? query(collection(db, 'users', uid, 'aiThreads', threadId, 'messages'), orderBy('createdAt', 'asc')) : null, `aimsg:${uid}:${threadId}`);
   const threads = useQuery<ThreadDoc>(uid && pastOpen ? query(collection(db, 'users', uid, 'aiThreads'), orderBy('updatedAt', 'desc'), qLimit(50)) : null, `aithreads:${uid}:${pastOpen}`);
-  const usage = useDoc<{ count?: number }>(uid ? doc(db, 'users', uid, 'aiUsage', toLocalDate(new Date(), timeZone)) : null);
+  // The allowance is counted per UTC day by the backend.
+  const usage = useDoc<{ count?: number }>(uid ? doc(db, 'users', uid, 'aiUsage', utcDate()) : null);
 
   // What the screen is showing right now, for code that finishes after a long wait.
   const view = useRef<{ thread: string | null; count: number }>({ thread: threadId, count: 0 });

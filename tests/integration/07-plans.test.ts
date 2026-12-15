@@ -379,7 +379,10 @@ describe('the public review pipeline', () => {
     const edited = await writer.call<{ revision: number }>('savePlan', { planId, meta: meta('Living Document, Revised'), days: [...days('FLAGME'), { n: 3, title: 'More', passages: [], blocks: [{ type: 'paragraph', text: PROSE }] }] });
     expect(edited.revision).toBe(2);
     // Readers keep seeing the live revision's title and length while the edit waits.
-    expect(await plan(planId)).toMatchObject({ status: 'published', listed: true, liveRevision: 1, latestRevision: 2, title: 'Living Document', dayCount: 2, pendingMeta: { title: 'Living Document, Revised' } });
+    expect(await plan(planId)).toMatchObject({ status: 'published', listed: true, liveRevision: 1, latestRevision: 2, title: 'Living Document', dayCount: 2 });
+    // The unreviewed title waits on the new revision (which only the author can read), not on the plan document readers open.
+    expect(JSON.stringify(await plan(planId))).not.toContain('Living Document, Revised');
+    expect(await get(`plans/${planId}/revisions/2`)).toMatchObject({ meta: { title: 'Living Document, Revised' } });
     expect(await ids(`plans/${planId}/revisions/1/days`)).toEqual(['1', '2']);
     expect(await ids(`plans/${planId}/revisions/2/days`)).toEqual(['1', '2', '3']);
 
@@ -391,12 +394,15 @@ describe('the public review pipeline', () => {
     expect(await plan(planId)).toMatchObject({ status: 'rejected', listed: true, liveRevision: 1 });
     expect(await enrollment(reader, first)).toMatchObject({ revision: 1 });
 
-    // The author reworks it. A revision a reviewer has seen is never edited in place, so this is revision 3;
-    // it passes and becomes the live one.
+    // The author reworks it. A revision a reviewer has seen is never edited in place, so this is revision 3.
+    // A person rejected this plan once, so the automatic reviewer's pass no longer publishes it: it goes back to
+    // a person, and revision 1 stays live until they approve.
     const fixed = await writer.call<{ revision: number }>('savePlan', { planId, meta: meta('Living Document, Revised'), days: [...days(), { n: 3, title: 'More', passages: [], blocks: [{ type: 'paragraph', text: PROSE }] }] });
     expect(fixed.revision).toBe(3);
     expect(await plan(planId)).toMatchObject({ listed: true, liveRevision: 1, title: 'Living Document' });
-    expect(await submitPublic(writer, planId)).toMatchObject({ status: 'published', listed: true, liveRevision: 3, title: 'Living Document, Revised', dayCount: 3 });
+    expect(await submitPublic(writer, planId)).toMatchObject({ status: 'held', listed: true, liveRevision: 1, title: 'Living Document', dayCount: 2 });
+    await admin.call('adminReviewDecision', { planId, decision: 'approve' });
+    expect(await plan(planId)).toMatchObject({ status: 'published', listed: true, liveRevision: 3, title: 'Living Document, Revised', dayCount: 3 });
     const third = await createUser();
     expect(await enrollment(third, await start(third, planId))).toMatchObject({ revision: 3, dayCount: 3 });
   });
@@ -448,7 +454,8 @@ describe('the public review pipeline', () => {
 
     const repeat = await createUser();
     const mine = await save(repeat, 'Fourth Attempt');
-    for (let i = 0; i < 3; i++) await db.collection('plans').add({ ...meta(`Rejected ${i}`), authorUid: repeat.uid, status: 'rejected', scope: 'public', updatedAt: new Date() });
+    // The count is the reviewers' own record of rejections, not the plans' status (which resubmitting changes).
+    await db.doc(`users/${repeat.uid}/private/publishing`).set({ rejections: [0, 1, 2].map((i) => ({ planId: `rejected-${i}`, at: new Date() })) });
     await expectFail(repeat.call('submitPlan', { planId: mine.planId, scope: 'public' }), 'resource-exhausted');
     expect(await plan(mine.planId)).toMatchObject({ status: 'draft' });
   });

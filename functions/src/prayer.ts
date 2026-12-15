@@ -3,9 +3,8 @@
  * request it carries no author. The real author lives in prayerRequests/{id}/private/author, which only Functions,
  * the author, and moderators (through a callable) can see. Lists are served from small index collections.
  */
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { LIMITS, XP, audienceSchema, idSchema, toLocalDate, type Group, type PrayerRequest } from '@app/shared';
+import { LIMITS, XP, audienceSchema, idSchema, toLocalDate, utcDate, type Group, type PrayerRequest } from '@app/shared';
 import { FieldValue, Timestamp, action, areFriends, commitInChunks, db, ensure, friendUids, getMemberIndex, getProfile, getSettings, now, type Ctx } from './core';
 import { addGroupXp } from './groupProgress';
 import { notify, notifyMany } from './notify';
@@ -18,10 +17,17 @@ export async function authorOf(id: string): Promise<string | null> {
   return ((await db.doc(`prayerRequests/${id}/private/author`).get()).data()?.uid as string | undefined) ?? null;
 }
 
-async function audienceUids(author: string, a: Aud): Promise<Set<string>> {
+/**
+ * Everyone whose own prayer list shows the request. People who have blocked the author, or whom the author blocked,
+ * are left out of a named request. An anonymous request goes to every member of its groups, exactly as the group's
+ * own list does: leaving someone out of one list and not the other would tell them the author is a person they have
+ * a block with.
+ */
+async function audienceUids(author: string, a: Aud, anonymous: boolean): Promise<Set<string>> {
   const users = new Set<string>([author]);
   if (a.friends) for (const f of await friendUids(author)) users.add(f);
   for (const g of a.groupIds) for (const m of (await db.collection(`groups/${g}/members`).select().get()).docs) users.add(m.id);
+  if (anonymous) return users;
   const [x, y] = await Promise.all([db.collection('blocks').where('blocker', '==', author).get(), db.collection('blocks').where('blocked', '==', author).get()]);
   for (const d of x.docs) users.delete(d.data().blocked);
   for (const d of y.docs) users.delete(d.data().blocker);
@@ -31,9 +37,9 @@ async function audienceUids(author: string, a: Aud): Promise<Set<string>> {
 const entry = (id: string, r: Pick<PrayerRequest, 'status' | 'createdAt'>, a: Aud) => ({ requestId: id, status: r.status, createdAt: r.createdAt, groupIds: a.groupIds, churchIds: a.churchIds, friends: a.friends });
 
 /** Rewrites the list entries for a request so they match its audience and status. */
-async function syncIndexes(id: string, author: string, before: Aud | null, after: (Aud & Pick<PrayerRequest, 'status' | 'createdAt'>) | null) {
+async function syncIndexes(id: string, author: string, anonymous: boolean, before: Aud | null, after: (Aud & Pick<PrayerRequest, 'status' | 'createdAt'>) | null) {
   const ops: Op[] = [];
-  const [was, is] = await Promise.all([before ? audienceUids(author, before) : new Set<string>(), after ? audienceUids(author, after) : new Set<string>()]);
+  const [was, is] = await Promise.all([before ? audienceUids(author, before, anonymous) : new Set<string>(), after ? audienceUids(author, after, anonymous) : new Set<string>()]);
   for (const u of was) if (!is.has(u)) ops.push((b) => b.delete(db.doc(`users/${u}/prayerFeed/${id}`)));
   for (const g of before?.groupIds ?? []) if (!after?.groupIds.includes(g)) ops.push((b) => b.delete(db.doc(`groups/${g}/prayers/${id}`)));
   for (const c of before?.churchIds ?? []) if (!after?.churchIds.includes(c)) ops.push((b) => b.delete(db.doc(`churches/${c}/prayers/${id}`)));
@@ -84,9 +90,9 @@ action(
     batch.set(ref, card);
     batch.set(ref.collection('private').doc('author'), { uid: ctx.uid });
     await batch.commit();
-    await syncIndexes(ref.id, ctx.uid, null, card);
+    await syncIndexes(ref.id, ctx.uid, d.anonymous, null, card);
 
-    const others = [...(await audienceUids(ctx.uid, { ...a, friends: false }))].filter((u) => u !== ctx.uid);
+    const others = [...(await audienceUids(ctx.uid, { ...a, friends: false }, d.anonymous))].filter((u) => u !== ctx.uid);
     await notifyMany(others, { type: 'prayer_request', title: d.anonymous ? 'Someone in your group asked for prayer' : `${p.displayName} asked for prayer`, body: d.text.slice(0, 140), link: `/prayer/${ref.id}`, pref: 'prayer', tag: `pr_${ref.id}` });
     return { id: ref.id };
   },
@@ -113,13 +119,25 @@ action('updatePrayer', z.object({ id: idSchema, text: z.string().trim().min(1).m
   }
   await ref.update(patch);
   const status = (patch.status as PrayerRequest['status'] | undefined) ?? req.status;
-  if (d.audience || status !== req.status) await syncIndexes(d.id, ctx.uid, req, { ...after, status, createdAt: req.createdAt });
+  if (d.audience || status !== req.status) await syncIndexes(d.id, ctx.uid, req.anonymous, req, { ...after, status, createdAt: req.createdAt });
 });
 
-action('markPrayerAnswered', z.object({ id: idSchema, note: z.string().trim().max(LIMITS.prayerTextMax).default(''), celebrate: z.boolean().default(true) }), {}, async (ctx, d) => {
+action('markPrayerAnswered', z.object({ id: idSchema, note: z.string().trim().max(LIMITS.prayerTextMax).default(''), celebrate: z.boolean().default(true) }), { rate: [20, 3600] }, async (ctx, d) => {
   const { ref, req } = await ownRequest(ctx, d.id);
-  await ref.update({ status: 'answered', answeredNote: d.note, lastActivityAt: now() });
-  await syncIndexes(d.id, ctx.uid, req, { ...req, status: 'answered' });
+  // Only the call that changes the status announces it: the transaction lets exactly one through.
+  const first = await db.runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data() as PrayerRequest | undefined;
+    if (!cur) return false;
+    if (cur.status === 'answered') {
+      // Already answered. The note can still be corrected; nobody is told again and the celebration post is left alone.
+      if (cur.answeredNote !== d.note) tx.update(ref, { answeredNote: d.note });
+      return false;
+    }
+    tx.update(ref, { status: 'answered', answeredNote: d.note, lastActivityAt: now() });
+    return true;
+  });
+  if (!first) return { already: true };
+  await syncIndexes(d.id, ctx.uid, req.anonymous, req, { ...req, status: 'answered' });
   // A celebration post goes to the same people, unless the author declines or asked anonymously.
   if (d.celebrate && !req.anonymous && (req.groupIds.length || req.churchIds.length || req.friends)) {
     const p = (await getProfile(ctx.uid))!;
@@ -134,7 +152,7 @@ export async function deletePrayerInternal(id: string) {
   const ref = db.doc(`prayerRequests/${id}`);
   const [snap, author] = await Promise.all([ref.get(), authorOf(id)]);
   if (!snap.exists) return;
-  if (author) await syncIndexes(id, author, snap.data() as PrayerRequest, null);
+  if (author) await syncIndexes(id, author, (snap.data() as PrayerRequest).anonymous, snap.data() as PrayerRequest, null);
   await db.recursiveDelete(ref);
 }
 
@@ -154,7 +172,7 @@ export async function removePrayerFromAudiences(id: string, drop: { groupIds?: s
     return true;
   }
   await ref.update({ groupIds: after.groupIds, churchIds: after.churchIds });
-  await syncIndexes(id, author, req, after);
+  await syncIndexes(id, author, req.anonymous, req, after);
   return true;
 }
 
@@ -181,7 +199,7 @@ export async function removePrayerAudience(uid: string, where: { groupId?: strin
     if (req.anonymous && !after.groupIds.length) await deletePrayerInternal(e.id);
     else {
       await ref.update({ groupIds: after.groupIds, churchIds: after.churchIds });
-      await syncIndexes(e.id, uid, req, after);
+      await syncIndexes(e.id, uid, req.anonymous, req, after);
     }
   }
   // Their own list of other people's requests from that group.
@@ -207,7 +225,10 @@ export async function backfillPrayers(gid: string, uid: string) {
   await commitInChunks(recent.docs.map((e) => (b: FirebaseFirestore.WriteBatch) => b.set(db.doc(`users/${uid}/prayerFeed/${e.id}`), { ...e.data(), mine: false }, { merge: true })));
 }
 
-async function canSee(uid: string, req: PrayerRequest, author: string | null): Promise<boolean> {
+/** Where the once-a-day check for one person's "I prayed" is kept: under `private`, which no client can read. */
+export const prayedMarkRef = (requestId: string, uid: string) => db.doc(`prayerRequests/${requestId}/private/p_${uid}`);
+
+export async function canSeePrayer(uid: string, req: PrayerRequest, author: string | null): Promise<boolean> {
   if (author === uid) return true;
   const idx = await getMemberIndex(uid);
   if (req.groupIds.some((g) => idx.groupIds.includes(g))) return true;
@@ -221,11 +242,20 @@ action('prayFor', z.object({ id: idSchema, anonymous: z.boolean().default(false)
   const [snap, author, settings, me] = await Promise.all([ref.get(), authorOf(d.id), getSettings(ctx.uid), getProfile(ctx.uid)]);
   ensure(snap.exists, 'not-found', 'That prayer request is no longer there.');
   const req = snap.data() as PrayerRequest;
-  ensure(await canSee(ctx.uid, req, author), 'permission-denied', 'You cannot see this request.');
+  ensure(await canSeePrayer(ctx.uid, req, author), 'permission-denied', 'You cannot see this request.');
   const date = toLocalDate(new Date(), settings.timeZone);
-  // The marker id is a hash so the author cannot work out who prayed anonymously from it.
-  const mark = ref.collection('prayed').doc(createHash('sha256').update(`${d.id}:${ctx.uid}:${date}`).digest('hex').slice(0, 32));
-  const first = await mark.create({ uid: d.anonymous ? null : ctx.uid, name: d.anonymous ? null : me!.displayName, photoURL: d.anonymous ? null : me!.photoURL, date, createdAt: now() }).then(() => true, () => false);
+  // Two records. The once-a-day check is keyed by person and kept where no client can read it. The entry the author
+  // can read has a random id: an id worked out from the uid could be recomputed by the author for each member of the
+  // group, which would name whoever prayed anonymously.
+  const mark = prayedMarkRef(d.id, ctx.uid);
+  const first = await db.runTransaction(async (tx) => {
+    const last = (await tx.get(mark)).data()?.date as string | undefined;
+    // "Not later than the last time" rather than "not the same": moving the clock's time zone back buys no second count.
+    if (last && date <= last) return false;
+    tx.set(mark, { date, at: now() });
+    tx.set(ref.collection('prayed').doc(), { uid: d.anonymous ? null : ctx.uid, name: d.anonymous ? null : me!.displayName, photoURL: d.anonymous ? null : me!.photoURL, date: d.anonymous ? utcDate() : date, createdAt: now() });
+    return true;
+  });
   await db.doc(`users/${ctx.uid}/prayedLog/${d.id}`).set({ date, at: now() });
   if (!first) return { already: true };
   const count = (await ref.collection('prayed').count().get()).data().count;
@@ -272,7 +302,7 @@ export async function archiveQuietPrayers() {
     const asked = req.archiveWarnedAt && req.archiveWarnedAt.toMillis() <= Date.now() - 6 * day;
     if (req.lastActivityAt.toMillis() < archiveAt.toMillis() && asked) {
       await doc.ref.update({ status: 'archived' });
-      await syncIndexes(doc.id, author, req, { ...req, status: 'archived' });
+      await syncIndexes(doc.id, author, req.anonymous, req, { ...req, status: 'archived' });
     } else if (!req.archiveWarnedAt) {
       await doc.ref.update({ archiveWarnedAt: now() });
       await notify(author, { type: 'prayer_archive', title: 'Still praying about this?', body: `“${req.text.slice(0, 80)}” will be archived in a week unless you keep it open.`, link: `/prayer/${doc.id}`, pref: 'prayer', tag: `arch_${doc.id}` });

@@ -1,10 +1,11 @@
 /** Plans and devotionals: authoring, scopes, enrollment, group runs, and day completion (§12A). */
 import { z } from 'zod';
-import { LIMITS, XP, addDays, builtinPlan, idSchema, isBuiltinPlanId, localDateSchema, planDaySchema, planMetaSchema, toLocalDate, type Enrollment, type Entitlement, type Group, type Plan, type PlanDay, type PlanRun, type PlanScope } from '@app/shared';
+import { LIMITS, XP, addDays, builtinPlan, idSchema, isBuiltinPlanId, localDateSchema, planDaySchema, planMetaSchema, planTextSize, toLocalDate, type Enrollment, type Entitlement, type Group, type Plan, type PlanDay, type PlanRun, type PlanScope } from '@app/shared';
 import { FieldValue, action, commitInChunks, db, ensure, fail, getMemberIndex, getProfile, getSettings, now, type Ctx } from './core';
 import { addGroupXp, postGroupEvent } from './groupProgress';
 import { notify, notifyMany } from './notify';
 import { isChurchAdmin } from './churches';
+import { contentHash, planModeration, recentRejections, requireHumanReview, revisionHash } from './moderation';
 
 type Op = (b: FirebaseFirestore.WriteBatch) => void;
 
@@ -30,6 +31,7 @@ action(
   { verified: true, rate: [120, 3600] },
   async (ctx, d) => {
     const days = d.days.map((x, i) => ({ ...x, n: i + 1 }));
+    ensure(planTextSize({ ...d.meta, days }) <= LIMITS.planTotalCharsMax, 'invalid-argument', 'This is too long to save as one plan. Please split it into more than one.');
     const hasContent = days.some((x) => x.blocks.length > 0);
     const profile = (await getProfile(ctx.uid))!;
     let id = d.planId;
@@ -44,10 +46,10 @@ action(
       // Held for a person: what they are reading must not change under them. The author edits again after the decision.
       ensure(plan.status !== 'held', 'failed-precondition', 'This is waiting for a reviewer. You can edit it again once they have decided.');
       revision = locked ? plan.latestRevision + 1 : plan.latestRevision;
-      // While a revision is live, readers keep seeing its title and length: the edit waits in pendingMeta and in the
-      // new revision until that revision is published.
-      const shown = plan.liveRevision === null ? { ...d.meta, dayCount: days.length, hasContent } : { pendingMeta: d.meta };
-      await planRef(id).update({ ...shown, latestRevision: revision, status: plan.latestRevision === plan.liveRevision ? plan.status : 'draft', updatedAt: now() });
+      // While a revision is live, readers keep seeing its title and length. The edit waits in the new revision (which
+      // only the author can read) until that revision is published: unreviewed words never sit on the plan document.
+      const shown = plan.liveRevision === null ? { ...d.meta, dayCount: days.length, hasContent } : {};
+      await planRef(id).update({ ...shown, pendingMeta: FieldValue.delete(), latestRevision: revision, status: plan.latestRevision === plan.liveRevision ? plan.status : 'draft', updatedAt: now() });
     } else {
       const mine = await db.collection('plans').where('authorUid', '==', ctx.uid).count().get();
       ensure(mine.data().count < 200, 'resource-exhausted', 'You have reached the limit of 200 plans.');
@@ -66,10 +68,23 @@ action(
   },
 );
 
-/** Makes the newest revision the one readers see. */
-export async function publishRevision(planId: string, revision: number, extra: Record<string, unknown> = {}) {
-  const rev = (await planRef(planId).collection('revisions').doc(String(revision)).get()).data();
-  await planRef(planId).update({ ...(rev?.meta ?? {}), dayCount: rev?.dayCount ?? FieldValue.delete(), ...(typeof rev?.hasContent === 'boolean' ? { hasContent: rev.hasContent } : {}), liveRevision: revision, status: 'published', rejectionReason: '', pendingMeta: FieldValue.delete(), updatedAt: now(), ...extra });
+/**
+ * Makes a revision the one readers see, in one transaction. `guard` is shown the plan as it is now and the fingerprint
+ * of the revision's content; if it returns a reason, nothing is published and the reason is returned.
+ */
+export async function publishRevision(planId: string, revision: number, extra: Record<string, unknown> = {}, guard?: (plan: any, hash: string) => string | null): Promise<string | null> {
+  const revRef = planRef(planId).collection('revisions').doc(String(revision));
+  return db.runTransaction(async (tx) => {
+    const [p, r, d] = await Promise.all([tx.get(planRef(planId)), tx.get(revRef), tx.get(revRef.collection('days'))]);
+    if (!p.exists) return 'gone';
+    const rev = r.data();
+    const problem = guard?.(p.data(), contentHash(rev?.meta, d.docs.map((x) => x.data()).sort((a, b) => (a.n as number) - (b.n as number)))) ?? null;
+    if (problem) return problem;
+    tx.update(planRef(planId), { ...(rev?.meta ?? {}), dayCount: rev?.dayCount ?? FieldValue.delete(), ...(typeof rev?.hasContent === 'boolean' ? { hasContent: rev.hasContent } : {}), liveRevision: revision, status: 'published', rejectionReason: '', pendingMeta: FieldValue.delete(), updatedAt: now(), ...extra });
+    // Readers may open a revision once it has been published; the rules read this flag.
+    tx.set(revRef, { published: true }, { merge: true });
+    return null;
+  });
 }
 
 action(
@@ -79,6 +94,8 @@ action(
   async (ctx, d) => {
     const plan = await ownPlan(ctx, d.planId);
     ensure(plan.status !== 'in_review', 'failed-precondition', 'This is already being reviewed.');
+    // A person has been asked to look at it. Submitting again, to any audience, would take the decision out of their hands.
+    ensure(plan.status !== 'held', 'failed-precondition', 'This is waiting for a reviewer. You will hear back once they have decided.');
     const idx = await getMemberIndex(ctx.uid);
     const base = { scope: d.scope as PlanScope, groupId: null as string | null, churchId: null as string | null, churchName: null as string | null };
     if (d.scope === 'private') return void (await publishRevision(d.planId, plan.latestRevision, { ...base, listed: false }));
@@ -100,13 +117,19 @@ action(
     // Public library: AI-first review, run by the trigger on this document.
     const ent = (await db.doc(`users/${ctx.uid}/private/entitlement`).get()).data() as Entitlement | undefined;
     ensure(!ent?.suspendedFromPublishing, 'permission-denied', 'Publishing to the public library is turned off for this account. Contact support if you think this is a mistake.');
-    // Authors with several recent rejections must wait before submitting again.
-    const recent = await db.collection('plans').where('authorUid', '==', ctx.uid).where('status', '==', 'rejected').get();
-    const lately = recent.docs.filter((p) => (p.data().updatedAt?.toMillis?.() ?? 0) > Date.now() - 30 * 86400_000).length;
-    ensure(lately < 3, 'resource-exhausted', 'Several of your recent submissions were not accepted. Please wait a while before submitting again.');
+    // Taken out of the library by reports or by an administrator: only an administrator puts it back.
+    ensure(!(plan.status === 'unpublished' && plan.scope === 'public'), 'failed-precondition', 'This was taken out of the library. An administrator needs to look at it before it can be listed again.');
+    // After a person rejects it or asks for changes, the same revision cannot simply be sent again.
+    const mod = await planModeration(d.planId);
+    ensure(!(typeof mod.decidedRevision === 'number' && plan.latestRevision <= mod.decidedRevision), 'failed-precondition', 'A reviewer has already decided on this version. Edit it before submitting again.');
+    // Authors with several recent rejections must wait before submitting again. The count is the reviewers' own
+    // record, not the plans' current status, which the author can change.
+    ensure((await recentRejections(ctx.uid)) < 3, 'resource-exhausted', 'Several of your recent submissions were not accepted. Please wait a while before submitting again.');
     const church = plan.churchId ?? (idx.churchIds ?? [])[0] ?? null;
     const churchName = church ? (((await db.doc(`churches/${church}`).get()).data()?.name as string | undefined) ?? null) : null;
-    await planRef(d.planId).update({ scope: 'public', groupId: null, churchId: church, churchName, status: 'in_review', reviewKind: 'public', review: { state: 'queued', revision: plan.latestRevision, requestedAt: now() }, updatedAt: now() });
+    // The fingerprint of what is being submitted: only content that still matches it is ever published.
+    const hash = await revisionHash(d.planId, plan.latestRevision);
+    await planRef(d.planId).update({ scope: 'public', groupId: null, churchId: church, churchName, status: 'in_review', reviewKind: 'public', review: { state: 'queued', revision: plan.latestRevision, hash, requestedAt: now() }, updatedAt: now() });
     return { status: 'in_review' };
   },
 );
@@ -127,8 +150,14 @@ action('unpublishPlan', z.object({ planId: idSchema }), {}, async (ctx, d) => {
   if (!allowed && plan.scope === 'group' && plan.groupId) allowed = ['owner', 'leader'].includes((await db.doc(`groups/${plan.groupId}/members/${ctx.uid}`).get()).data()?.role);
   if (!allowed && plan.scope === 'church' && plan.churchId) allowed = await isChurchAdmin(ctx, plan.churchId);
   ensure(allowed, 'permission-denied', 'You cannot unpublish this plan.');
-  await planRef(d.planId).update({ status: plan.authorUid === ctx.uid ? 'draft' : 'unpublished', liveRevision: null, listed: false, featured: false, scope: plan.authorUid === ctx.uid ? 'private' : plan.scope, updatedAt: now() });
-  if (plan.authorUid && plan.authorUid !== ctx.uid) await notify(plan.authorUid, { type: 'plan_review', title: 'Your plan was unpublished', body: `“${plan.title}” is no longer shared.`, link: `/plans/${d.planId}` });
+  const own = plan.authorUid === ctx.uid;
+  await planRef(d.planId).update({ status: own ? 'draft' : 'unpublished', liveRevision: null, listed: false, featured: false, scope: own ? 'private' : plan.scope, updatedAt: now() });
+  if (own) {
+    // Withdrawn: nobody is waiting to decide on it any more.
+    const open = await db.collection('adminQueue').where('planId', '==', d.planId).where('status', '==', 'open').get();
+    await Promise.all(open.docs.map((q) => q.ref.update({ status: 'done' })));
+  } else if (ctx.admin && plan.scope === 'public') await requireHumanReview(d.planId, 'admin');
+  if (plan.authorUid && !own) await notify(plan.authorUid, { type: 'plan_review', title: 'Your plan was unpublished', body: `“${plan.title}” is no longer shared.`, link: `/plans/${d.planId}` });
 });
 
 action('deletePlan', z.object({ planId: idSchema }), {}, async (ctx, d) => {
@@ -177,7 +206,44 @@ async function countUse(planId: string) {
   else await planRef(planId).update({ usedBy: FieldValue.increment(1) });
 }
 
-action('startPlan', z.object({ planId: z.string().min(1).max(128), startDate: localDateSchema.optional(), groupId: idSchema.optional(), runId: idSchema.optional() }), { rate: [40, 86400] }, async (ctx, d) => {
+/**
+ * Who is doing a group run and how far each of them has got. It lives under `internal`, which no client can read;
+ * the run document shows only the counts worked out from it. Counts are always rewritten from this record, never
+ * incremented, so joining, finishing, leaving and joining again cannot count anyone twice.
+ */
+interface RunProgress {
+  members: Record<string, { days: number[]; finished: boolean }>;
+}
+type RunState = { ref: FirebaseFirestore.DocumentReference; exists: boolean; members: RunProgress['members'] };
+const runProgressRef = (gid: string, runId: string) => db.doc(`groups/${gid}/internal/runp_${runId}`);
+
+/** Reads a run's record inside a transaction. Must come before the transaction's first write. */
+async function readRun(tx: FirebaseFirestore.Transaction, gid: string, runId: string): Promise<RunState> {
+  const [p, r] = await Promise.all([tx.get(runProgressRef(gid, runId)), tx.get(db.doc(`groups/${gid}/planRuns/${runId}`))]);
+  return { ref: r.ref, exists: r.exists, members: { ...((p.data()?.members ?? {}) as RunProgress['members']) } };
+}
+
+/** Sets one member's progress (null removes them) and replaces the run's counts with what the record now says. */
+function writeRun(tx: FirebaseFirestore.Transaction, gid: string, runId: string, state: RunState, uid: string, entry: RunProgress['members'][string] | null) {
+  if (!state.exists) return;
+  if (entry) state.members[uid] = entry;
+  else delete state.members[uid];
+  const completedCounts: Record<string, number> = {};
+  let finishedCount = 0;
+  for (const m of Object.values(state.members)) {
+    for (const day of m.days) completedCounts[String(day)] = (completedCounts[String(day)] ?? 0) + 1;
+    if (m.finished) finishedCount++;
+  }
+  tx.set(runProgressRef(gid, runId), { members: state.members });
+  tx.update(state.ref, { completedCounts, finishedCount, joinedCount: Object.keys(state.members).length });
+}
+
+/** Takes someone out of a run's counts (they left the plan, or their account is being deleted). */
+export async function leaveRun(gid: string, runId: string, uid: string) {
+  await db.runTransaction(async (tx) => writeRun(tx, gid, runId, await readRun(tx, gid, runId), uid, null));
+}
+
+action('startPlan', z.object({ planId: idSchema, startDate: localDateSchema.optional(), groupId: idSchema.optional(), runId: idSchema.optional() }), { rate: [40, 86400] }, async (ctx, d) => {
   const info = await planInfo(d.planId);
   const settings = await getSettings(ctx.uid);
   const today = toLocalDate(new Date(), settings.timeZone);
@@ -200,12 +266,19 @@ action('startPlan', z.object({ planId: z.string().min(1).max(128), startDate: lo
   const ref = col.doc();
   const e: Omit<Enrollment, 'createdAt'> = { planId: d.planId, planTitle: info.title, planEmoji: info.emoji, revision: run ? run.revision : info.revision, dayCount: run ? run.dayCount : info.dayCount, startDate, groupId: d.runId ? d.groupId! : null, runId: d.runId ?? null, completedDays: [], finishedAt: null };
   await ref.set({ ...e, createdAt: now() });
-  if (d.runId) await db.doc(`groups/${d.groupId}/planRuns/${d.runId}`).update({ joinedCount: FieldValue.increment(1) });
+  if (d.runId) {
+    const gid = d.groupId!;
+    const runId = d.runId;
+    await db.runTransaction(async (tx) => {
+      const state = await readRun(tx, gid, runId);
+      if (!state.members[ctx.uid]) writeRun(tx, gid, runId, state, ctx.uid, { days: [], finished: false });
+    });
+  }
   await countUse(d.planId).catch(() => {});
   return { enrollmentId: ref.id };
 });
 
-action('startGroupRun', z.object({ groupId: idSchema, planId: z.string().min(1).max(128), startDate: localDateSchema }), { rate: [10, 86400] }, async (ctx, d) => {
+action('startGroupRun', z.object({ groupId: idSchema, planId: idSchema, startDate: localDateSchema }), { rate: [10, 86400] }, async (ctx, d) => {
   const g = await db.doc(`groups/${d.groupId}`).get();
   ensure(g.exists, 'not-found', 'Group not found.');
   const group = { id: g.id, ...(g.data() as Group) };
@@ -217,10 +290,13 @@ action('startGroupRun', z.object({ groupId: idSchema, planId: z.string().min(1).
   ensure(active.data().count < 5, 'failed-precondition', 'This group already has several plans running. Finish one first.');
   const ref = g.ref.collection('planRuns').doc();
   const run: Omit<PlanRun, 'createdAt'> & { joinedCount: number } = { planId: d.planId, planTitle: info.title, planEmoji: info.emoji, revision: info.revision, dayCount: info.dayCount, startDate: d.startDate, startedBy: ctx.uid, completedCounts: {}, finishedCount: 0, status: 'active', joinedCount: 1 };
-  await ref.set({ ...run, createdAt: now() });
   const e: Omit<Enrollment, 'createdAt'> = { planId: d.planId, planTitle: info.title, planEmoji: info.emoji, revision: info.revision, dayCount: info.dayCount, startDate: d.startDate, groupId: d.groupId, runId: ref.id, completedDays: [], finishedAt: null };
   const enr = db.collection(`users/${ctx.uid}/enrollments`).doc();
-  await enr.set({ ...e, createdAt: now() });
+  const batch = db.batch();
+  batch.set(ref, { ...run, createdAt: now() });
+  batch.set(runProgressRef(d.groupId, ref.id), { members: { [ctx.uid]: { days: [], finished: false } } } satisfies RunProgress);
+  batch.set(enr, { ...e, createdAt: now() });
+  await batch.commit();
   await countUse(d.planId).catch(() => {});
   await postGroupEvent(d.groupId, group, `New group plan: ${info.title}, starting ${d.startDate}. Open the Plans tab to join in.`, info.emoji || '📖');
   const members = await g.ref.collection('members').select().get();
@@ -249,14 +325,20 @@ action('catchUpPlan', z.object({ enrollmentId: idSchema }), {}, async (ctx, d) =
 
 action('leavePlan', z.object({ enrollmentId: idSchema }), {}, async (ctx, d) => {
   const ref = db.doc(`users/${ctx.uid}/enrollments/${d.enrollmentId}`);
-  const e = (await ref.get()).data() as Enrollment | undefined;
-  if (!e) return;
-  if (e.runId && e.groupId) await db.doc(`groups/${e.groupId}/planRuns/${e.runId}`).update({ joinedCount: FieldValue.increment(-1) }).catch(() => {});
-  await ref.delete();
+  await db.runTransaction(async (tx) => {
+    const e = (await tx.get(ref)).data() as Enrollment | undefined;
+    if (!e) return;
+    // Their days and their finish leave the run's counts with them.
+    const run = e.runId && e.groupId ? await readRun(tx, e.groupId, e.runId) : null;
+    tx.delete(ref);
+    if (run) writeRun(tx, e.groupId!, e.runId!, run, ctx.uid, null);
+  });
 });
 
 /** Marks a plan day done. Called when a session carrying a plan reference is created. Safe to repeat. */
 export async function completePlanDay(uid: string, enrollmentId: string, day: number): Promise<void> {
+  // The day comes from a document the client wrote: only a whole day number counts.
+  if (!Number.isInteger(day) || !idSchema.safeParse(enrollmentId).success) return;
   const ref = db.doc(`users/${uid}/enrollments/${enrollmentId}`);
   const out = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -265,10 +347,9 @@ export async function completePlanDay(uid: string, enrollmentId: string, day: nu
     if (day < 1 || day > e.dayCount || e.completedDays.includes(day)) return null;
     const completedDays = [...e.completedDays, day].sort((a, b) => a - b);
     const finished = completedDays.length >= e.dayCount;
+    const run = e.runId && e.groupId ? await readRun(tx, e.groupId, e.runId) : null;
     tx.update(ref, { completedDays, ...(finished ? { finishedAt: now() } : {}) });
-    if (e.runId && e.groupId) {
-      tx.update(db.doc(`groups/${e.groupId}/planRuns/${e.runId}`), { [`completedCounts.${day}`]: FieldValue.increment(1), ...(finished ? { finishedCount: FieldValue.increment(1) } : {}) });
-    }
+    if (run) writeRun(tx, e.groupId!, e.runId!, run, uid, { days: completedDays, finished });
     return { e, finished };
   });
   if (!out?.finished) return;

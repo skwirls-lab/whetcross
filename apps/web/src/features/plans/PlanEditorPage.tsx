@@ -11,7 +11,7 @@ import { useDoc } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { AiAnswerView } from '@/features/assistant/AiAnswerView';
 import { StatusChip } from './GroupPlans';
-import { fetchRevisionDays, formatPassages, plural } from './plansData';
+import { fetchRevisionDays, fetchRevisionMeta, formatPassages, plural } from './plansData';
 
 // ---------- the working copy ----------
 
@@ -115,10 +115,11 @@ export default function PlanEditorPage() {
     loadedFor.current = routeId;
     let live = true;
     setReady(false);
-    fetchRevisionDays(routeId, planDoc.latestRevision).then(
-      (loaded) => {
+    // The newest revision carries its own title and description; while an older one is live, the plan document shows that one's.
+    Promise.all([fetchRevisionDays(routeId, planDoc.latestRevision), fetchRevisionMeta(routeId, planDoc.latestRevision)]).then(
+      ([loaded, pending]) => {
         if (!live) return;
-        setMeta({ title: planDoc.title, description: planDoc.description, emoji: planDoc.emoji, color: planDoc.color, topics: planDoc.topics ?? [], ...((planDoc as Plan & { pendingMeta?: Meta }).pendingMeta ?? {}) });
+        setMeta({ title: planDoc.title, description: planDoc.description, emoji: planDoc.emoji, color: planDoc.color, topics: planDoc.topics ?? [], ...pending });
         setDays(loaded.length ? loaded.map(fromPlanDay) : [newDay()]);
         setDirty(false);
         setReady(true);

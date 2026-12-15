@@ -35,15 +35,19 @@ Runs when an author submits to the public library, and again for every revision.
    - `pass`: published at once; the author is notified.
    - `flag`: held. The author sees "under review". Admins get a notification, an entry in the review queue with the full report, and an email to the support address when email is enabled.
    - Model error, timeout, or an answer that does not validate: **held**, and admins are told.
+   - Longer than the reviewer can be shown in full: **held**. A verdict on part of a devotional is not a verdict on it.
+   - Changed between submission and the verdict: **held**. Only content matching the fingerprint taken at submission is published.
 4. **A person decides** in the admin area: approve, ask for changes, or reject with a reason the author sees.
+5. **A person's decision sticks.** While a devotional is held, its author cannot submit it again; they can withdraw it. After a rejection or a request for changes they must edit it before submitting again, and from then on every submission of that devotional is held for a person even when the automatic reviewer finds nothing. The same goes for one taken out of the library by reports or by an administrator. Three rejections by a reviewer in thirty days pause the author's public submissions; the count is the reviewers' record and does not change when the author deletes or resubmits a plan.
 
 Group-only and private devotionals are not AI-reviewed; they follow the group's own leadership. Church-scope devotionals are approved by a church admin.
 
 ## Reports
 
-Anyone can report a post, comment, prayer request, announcement, devotional, profile, group, or church.
+Anyone with a verified email can report a post, comment, prayer request, announcement, devotional, profile, group, or church that they are able to see.
 
 - Reports inside a group go to that group's leaders; inside a church, to its admins; everything else, and anything a leader does not resolve, to site admins.
+- A report about a group, a church, or a profile goes to site admins only: the leaders it would go to are its subject. A leader cannot dismiss a report about something they wrote themselves; they can remove it, and the report stays open for site admins.
 - A public devotional that collects **3 reports** from different people is unpublished automatically and placed in the review queue.
 - The person reported is never told who reported them.
 

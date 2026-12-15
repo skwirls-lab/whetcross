@@ -108,9 +108,14 @@ export function loadFixtures(dir: string = FIXTURE_DIR): { fixtures: Fixture[]; 
 // ---------- the review, as the backend runs it ----------
 
 const MAX_DOC_CHARS = 120_000;
+const MAX_PASSAGE_CHARS = 80_000;
 
-/** The text handed to the reviewer: the devotional, then the real text of every cited passage with context. */
-export function buildReviewInput(meta: { title: string; description: string }, days: PlanDay[]): string {
+/**
+ * The text handed to the reviewer: the devotional, then the real text of every cited passage with context. When the
+ * devotional or its passages do not fit, `seen.complete` is set to false: a verdict on part of a submission is not a
+ * verdict on the submission, so the caller must not treat a "pass" as one.
+ */
+export function buildReviewInput(meta: { title: string; description: string }, days: PlanDay[], seen: { complete: boolean } = { complete: true }): string {
   const out: string[] = ['<devotional>', `Title: ${meta.title}`, `Description: ${meta.description}`];
   const cited = new Map<string, string>();
   const cite = (ref: string) => {
@@ -132,10 +137,16 @@ export function buildReviewInput(meta: { title: string; description: string }, d
   }
   out.push('</devotional>');
   let doc = out.join('\n');
-  if (doc.length > MAX_DOC_CHARS) doc = `${doc.slice(0, MAX_DOC_CHARS)}\n[The devotional was cut off here because of its length.]\n</devotional>`;
+  if (doc.length > MAX_DOC_CHARS) {
+    seen.complete = false;
+    doc = `${doc.slice(0, MAX_DOC_CHARS)}\n[The devotional was cut off here because of its length.]\n</devotional>`;
+  }
   let passages = '';
   for (const text of cited.values()) {
-    if (passages.length + text.length > 80_000) break;
+    if (passages.length + text.length > MAX_PASSAGE_CHARS) {
+      seen.complete = false;
+      break;
+    }
     passages += `\n\n${text}`;
   }
   return `${doc}\n\n<cited_passages>${passages}\n</cited_passages>\n\nReview the devotional above against the FLAG list and return the JSON verdict.`;
@@ -215,7 +226,10 @@ export async function reviewFixture(f: Fixture, caller: Caller): Promise<ReviewO
   const meta = { title: f.plan.title, description: f.plan.description };
   const findings = mechanicalCheck({ ...meta, days: f.plan.days });
   if (findings.length) return { stage: 'mechanical', findings };
-  const input = buildReviewInput(meta, f.plan.days);
+  const seen = { complete: true };
+  const input = buildReviewInput(meta, f.plan.days, seen);
+  // As in the backend: a devotional the reviewer cannot be shown whole is never passed; it is held for a person.
+  if (!seen.complete) return { stage: 'error', message: 'It is too long for the automatic reviewer to read in full.' };
   let lastError = 'unknown error';
   for (let attempt = 0; attempt < 2; attempt++) {
     try {

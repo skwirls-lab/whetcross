@@ -1,6 +1,6 @@
 /** Data helpers for plans and devotionals: built-in plans come from shared code, community plans from Firestore. */
 import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import { addDays, builtinDays, builtinPlan, diffDays, formatRanges, isBuiltinPlanId, parseRangeId, toLocalDate, type BuiltinPlan, type Enrollment, type LocalDate, type Plan, type PlanDay, type PlanStatus, type VerseRange } from '@app/shared';
 import { call, db } from '@/lib/firebase';
 import { useDoc, useQuery, type WithId } from '@/lib/hooks';
@@ -59,6 +59,11 @@ export function usePlan(id: string | undefined): LoadedPlan | null | undefined {
     if (planDoc === undefined) return undefined;
     return planDoc ? { summary: summaryOfPlan(planDoc), plan: planDoc } : null;
   }, [id, builtin, planDoc, usage]);
+}
+
+/** The title, description and look saved with one revision: for the author, what an edit awaiting review says. */
+export async function fetchRevisionMeta(planId: string, revision: number): Promise<Partial<Pick<Plan, 'title' | 'description' | 'emoji' | 'color' | 'topics'>>> {
+  return ((await getDoc(doc(db, 'plans', planId, 'revisions', String(revision)))).data()?.meta as Partial<Plan> | undefined) ?? {};
 }
 
 /** One revision's days, in order. Throws when the reader may not see that revision. */

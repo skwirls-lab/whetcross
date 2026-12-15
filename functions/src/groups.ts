@@ -16,6 +16,21 @@ const groupFields = z.object({
   timeZone: timeZoneSchema,
 });
 
+/**
+ * What a group's settings screen may change. No defaults here: `.partial()` keeps a field's default, so building
+ * this from the creation schema would reset every field a request leaves out.
+ */
+const groupUpdate = z.object({
+  groupId: idSchema,
+  name: z.string().trim().min(2).max(LIMITS.groupNameMax).optional(),
+  description: z.string().trim().max(LIMITS.descriptionMax).optional(),
+  emoji: z.string().min(1).max(8).optional(),
+  color: z.enum(COLOR_CHOICES).optional(),
+  timeZone: timeZoneSchema.optional(),
+  approveJoins: z.boolean().optional(),
+  listedInChurch: z.boolean().optional(),
+});
+
 async function role(gid: string, uid: string): Promise<GroupRole | null> {
   return ((await db.doc(`groups/${gid}/members/${uid}`).get()).data()?.role as GroupRole | undefined) ?? null;
 }
@@ -76,10 +91,12 @@ action('createGroup', groupFields, { verified: true, rate: [10, 86400] }, async 
   return { id: ref.id, inviteCode: code };
 });
 
-action('updateGroup', groupFields.partial().extend({ groupId: idSchema, approveJoins: z.boolean().optional(), listedInChurch: z.boolean().optional() }), {}, async (ctx, d) => {
+action('updateGroup', groupUpdate, { rate: [60, 3600] }, async (ctx, d) => {
   await requireLeader(ctx, d.groupId);
-  const { groupId, ...patch } = d;
-  await db.doc(`groups/${groupId}`).update(patch);
+  const { groupId, ...rest } = d;
+  // Only what the request actually carried.
+  const patch = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+  if (Object.keys(patch).length) await db.doc(`groups/${groupId}`).update(patch);
 });
 
 action('setInvite', z.object({ groupId: idSchema, mode: z.enum(['regenerate', 'disable']) }), {}, async (ctx, d) => {
@@ -180,7 +197,7 @@ action('requestJoinGroup', z.object({ groupId: idSchema }), { verified: true, ra
   await notifyMany(leaders.docs.map((l) => l.id), { type: 'join_request', title: group.name, body: `${p.displayName} asked to join.`, link: `/groups/${d.groupId}?tab=members`, tag: `jr_${d.groupId}_${ctx.uid}` });
 });
 
-action('respondJoinRequest', z.object({ groupId: idSchema, uid: z.string().min(1).max(128), accept: z.boolean() }), {}, async (ctx, d) => {
+action('respondJoinRequest', z.object({ groupId: idSchema, uid: idSchema, accept: z.boolean() }), {}, async (ctx, d) => {
   await requireLeader(ctx, d.groupId);
   const ref = db.doc(`groups/${d.groupId}/joinRequests/${d.uid}`);
   ensure((await ref.get()).exists, 'not-found', 'That request is no longer there.');
@@ -260,7 +277,7 @@ action('leaveGroup', z.object({ groupId: idSchema }), {}, async (ctx, d) => {
   await leaveGroupInternal(d.groupId, ctx.uid);
 });
 
-action('removeMember', z.object({ groupId: idSchema, uid: z.string().min(1).max(128) }), {}, async (ctx, d) => {
+action('removeMember', z.object({ groupId: idSchema, uid: idSchema }), {}, async (ctx, d) => {
   const mine = await requireLeader(ctx, d.groupId);
   const theirs = await role(d.groupId, d.uid);
   ensure(theirs, 'not-found', 'That person is not in the group.');
@@ -269,12 +286,13 @@ action('removeMember', z.object({ groupId: idSchema, uid: z.string().min(1).max(
   await leaveGroupInternal(d.groupId, d.uid);
 });
 
-action('setMemberRole', z.object({ groupId: idSchema, uid: z.string().min(1).max(128), role: z.enum(['leader', 'member', 'owner']) }), {}, async (ctx, d) => {
+action('setMemberRole', z.object({ groupId: idSchema, uid: idSchema, role: z.enum(['leader', 'member', 'owner']) }), { rate: [60, 3600] }, async (ctx, d) => {
   const mine = await role(d.groupId, ctx.uid);
   ensure(mine === 'owner' || ctx.admin, 'permission-denied', 'Only the owner can change roles.');
   const groupRef = db.doc(`groups/${d.groupId}`);
   const target = groupRef.collection('members').doc(d.uid);
-  ensure((await target.get()).exists, 'not-found', 'That person is not in the group.');
+  const current = (await target.get()).data()?.role as GroupRole | undefined;
+  ensure(current, 'not-found', 'That person is not in the group.');
   if (d.role === 'owner') {
     const owner = (await groupRef.get()).data()!.ownerUid as string;
     ensure(owner !== d.uid, 'invalid-argument', 'They already own the group.');
@@ -285,7 +303,9 @@ action('setMemberRole', z.object({ groupId: idSchema, uid: z.string().min(1).max
     await batch.commit();
     await notify(d.uid, { type: 'group_owner', title: 'You are now the group owner', body: 'Ownership of the group was transferred to you.', link: `/groups/${d.groupId}` });
   } else {
-    ensure(((await target.get()).data()!.role as GroupRole) !== 'owner', 'failed-precondition', 'Transfer ownership instead.');
+    ensure(current !== 'owner', 'failed-precondition', 'Transfer ownership instead.');
+    // Already so: nothing to write.
+    if (current === d.role) return { changed: false };
     await target.update({ role: d.role });
   }
 });
@@ -296,7 +316,7 @@ action('deleteGroup', z.object({ groupId: idSchema }), {}, async (ctx, d) => {
 });
 
 /** A gentle, member-to-member encouragement. One per pair per day; recipients can turn these off. */
-action('sendNudge', z.object({ groupId: idSchema, uid: z.string().min(1).max(128), kind: z.enum(['praying', 'cheering']) }), { rate: [30, 86400] }, async (ctx, d) => {
+action('sendNudge', z.object({ groupId: idSchema, uid: idSchema, kind: z.enum(['praying', 'cheering']) }), { rate: [30, 86400] }, async (ctx, d) => {
   ensure(d.uid !== ctx.uid, 'invalid-argument', 'You cannot send one to yourself.');
   const [mine, theirs] = await Promise.all([role(d.groupId, ctx.uid), role(d.groupId, d.uid)]);
   ensure(mine && theirs, 'permission-denied', 'You are not both in this group.');

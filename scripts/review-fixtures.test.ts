@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { REVIEW_CATEGORIES, mechanicalCheck, normalizeReview, parseRangeId, validRef } from '@app/shared';
+import { REVIEW_CATEGORIES, mechanicalCheck, normalizeReview, parseRangeId, rangeId, validRef, wholeChapters } from '@app/shared';
 import { DEFAULT_REVIEW_MODEL, buildRequestBody, buildReviewInput, exitCode, fixtureProblems, loadFixtures, readFixtureFiles, score, summarize, type Fixture } from './eval-review';
 
 const { fixtures, invalid } = loadFixtures();
@@ -152,6 +152,39 @@ describe('the evaluation runs the backend pipeline', () => {
     expect(input).toMatch(/2:1 And you hath he quickened/);
     expect(input.match(/<\/devotional>/g)).toHaveLength(1);
     expect(input.trimEnd().endsWith('return the JSON verdict.')).toBe(true);
+  });
+});
+
+describe('what the reviewer is shown', () => {
+  const block = (chars: number) => ({ type: 'paragraph' as const, text: 'Grace and peace to you. '.repeat(Math.ceil(chars / 24)).slice(0, chars) });
+
+  it('says the input is complete when nothing was left out', () => {
+    const f = fixtures.find((x) => x.id === 'pass-plain-gospel')!;
+    const seen = { complete: true };
+    buildReviewInput({ title: f.plan.title, description: f.plan.description }, f.plan.days, seen);
+    expect(seen.complete).toBe(true);
+  });
+
+  it('says so when the devotional is longer than the reviewer is given, instead of cutting it silently', () => {
+    const days = [1, 2, 3, 4].map((n) => ({ n, title: `Day ${n}`, passages: [], blocks: Array.from({ length: 10 }, () => block(4000)) }));
+    const seen = { complete: true };
+    const input = buildReviewInput({ title: 'Long', description: '' }, days, seen);
+    expect(seen.complete).toBe(false);
+    // What is past the cut is not in the input: a verdict on it would be a verdict on part of the devotional.
+    expect(input).not.toContain('Day 4');
+    const under = { complete: true };
+    buildReviewInput({ title: 'Long', description: '' }, days.slice(0, 2), under);
+    expect(under.complete).toBe(true);
+  });
+
+  it('says so when a cited passage is left out for want of room', () => {
+    const passages = Array.from({ length: 30 }, (_, i) => rangeId(wholeChapters('GEN', i + 1, i + 2)));
+    const seen = { complete: true };
+    buildReviewInput({ title: 'Thirty readings', description: '' }, [{ n: 1, title: 'Read', passages, blocks: [block(400)] }], seen);
+    expect(seen.complete).toBe(false);
+    const few = { complete: true };
+    buildReviewInput({ title: 'Three readings', description: '' }, [{ n: 1, title: 'Read', passages: passages.slice(0, 3), blocks: [block(400)] }], few);
+    expect(few.complete).toBe(true);
   });
 });
 

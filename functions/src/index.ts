@@ -6,7 +6,7 @@ import { setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import type { Post, Session, UserSettings } from '@app/shared';
+import type { Post, Session } from '@app/shared';
 import { assertActiveAccount, checkRate, fail, runAction } from './core';
 import { API_BIBLE_KEY, OPENROUTER_API_KEY, RESEND_API_KEY } from './params';
 
@@ -57,7 +57,9 @@ export const aiAssistant = onCall({ enforceAppCheck, secrets: [OPENROUTER_API_KE
 
 export const bibleProxy = onCall({ enforceAppCheck, secrets: [API_BIBLE_KEY], maxInstances: 5 }, async (req) => {
   if (!req.auth) fail('unauthenticated', 'Sign in to continue.');
-  await checkRate(req.auth.uid, 'bible', [300, 3600]);
+  // Licensed text is for people with a finished, unsuspended account, like `api`. A whole translation is 66 books.
+  await assertActiveAccount(req.auth.uid, req.auth.token.admin === true);
+  await checkRate(req.auth.uid, 'bible', [120, 3600]);
   const parsed = bibleProxySchema.safeParse(req.data);
   if (!parsed.success) fail('invalid-argument', 'Unknown book or translation.');
   return fetchRemoteBook(parsed.data.translation, parsed.data.book);
@@ -110,7 +112,13 @@ export const planWritten = onDocumentWritten({ document: 'plans/{id}', secrets: 
 });
 
 export const settingsWritten = onDocumentWritten('users/{uid}/private/settings', async (e) => {
-  await syncReminderIndex(e.params.uid, e.data?.after.data() as UserSettings | undefined);
+  await syncReminderIndex(e.params.uid);
+});
+
+// A reminder on a prayer-list item is a reason to be in the reminder index even with every other reminder off.
+export const prayerListWritten = onDocumentWritten('users/{uid}/prayerList/{id}', async (e) => {
+  const remind = (d: { data(): any } | undefined) => (d?.data()?.done === false ? (d.data().remind as string) : 'none');
+  if (remind(e.data?.before) !== remind(e.data?.after)) await syncReminderIndex(e.params.uid);
 });
 
 // ----- schedules -----
