@@ -267,7 +267,10 @@ export async function archiveQuietPrayers() {
     const req = doc.data() as PrayerRequest & { archiveWarnedAt?: Timestamp };
     const author = await authorOf(doc.id);
     if (!author) continue;
-    if (req.lastActivityAt.toMillis() < archiveAt.toMillis() && req.archiveWarnedAt) {
+    // The notice promises a week. A request that was already overdue when the author was first asked (the job
+    // missed some days) still gets it; six days allows for the job running a little earlier than the day it asked.
+    const asked = req.archiveWarnedAt && req.archiveWarnedAt.toMillis() <= Date.now() - 6 * day;
+    if (req.lastActivityAt.toMillis() < archiveAt.toMillis() && asked) {
       await doc.ref.update({ status: 'archived' });
       await syncIndexes(doc.id, author, req, { ...req, status: 'archived' });
     } else if (!req.archiveWarnedAt) {

@@ -101,7 +101,8 @@ export async function weeklyBonuses(when = new Date()) {
     for (const g of page.docs) {
       const group = g.data() as Group;
       const today = toLocalDate(when, group.timeZone || 'UTC');
-      if (weekdayIndex(today) !== 1) continue;
+      // weekdayIndex counts from Monday = 0.
+      if (weekdayIndex(today) !== 0) continue;
       await awardWeeklyBonus(g.id, group, today).catch((e) => console.error('weekly bonus', g.id, e));
     }
     last = page.docs[page.docs.length - 1];
