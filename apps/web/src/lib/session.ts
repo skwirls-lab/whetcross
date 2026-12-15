@@ -1,0 +1,91 @@
+/** Who is signed in, their profile, settings, and memberships — kept live in one store. */
+import { onIdTokenChanged, type User } from 'firebase/auth';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { create } from 'zustand';
+import { withSettingsDefaults, type Entitlement, type MemberIndex, type UserProfile, type UserSettings } from '@app/shared';
+import { auth, call, db } from './firebase';
+
+export const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+const LOCAL_KEY = 'app.settings.v1';
+function readLocal(): Partial<UserSettings> {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+interface SessionState {
+  /** undefined = still finding out; null = signed out */
+  user: User | null | undefined;
+  profile: UserProfile | null | undefined;
+  settings: UserSettings;
+  memberIndex: MemberIndex;
+  entitlement: Entitlement | null;
+  admin: boolean;
+}
+
+const emptyIndex: MemberIndex = { groupIds: [], churchIds: [], friendCount: 0 };
+
+export const useSession = create<SessionState>(() => ({
+  user: undefined,
+  profile: undefined,
+  settings: withSettingsDefaults(readLocal(), deviceTimeZone()),
+  memberIndex: emptyIndex,
+  entitlement: null,
+  admin: false,
+}));
+
+let unsub: (() => void)[] = [];
+
+export function startSession() {
+  onIdTokenChanged(auth, async (user) => {
+    unsub.forEach((u) => u());
+    unsub = [];
+    if (!user) {
+      useSession.setState({ user: null, profile: null, memberIndex: emptyIndex, entitlement: null, admin: false, settings: withSettingsDefaults(readLocal(), deviceTimeZone()) });
+      return;
+    }
+    // A different account: its profile is unknown until the first snapshot arrives.
+    if (useSession.getState().user?.uid !== user.uid) useSession.setState({ profile: undefined });
+    const token = await user.getIdTokenResult().catch(() => null);
+    useSession.setState({ user, admin: token?.claims.admin === true });
+    const priv = (name: string) => doc(db, 'users', user.uid, 'private', name);
+    unsub.push(
+      onSnapshot(doc(db, 'users', user.uid), (s) => useSession.setState({ profile: s.exists() ? (s.data() as UserProfile) : null }), () => useSession.setState({ profile: null })),
+      onSnapshot(priv('settings'), (s) => {
+        if (s.exists()) {
+          const settings = withSettingsDefaults(s.data() as UserSettings, deviceTimeZone());
+          localStorage.setItem(LOCAL_KEY, JSON.stringify(settings));
+          useSession.setState({ settings });
+        }
+      }, () => {}),
+      onSnapshot(priv('memberIndex'), (s) => useSession.setState({ memberIndex: { ...emptyIndex, ...(s.data() as MemberIndex | undefined) } }), () => {}),
+      onSnapshot(priv('entitlement'), (s) => useSession.setState({ entitlement: (s.data() as Entitlement) ?? null }), () => {}),
+    );
+    // Keep this device's push token fresh if notifications were turned on here.
+    void import('./push').then((m) => m.refreshPush(user.uid)).catch(() => {});
+    // Picks up the admin claim for configured admin emails; harmless for everyone else.
+    if (token && token.claims.admin !== true && !sessionStorage.getItem('claimsSynced')) {
+      sessionStorage.setItem('claimsSynced', '1');
+      call<void, { changed: boolean }>('syncClaims')
+        .then((r) => (r.changed ? user.getIdToken(true) : undefined))
+        .catch(() => {});
+    }
+  });
+}
+
+type DeepPartial<T> = { [K in keyof T]?: T[K] extends object | null ? DeepPartial<T[K]> : T[K] };
+
+/** Saves settings locally at once and, when signed in and onboarded, to the account. */
+export async function updateSettings(patch: DeepPartial<UserSettings>) {
+  const cur = useSession.getState().settings;
+  const next = withSettingsDefaults({ ...cur, ...patch, notifications: { ...cur.notifications, ...patch.notifications }, reader: { ...cur.reader, ...patch.reader } } as UserSettings, deviceTimeZone());
+  useSession.setState({ settings: next });
+  localStorage.setItem(LOCAL_KEY, JSON.stringify(next));
+  const { user, profile } = useSession.getState();
+  if (user && profile) await setDoc(doc(db, 'users', user.uid, 'private', 'settings'), patch, { merge: true });
+}
+
+export const uid = () => useSession.getState().user?.uid ?? null;

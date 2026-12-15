@@ -23,7 +23,8 @@
     "gate:fast": "npm run lint && npm run typecheck && npm run test:unit",
     "gate:phase": "npm run gate:fast && npm run test:rules && npm run test:functions && npm run build && npm run test:e2e",
     "import:bible": "tsx scripts/import-bible.ts",
-    "eval:review": "tsx scripts/eval-review.ts"
+    "eval:review": "tsx scripts/eval-review.ts",
+    "docs:prompts": "tsx scripts/gen-prompt-docs.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

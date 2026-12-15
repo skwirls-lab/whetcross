@@ -50,7 +50,8 @@ async function recordSpend(costUsd: number) {
   }
 }
 
-export const usingFakeModel = () => process.env.AI_FAKE === '1';
+// Only ever honoured inside the emulator, so a stray setting cannot switch real reviews to the stand-in.
+export const usingFakeModel = () => process.env.AI_FAKE === '1' && process.env.FUNCTIONS_EMULATOR === 'true';
 
 /** Asks the model for JSON matching a schema. One retry on timeouts, rate limits, and server errors. */
 export async function chatJson(req: ChatRequest): Promise<unknown> {

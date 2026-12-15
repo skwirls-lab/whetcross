@@ -1,0 +1,94 @@
+name: Deploy
+
+# Every push to main is tested and then deployed: hosting, security rules, indexes, and functions.
+# Authentication is keyless (Workload Identity Federation). See docs/SETUP_CLOUD_SHELL.md.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy to Firebase
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+    steps:
+      - name: Check that setup is finished
+        env:
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+          DEPLOY_SA_EMAIL: ${{ vars.DEPLOY_SA_EMAIL }}
+          RUNTIME_SA_EMAIL: ${{ vars.RUNTIME_SA_EMAIL }}
+          FIREBASE_WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
+        run: |
+          missing=""
+          for v in GCP_PROJECT_ID WIF_PROVIDER DEPLOY_SA_EMAIL RUNTIME_SA_EMAIL FIREBASE_WEB_CONFIG; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository variables:$missing. Follow docs/SETUP_CLOUD_SHELL.md, then re-run this workflow."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Authenticate to Google Cloud (keyless)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA_EMAIL }}
+
+      - name: Build the web app
+        env:
+          VITE_FIREBASE_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
+          VITE_FCM_VAPID_KEY: ${{ vars.FCM_VAPID_KEY }}
+          VITE_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+        run: npm run build -w apps/web
+
+      - name: Build the functions
+        run: npm run build -w functions
+
+      - name: Write function settings
+        env:
+          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
+          AI_REVIEW_MODEL: ${{ vars.AI_REVIEW_MODEL }}
+          AI_MONTHLY_BUDGET_USD: ${{ vars.AI_MONTHLY_BUDGET_USD }}
+          RUNTIME_SA_EMAIL: ${{ vars.RUNTIME_SA_EMAIL }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          # Local-only files must never reach production.
+          rm -f functions/.env.local functions/.secret.local
+          {
+            echo "ADMIN_EMAILS=${ADMIN_EMAILS}"
+            echo "SUPPORT_EMAIL=${SUPPORT_EMAIL}"
+            echo "APP_URL=${APP_URL:-https://${GCP_PROJECT_ID}.web.app}"
+            echo "AI_MODEL=${AI_MODEL:-anthropic/claude-sonnet-4.5}"
+            echo "AI_REVIEW_MODEL=${AI_REVIEW_MODEL:-anthropic/claude-sonnet-4.5}"
+            echo "AI_MONTHLY_BUDGET_USD=${AI_MONTHLY_BUDGET_USD:-25}"
+            echo "RUNTIME_SA_EMAIL=${RUNTIME_SA_EMAIL}"
+          } > "functions/.env.${GCP_PROJECT_ID}"
+
+      - name: Deploy
+        run: npx firebase-tools deploy --project "$GCP_PROJECT_ID" --only hosting,firestore:rules,firestore:indexes,functions --non-interactive --force
