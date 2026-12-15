@@ -214,7 +214,7 @@ export const plan = (authorUid: string | null, over: Record<string, unknown> = {
   color: 'green',
   topics: [],
   authorUid,
-  authorName: authorUid ?? 'Whetcross',
+  authorName: authorUid ?? 'A member',
   churchId: null,
   churchName: null,
   groupId: null,
