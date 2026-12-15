@@ -42,7 +42,7 @@ async function acceptFriend(me: string, other: string) {
   if (!created) return;
   await Promise.all([backfillFriendFeed(me, other), backfillFriendFeed(other, me)]);
   const p = await getProfile(me);
-  await notify(other, { type: 'friend_accepted', title: 'You have a new friend', body: `${p?.displayName ?? 'Someone'} accepted your friend request.`, link: `/u/${p?.username ?? ''}`, pref: 'friends' });
+  await notify(other, { type: 'friend_accepted', title: 'You have a new friend', body: `${p?.displayName ?? 'Someone'} accepted your friend request.`, link: `/u/${me}`, pref: 'friends' });
 }
 
 action('respondFriendRequest', z.object({ from: z.string().min(1).max(128), accept: z.boolean() }), { rate: [120, 3600] }, async (ctx, d) => {
@@ -218,8 +218,8 @@ export async function onCommentWritten(parentPath: string, created: { authorUid:
   }
 }
 
-export async function onReactionWritten(postId: string, created: { uid: string; type: string } | null) {
-  const ref = db.doc(`posts/${postId}`);
+export async function onReactionWritten(parentPath: string, created: { uid: string; type: string } | null) {
+  const ref = db.doc(parentPath);
   const snap = await ref.get();
   if (!snap.exists) return;
   const all = await ref.collection('reactions').get();
@@ -229,6 +229,8 @@ export async function onReactionWritten(postId: string, created: { uid: string; 
     if ((REACTIONS as readonly string[]).includes(t)) counts[t] = (counts[t] ?? 0) + 1;
   }
   await ref.update({ reactionCounts: counts });
+  if (!parentPath.startsWith('posts/')) return;
+  const postId = ref.id;
   const owner = (snap.data() as Post).authorUid;
   if (created && owner !== 'system' && owner !== created.uid) {
     const p = await getProfile(created.uid);

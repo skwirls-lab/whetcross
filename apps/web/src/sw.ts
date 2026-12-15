@@ -27,7 +27,7 @@ self.addEventListener('message', (event) => {
 
 // Push: the server sends data-only messages { title, body, link, tag }.
 self.addEventListener('push', (event) => {
-  let data: Record<string, string> = {};
+  let data: Record<string, string>;
   try {
     const json = event.data?.json() ?? {};
     data = { ...(json.notification ?? {}), ...(json.data ?? {}) };

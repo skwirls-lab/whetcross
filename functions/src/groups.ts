@@ -198,8 +198,9 @@ export async function deleteGroupInternal(gid: string) {
     await db.doc(`users/${m.id}/private/memberIndex`).set({ groupIds: FieldValue.arrayRemove(gid) }, { merge: true });
     await pruneFeedAfterLosingAccess(m.id, db.collection(`users/${m.id}/feed`).where('groupIds', 'array-contains', gid));
   }
+  for (const m of members.docs) await removePrayerAudience(m.id, { groupId: gid }).catch((e) => console.error('prayer audience', m.id, e));
   await db.recursiveDelete(groupRef.collection('prayers'));
-  for (const col of ['posts', 'sessions', 'prayerRequests']) {
+  for (const col of ['posts', 'sessions']) {
     const snap = await db.collection(col).where('groupIds', 'array-contains', gid).get();
     await commitInChunks(snap.docs.map((doc) => (b) => b.update(doc.ref, { groupIds: FieldValue.arrayRemove(gid) })));
   }

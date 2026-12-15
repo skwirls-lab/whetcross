@@ -1,6 +1,6 @@
 /** Browser bindings for the reading tracker: timers, visibility, persistence, and the log prompt. */
 import { create } from 'zustand';
-import { formatRanges, parseRangeId, toLocalDate, type ChapterId } from '@app/shared';
+import { formatRanges, parseRangeId, toLocalDate, type ChapterId, type PlanRef } from '@app/shared';
 import { toast } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { saveSession, deleteSession } from '@/features/sessions/api';
@@ -101,6 +101,34 @@ function toInput(sum: SittingSummary) {
   };
 }
 
+const PLAN_KEY = 'app.planRead';
+
+/** Called when a plan day's "Read" link is followed, so the reading that follows completes that day. */
+export function rememberPlanDay(planRef: PlanRef, passages: string[]) {
+  sessionStorage.setItem(PLAN_KEY, JSON.stringify({ planRef, passages, at: Date.now() }));
+}
+
+/** The remembered plan day, if this sitting touched one of its chapters within the last few hours. */
+function planDayFor(read: string[]): PlanRef | null {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(PLAN_KEY) ?? 'null') as { planRef: PlanRef; passages: string[]; at: number } | null;
+    if (!raw || Date.now() - raw.at > 6 * 3600_000) return null;
+    const chapters = (ids: string[]) => {
+      const out = new Set<string>();
+      for (const id of ids) {
+        const r = parseRangeId(id);
+        if (r) for (let c = r.c1; c <= r.c2; c++) out.add(`${r.book}.${c}`);
+      }
+      return out;
+    };
+    const want = chapters(raw.passages);
+    for (const c of chapters(read)) if (want.has(c)) return raw.planRef;
+  } catch {
+    /* ignore a malformed entry */
+  }
+  return null;
+}
+
 async function finish(fromStart: boolean) {
   const { settings, profile } = useSession.getState();
   const sum = core.summary();
@@ -111,8 +139,11 @@ async function finish(fromStart: boolean) {
     return;
   }
   const what = sum.passages.length ? formatRanges(sum.passages.map((p) => parseRangeId(p)!)) : 'the Bible';
+  const planRef = planDayFor(sum.passages);
+  const clearPlan = () => planRef && sessionStorage.removeItem(PLAN_KEY);
   if (settings.autoLog === 'always') {
-    const id = await saveSession({ id: sum.id, input: toInput(sum), startedAt: sum.startedAt, endedAt: sum.endedAt });
+    const id = await saveSession({ id: sum.id, input: toInput(sum), startedAt: sum.startedAt, endedAt: sum.endedAt, planRef });
+    clearPlan();
     tracker.discard();
     toast(`Logged ${Math.max(1, Math.round(sum.durationSec / 60))} min in ${what}`, { action: { label: 'Undo', run: () => void deleteSession(id) } });
     return;
@@ -122,6 +153,10 @@ async function finish(fromStart: boolean) {
     autoId: sum.id,
     startedAt: sum.startedAt,
     endedAt: sum.endedAt,
-    onDone: () => tracker.discard(),
+    planRef,
+    onDone: (saved) => {
+      if (saved) clearPlan();
+      tracker.discard();
+    },
   });
 }

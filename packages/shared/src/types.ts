@@ -346,6 +346,8 @@ export interface PrayerRequest extends Audience {
   prayedCount: number;
   commentCount: number;
   lastActivityAt: Ts;
+  /** Set when the author has been asked whether to keep a quiet request open. */
+  archiveWarnedAt?: Ts;
   createdAt: Ts;
 }
 
@@ -430,6 +432,7 @@ export interface PlanRun {
   /** Day number -> how many members finished it. Counts only. */
   completedCounts: Record<string, number>;
   finishedCount: number;
+  joinedCount?: number;
   status: 'active' | 'finished';
   createdAt: Ts;
 }

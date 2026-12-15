@@ -1,6 +1,343 @@
 rules_version = '2';
+
+// Default deny. Anything not matched below is closed.
+// "Functions only" means no client rule grants the write: the Admin SDK bypasses rules.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} { allow read, write: if false; }
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isOwner(uid) { return signedIn() && me() == uid; }
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function myIndex() { return get(/databases/$(database)/documents/users/$(me())/private/memberIndex).data; }
+    function inGroup(gid) { return exists(/databases/$(database)/documents/groups/$(gid)/members/$(me())); }
+    function groupRole(gid) { return get(/databases/$(database)/documents/groups/$(gid)/members/$(me())).data.role; }
+    function leadsGroup(gid) { return inGroup(gid) && groupRole(gid) in ['owner', 'leader']; }
+    function inChurch(cid) { return exists(/databases/$(database)/documents/churches/$(cid)/members/$(me())); }
+    function adminsChurch(cid) { return inChurch(cid) && get(/databases/$(database)/documents/churches/$(cid)/members/$(me())).data.role == 'admin'; }
+    function friendshipId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+    function friendsWith(uid) { return exists(/databases/$(database)/documents/friendships/$(friendshipId(me(), uid))); }
+    function blockedEitherWay(uid) {
+      return exists(/databases/$(database)/documents/blocks/$(me() + '_' + uid)) || exists(/databases/$(database)/documents/blocks/$(uid + '_' + me()));
+    }
+    function sharesGroup(groupIds) { return groupIds.size() > 0 && myIndex().groupIds.hasAny(groupIds); }
+    function sharesChurch(churchIds) { return churchIds.size() > 0 && myIndex().churchIds.hasAny(churchIds); }
+    function isNow(t) { return t == request.time; }
+    function isText(v, max) { return v is string && v.size() <= max; }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // A post or prayer request is visible to its author, to members of a group or church it was shared with,
+    // and to the author's friends when shared with friends. Blocked pairs cannot see each other.
+    function canSee(data) {
+      return signedIn() && (
+        data.authorUid == me() ||
+        ((data.authorUid == null || data.authorUid == 'system' || !blockedEitherWay(data.authorUid)) && (
+          sharesGroup(data.groupIds) ||
+          sharesChurch(data.churchIds) ||
+          (data.friends == true && data.authorUid != null && data.authorUid != 'system' && friendsWith(data.authorUid))
+        ))
+      );
+    }
+
+    function validComment() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['authorUid', 'authorName', 'authorPhoto', 'text', 'createdAt', 'editedAt'])
+        && d.authorUid == me()
+        && isText(d.authorName, 40) && d.authorName.size() > 0
+        && (d.authorPhoto == null || isText(d.authorPhoto, 1000))
+        && isText(d.text, 1000) && d.text.size() > 0;
+    }
+    function newComment() { return validComment() && isNow(request.resource.data.createdAt) && request.resource.data.editedAt == null; }
+    function editedComment() {
+      return validComment() && resource.data.authorUid == me() && changedOnly(['text', 'editedAt']) && isNow(request.resource.data.editedAt);
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      // Profiles hold only what other signed-in people may see. All changes go through Functions.
+      allow get: if signedIn();
+      allow list: if false;
+      allow write: if false;
+
+      match /private/settings {
+        allow read: if isOwner(uid);
+        // Created by onboarding. The owner may change preferences but not the consent timestamps.
+        allow update: if isOwner(uid)
+          && changedOnly(['timeZone', 'translation', 'autoLog', 'minAutoLogSeconds', 'defaultGroupIds', 'defaultShareFriends', 'shareDuration', 'shareTakeaway', 'countPrivateForGroups', 'aiUseHistory', 'notifications', 'reader'])
+          && isText(request.resource.data.timeZone, 64)
+          && isText(request.resource.data.translation, 12)
+          && request.resource.data.autoLog in ['ask', 'always', 'never']
+          && request.resource.data.minAutoLogSeconds is int && request.resource.data.minAutoLogSeconds >= 0 && request.resource.data.minAutoLogSeconds <= 3600
+          && request.resource.data.defaultGroupIds is list && request.resource.data.defaultGroupIds.size() <= 20
+          && request.resource.data.notifications is map && request.resource.data.notifications.size() <= 20
+          && request.resource.data.reader is map && request.resource.data.reader.size() <= 12;
+        allow create, delete: if false;
+      }
+      match /private/stats {
+        // The owner, and friends only when the owner chose to show progress to friends.
+        allow read: if isOwner(uid) || (signedIn() && get(/databases/$(database)/documents/users/$(uid)).data.showStatsToFriends == true && friendsWith(uid));
+        allow write: if false;
+      }
+      match /private/{doc} {
+        // entitlement, coverage, memberIndex: readable by the owner, written only by Functions.
+        allow read: if isOwner(uid) && doc in ['entitlement', 'coverage', 'memberIndex'];
+        allow write: if false;
+      }
+      match /days/{date} { allow read: if isOwner(uid); allow write: if false; }
+      match /feed/{postId} { allow read: if isOwner(uid); allow write: if false; }
+      match /prayerFeed/{id} { allow read: if isOwner(uid); allow write: if false; }
+      match /prayedLog/{id} { allow read: if isOwner(uid); allow write: if false; }
+      match /enrollments/{id} { allow read: if isOwner(uid); allow write: if false; }
+      match /aiUsage/{date} { allow read: if isOwner(uid); allow write: if false; }
+
+      match /milestones/{id} {
+        allow read: if isOwner(uid);
+        allow update: if isOwner(uid) && changedOnly(['seen']) && request.resource.data.seen == true;
+        allow create, delete: if false;
+      }
+      match /notifications/{id} {
+        allow read, delete: if isOwner(uid);
+        allow update: if isOwner(uid) && changedOnly(['read']) && request.resource.data.read == true;
+        allow create: if false;
+      }
+      match /devices/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt'])
+          && isText(request.resource.data.token, 4096) && request.resource.data.token.size() > 0
+          && isText(request.resource.data.platform, 200)
+          && isNow(request.resource.data.updatedAt);
+      }
+      match /annotations/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['type', 'ref', 'ord', 'color', 'text', 'createdAt', 'updatedAt'])
+          && request.resource.data.type in ['highlight', 'bookmark', 'note']
+          && isText(request.resource.data.ref, 40) && request.resource.data.ref.size() > 0
+          && request.resource.data.ord is int
+          && (request.resource.data.color == null || request.resource.data.color in ['yellow', 'green', 'blue', 'pink', 'orange'])
+          && isText(request.resource.data.text, 10000)
+          && isNow(request.resource.data.updatedAt)
+          && (resource == null ? isNow(request.resource.data.createdAt) : request.resource.data.createdAt == resource.data.createdAt);
+      }
+      match /prayerList/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['text', 'requestId', 'remind', 'done', 'createdAt'])
+          && isText(request.resource.data.text, 2000) && request.resource.data.text.size() > 0
+          && (request.resource.data.requestId == null || isText(request.resource.data.requestId, 128))
+          && request.resource.data.remind in ['none', 'daily', 'weekly']
+          && request.resource.data.done is bool
+          && (resource == null ? isNow(request.resource.data.createdAt) : request.resource.data.createdAt == resource.data.createdAt);
+      }
+      match /aiThreads/{tid} {
+        // Written by the assistant function; the owner can read and delete.
+        allow read, delete: if isOwner(uid);
+        allow create, update: if false;
+        match /messages/{mid} {
+          allow read, delete: if isOwner(uid);
+          allow create, update: if false;
+        }
+      }
+    }
+
+    // ---------- sessions (owner only) ----------
+    match /sessions/{id} {
+      function validSession() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['uid', 'type', 'source', 'passages', 'chapters', 'durationSec', 'startedAt', 'endedAt', 'localDate', 'title', 'takeaway', 'groupIds', 'friends', 'share', 'auto', 'planRef', 'createdAt', 'updatedAt'])
+          && d.uid == me()
+          && d.type in ['bible', 'devotional', 'prayer', 'sermon', 'study', 'other']
+          && d.source in ['in_app', 'physical', 'other_app', 'audio', 'none']
+          && d.passages is list && d.passages.size() <= 30
+          && d.chapters is list && d.chapters.size() <= 1200
+          && (d.durationSec == null || (d.durationSec is int && d.durationSec >= 0 && d.durationSec <= 28800))
+          && (d.startedAt == null || d.startedAt is timestamp)
+          && (d.endedAt == null || d.endedAt is timestamp)
+          && d.localDate is string && d.localDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && isText(d.title, 120)
+          && isText(d.takeaway, 500)
+          && d.groupIds is list && d.groupIds.size() <= 20
+          && d.friends is bool
+          && d.share is map && d.share.keys().hasOnly(['duration', 'passages', 'takeaway'])
+          && d.auto is bool
+          && (d.planRef == null || (d.planRef is map && d.planRef.keys().hasOnly(['planId', 'enrollmentId', 'day'])))
+          && isNow(d.updatedAt);
+      }
+      allow read, delete: if signedIn() && resource.data.uid == me();
+      allow create: if signedIn() && validSession() && isNow(request.resource.data.createdAt);
+      allow update: if signedIn() && resource.data.uid == me() && validSession() && request.resource.data.createdAt == resource.data.createdAt;
+
+      match /private/note {
+        allow read, delete: if signedIn() && resource.data.uid == me();
+        allow create, update: if signedIn()
+          && request.resource.data.keys().hasOnly(['uid', 'text', 'updatedAt'])
+          && request.resource.data.uid == me()
+          && isText(request.resource.data.text, 10000)
+          && isNow(request.resource.data.updatedAt)
+          && getAfter(/databases/$(database)/documents/sessions/$(id)).data.uid == me();
+      }
+    }
+
+    // ---------- posts ----------
+    match /posts/{postId} {
+      allow get: if canSee(resource.data) || isAdmin();
+      allow list: if signedIn() && resource.data.authorUid == me();
+      allow write: if false; // created, changed, and removed by Functions
+
+      match /comments/{cid} {
+        function post() { return get(/databases/$(database)/documents/posts/$(postId)).data; }
+        allow read: if canSee(post()) || isAdmin();
+        allow create: if canSee(post()) && newComment();
+        allow update: if editedComment();
+        allow delete: if signedIn() && resource.data.authorUid == me();
+      }
+      match /reactions/{uid} {
+        function post() { return get(/databases/$(database)/documents/posts/$(postId)).data; }
+        allow read: if canSee(post());
+        allow create, update: if isOwner(uid) && canSee(post())
+          && request.resource.data.keys().hasOnly(['type', 'createdAt'])
+          && request.resource.data.type in ['pray', 'heart', 'fire', 'amen']
+          && isNow(request.resource.data.createdAt);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // ---------- friends and blocks (changes go through Functions) ----------
+    match /friendRequests/{id} {
+      allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      allow write: if false;
+    }
+    match /friendships/{id} {
+      allow read: if signedIn() && me() in resource.data.uids;
+      allow write: if false;
+    }
+    match /blocks/{id} {
+      allow read: if signedIn() && resource.data.blocker == me();
+      allow write: if false;
+    }
+    match /usernames/{name} { allow read, write: if false; }
+    match /invites/{code} { allow read, write: if false; }
+
+    // ---------- groups ----------
+    match /groups/{gid} {
+      // Members, plus members of the group's church when the group chose to be listed there.
+      allow get: if signedIn() && (inGroup(gid) || isAdmin() || (resource.data.listedInChurch == true && resource.data.churchId != null && inChurch(resource.data.churchId)) || (resource.data.churchPending != null && adminsChurch(resource.data.churchPending)));
+      allow list: if signedIn() && ((resource.data.churchId != null && ((resource.data.listedInChurch == true && inChurch(resource.data.churchId)) || adminsChurch(resource.data.churchId))) || (resource.data.churchPending != null && adminsChurch(resource.data.churchPending)));
+      allow write: if false;
+
+      match /members/{uid} { allow read: if signedIn() && (inGroup(gid) || isAdmin()); allow write: if false; }
+      match /feed/{postId} { allow read: if signedIn() && inGroup(gid); allow write: if false; }
+      match /days/{date} { allow read: if signedIn() && inGroup(gid); allow write: if false; }
+      match /badges/{id} { allow read: if signedIn() && inGroup(gid); allow write: if false; }
+      match /prayers/{id} { allow read: if signedIn() && inGroup(gid); allow write: if false; }
+      // Who was active on which day. Never readable by any client.
+      match /internal/{doc} { allow read, write: if false; }
+      match /joinRequests/{uid} {
+        allow read: if signedIn() && (isOwner(uid) || leadsGroup(gid));
+        allow write: if false;
+      }
+      match /planRuns/{runId} {
+        allow read: if signedIn() && inGroup(gid);
+        allow write: if false;
+        match /days/{n}/comments/{cid} {
+          allow read: if signedIn() && inGroup(gid);
+          allow create: if signedIn() && inGroup(gid) && newComment();
+          allow update: if editedComment();
+          allow delete: if signedIn() && resource.data.authorUid == me();
+        }
+      }
+    }
+
+    // ---------- churches ----------
+    match /churches/{cid} {
+      allow read: if signedIn();
+      allow write: if false;
+      match /members/{uid} { allow read: if signedIn() && (inChurch(cid) || isAdmin()); allow write: if false; }
+      match /prayers/{id} { allow read: if signedIn() && inChurch(cid); allow write: if false; }
+      match /announcements/{aid} {
+        allow read: if signedIn() && inChurch(cid);
+        allow write: if false;
+        match /comments/{mid} {
+          allow read: if signedIn() && inChurch(cid);
+          allow create: if signedIn() && inChurch(cid) && newComment();
+          allow update: if editedComment();
+          allow delete: if signedIn() && resource.data.authorUid == me();
+        }
+        match /reactions/{uid} {
+          allow read: if signedIn() && inChurch(cid);
+          allow create, update: if isOwner(uid) && inChurch(cid)
+            && request.resource.data.keys().hasOnly(['type', 'createdAt'])
+            && request.resource.data.type in ['pray', 'heart', 'fire', 'amen']
+            && isNow(request.resource.data.createdAt);
+          allow delete: if isOwner(uid);
+        }
+      }
+    }
+
+    // ---------- prayer ----------
+    match /prayerRequests/{id} {
+      function isAuthor() { return signedIn() && get(/databases/$(database)/documents/prayerRequests/$(id)/private/author).data.uid == me(); }
+      allow get: if canSee(resource.data) || isAuthor() || isAdmin();
+      allow list: if false;
+      allow write: if false;
+      // The real author of an anonymous request. Functions only.
+      match /private/{doc} { allow read, write: if false; }
+      // Who prayed: only the person who asked sees the list (anonymous prayers carry no name).
+      match /prayed/{pid} { allow read: if isAuthor(); allow write: if false; }
+      match /comments/{cid} {
+        function request_() { return get(/databases/$(database)/documents/prayerRequests/$(id)).data; }
+        allow read: if canSee(request_()) || isAuthor() || isAdmin();
+        allow create: if (canSee(request_()) || isAuthor()) && newComment();
+        allow update: if editedComment();
+        allow delete: if signedIn() && resource.data.authorUid == me();
+      }
+    }
+
+    // ---------- plans and devotionals ----------
+    match /plans/{planId} {
+      function canReadPlan(p) {
+        return signedIn() && (
+          p.authorUid == me() || isAdmin() ||
+          (p.scope == 'public' && p.listed == true) ||
+          (p.liveRevision != null && p.scope == 'group' && p.groupId != null && inGroup(p.groupId)) ||
+          (p.liveRevision != null && p.scope == 'church' && p.churchId != null && inChurch(p.churchId)) ||
+          (p.scope == 'church' && p.churchId != null && adminsChurch(p.churchId))
+        );
+      }
+      function plan() { return get(/databases/$(database)/documents/plans/$(planId)).data; }
+      allow get: if canReadPlan(resource.data);
+      // Lists must be constrained to something the reader is allowed to see.
+      allow list: if signedIn() && (
+        resource.data.authorUid == me() || isAdmin() ||
+        (resource.data.scope == 'public' && resource.data.listed == true) ||
+        (resource.data.scope == 'group' && resource.data.liveRevision > 0 && inGroup(resource.data.groupId)) ||
+        (resource.data.scope == 'church' && inChurch(resource.data.churchId) && (resource.data.liveRevision > 0 || adminsChurch(resource.data.churchId)))
+      );
+      allow write: if false;
+
+      match /revisions/{rev} {
+        function canReadRevision() {
+          return signedIn() && (plan().authorUid == me() || isAdmin() || (canReadPlan(plan()) && ((plan().liveRevision != null && int(rev) <= plan().liveRevision) || (plan().scope == 'church' && adminsChurch(plan().churchId)))));
+        }
+        allow read: if canReadRevision();
+        allow write: if false;
+        match /days/{n} { allow read: if canReadRevision(); allow write: if false; }
+      }
+      match /reviews/{rid} {
+        // Authors see the mechanical notes (what to fix). The reviewer's reports are for admins.
+        allow read: if isAdmin() || (signedIn() && plan().authorUid == me() && resource.data.stage == 'mechanical');
+        allow write: if false;
+      }
+    }
+
+    // ---------- moderation, config, internals ----------
+    match /reports/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /adminQueue/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /adminData/{doc=**} { allow read: if isAdmin(); allow write: if false; }
+    match /config/{doc} { allow read: if signedIn(); allow write: if false; }
+    match /reminders/{uid} { allow read, write: if false; }
+    match /rateLimits/{id} { allow read, write: if false; }
+    match /nudges/{id} { allow read, write: if false; }
   }
 }

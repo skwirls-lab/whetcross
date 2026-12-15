@@ -37,9 +37,9 @@ describe('reading tracker', () => {
   it('merges consecutive chapters into one range', () => {
     const t = make();
     t.enter('JHN.3', 0);
-    let at = read(t, 0, 2 * MIN, 1);
+    const at = read(t, 0, 2 * MIN, 1);
     t.enter('JHN.4', at);
-    at = read(t, at, 2 * MIN, 1);
+    read(t, at, 2 * MIN, 1);
     expect(t.summary()!.passages).toEqual(['JHN.3.1-JHN.4.54']);
     expect(t.summary()!.durationSec).toBe(240);
   });

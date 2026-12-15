@@ -4,6 +4,7 @@ import { action, auth, db, deleteQuery, deleteTree, ensure, fail, friendUids, ge
 import { ADMIN_EMAILS } from './params';
 import { leaveGroupInternal } from './groups';
 import { leaveChurchInternal } from './churches';
+import { deletePrayerInternal } from './prayer';
 
 const TRANSLATION = z.string().min(2).max(12);
 
@@ -164,7 +165,7 @@ action('exportMyData', z.object({}), { rate: [5, 3600] }, async (ctx) => {
     milestones: await dump(u.collection('milestones')),
     days: await dump(u.collection('days')),
     posts: await dump(db.collection('posts').where('authorUid', '==', ctx.uid)),
-    prayerRequests: await dump(db.collection('prayerRequests').where('authorUid', '==', ctx.uid)),
+    prayerRequests: await Promise.all((await u.collection('prayerFeed').where('mine', '==', true).get()).docs.map(async (e) => ({ id: e.id, ...(toJson((await db.doc(`prayerRequests/${e.id}`).get()).data() ?? {}) as object) }))),
     plans: await dump(db.collection('plans').where('authorUid', '==', ctx.uid)),
     aiThreads: await Promise.all(threads.docs.map(async (t) => ({ id: t.id, ...(toJson(t.data()) as object), messages: await dump(t.ref.collection('messages').orderBy('createdAt')) }))),
   };
@@ -191,7 +192,8 @@ export async function deleteAccountData(uid: string, keepPublicPlans: boolean) {
   };
   await del(db.collection('sessions').where('uid', '==', uid));
   await del(db.collection('posts').where('authorUid', '==', uid));
-  await del(db.collection('prayerRequests').where('authorUid', '==', uid));
+  const myPrayers = await db.collection(`users/${uid}/prayerFeed`).where('mine', '==', true).get();
+  for (const e of myPrayers.docs) await deletePrayerInternal(e.id).catch((err) => console.error('prayer', e.id, err));
   await deleteQuery(db.collectionGroup('comments').where('authorUid', '==', uid));
   await deleteQuery(db.collection('reports').where('reporter', '==', uid));
 

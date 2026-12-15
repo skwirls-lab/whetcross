@@ -1,0 +1,319 @@
+import { useEffect, useMemo, useState } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import { LIMITS, SESSION_SOURCES, SESSION_SOURCE_LABEL, SESSION_TYPES, SESSION_TYPE_LABEL, addDays, formatRange, isQualifying, normalizeRanges, parseRangeId, parseReferences, rangeId, type Session, type SessionSource, type SessionType, type VerseRange } from '@app/shared';
+import { Button, Chip, Field, Input, Select, Sheet, Textarea, Toggle, toast, toastError } from '@/components/ui';
+import { db, errorMessage } from '@/lib/firebase';
+import { useSession } from '@/lib/session';
+import { AudiencePicker, type AudienceValue } from '@/features/social/AudiencePicker';
+import { deleteSession, loadNote, saveSession, todayLocal } from './api';
+import { closeQuickLog, useQuickLog } from './quickLogStore';
+import { stopwatch, useStopwatch } from './stopwatch';
+
+const TYPE_EMOJI: Record<SessionType, string> = { bible: '📖', devotional: '🌅', prayer: '🙏', sermon: '⛪', study: '✏️', other: '✨' };
+const QUICK_MINUTES = [5, 10, 15, 20, 30, 45, 60];
+
+interface Form {
+  type: SessionType;
+  source: SessionSource;
+  passages: string[];
+  passageText: string;
+  minutes: string;
+  localDate: string;
+  title: string;
+  takeaway: string;
+  note: string;
+  audience: AudienceValue;
+  shareDuration: boolean;
+  shareTakeaway: boolean;
+}
+
+/** The one place time is logged or edited: manual entry, the stopwatch's result, or a reader sitting. */
+export function QuickLogSheet() {
+  const { open, draft } = useQuickLog();
+  const settings = useSession((s) => s.settings);
+  const swIdle = useStopwatch((s) => s.startedAt === null);
+  const [f, setF] = useState<Form | null>(null);
+  const [refError, setRefError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const today = todayLocal();
+  const editing = Boolean(draft.editId);
+
+  useEffect(() => {
+    if (!open) return setF(null);
+    setRefError(null);
+    setConfirmDelete(false);
+    const base: Form = {
+      type: draft.type ?? 'bible',
+      source: draft.source ?? (draft.type === 'prayer' ? 'none' : 'physical'),
+      passages: draft.passages ?? [],
+      passageText: '',
+      minutes: draft.durationSec ? String(Math.max(1, Math.round(draft.durationSec / 60))) : '',
+      localDate: draft.localDate ?? today,
+      title: draft.title ?? '',
+      takeaway: draft.takeaway ?? '',
+      note: draft.note ?? '',
+      audience: { groupIds: draft.groupIds ?? settings.defaultGroupIds, friends: draft.friends ?? settings.defaultShareFriends },
+      shareDuration: settings.shareDuration,
+      shareTakeaway: settings.shareTakeaway,
+    };
+    setMore(Boolean(draft.title || draft.takeaway || draft.editId));
+    setF(base);
+    if (!draft.editId) return;
+    // Editing: load the stored session and its private note.
+    let live = true;
+    void (async () => {
+      const snap = await getDoc(doc(db, 'sessions', draft.editId!));
+      const note = await loadNote(draft.editId!);
+      if (!live || !snap.exists()) return;
+      const s = snap.data() as Session;
+      setF({ ...base, type: s.type, source: s.source, passages: s.passages, minutes: s.durationSec ? String(Math.max(1, Math.round(s.durationSec / 60))) : '', localDate: s.localDate, title: s.title, takeaway: s.takeaway, note, audience: { groupIds: s.groupIds, friends: s.friends }, shareDuration: s.share.duration, shareTakeaway: s.share.takeaway });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [open, draft]);
+
+  const dates = useMemo(() => Array.from({ length: LIMITS.sessionBackdateDays + 1 }, (_, i) => addDays(today, -i)), [today]);
+  if (!open || !f) return null;
+  const set = (patch: Partial<Form>) => setF((cur) => (cur ? { ...cur, ...patch } : cur));
+
+  const addPassages = (): string[] | null => {
+    const text = f.passageText.trim();
+    if (!text) return f.passages;
+    const parsed = parseReferences(text);
+    if (!parsed) {
+      setRefError('That does not look like a Bible reference. Try “John 3” or “Ps 23:1-4; Rom 8”.');
+      return null;
+    }
+    const all = normalizeRanges([...f.passages.map((p) => parseRangeId(p)).filter((r): r is VerseRange => r !== null), ...parsed]).map(rangeId);
+    if (all.length > LIMITS.passagesPerSessionMax) {
+      setRefError('That is too many passages for one entry.');
+      return null;
+    }
+    setRefError(null);
+    set({ passages: all, passageText: '' });
+    return all;
+  };
+
+  const close = (saved: boolean) => {
+    draft.onDone?.(saved);
+    closeQuickLog();
+  };
+
+  const save = async () => {
+    const passages = addPassages();
+    if (!passages) return;
+    const minutes = Number(f.minutes);
+    const durationSec = f.minutes.trim() && Number.isFinite(minutes) && minutes > 0 ? Math.min(LIMITS.sessionMaxSeconds, Math.round(minutes * 60)) : null;
+    // A reader sitting keeps its exact seconds unless the minutes were changed.
+    const exact = draft.durationSec && Math.max(1, Math.round(draft.durationSec / 60)) === minutes ? draft.durationSec : durationSec;
+    const title = f.title.trim();
+    if (!passages.length && !exact && !title) return toastError('Add a passage, how long you spent, or a title.');
+    const shared = f.audience.groupIds.length > 0 || f.audience.friends;
+    setBusy(true);
+    try {
+      const input = { type: f.type, source: f.source, passages, durationSec: exact, localDate: f.localDate, title, takeaway: f.takeaway.trim(), groupIds: f.audience.groupIds, friends: f.audience.friends, share: { duration: f.shareDuration, passages: true, takeaway: f.shareTakeaway }, auto: Boolean(draft.auto) };
+      await saveSession({ id: draft.editId ?? draft.autoId, input, note: f.note, startedAt: draft.startedAt, endedAt: draft.endedAt, planRef: draft.planRef, isEdit: editing });
+      const counts = isQualifying(input);
+      toast(editing ? 'Saved.' : shared ? 'Logged and shared.' : counts ? 'Logged. Well done.' : 'Logged.');
+      close(true);
+    } catch (e) {
+      toastError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await deleteSession(draft.editId!);
+      toast('Entry deleted.');
+      close(true);
+    } catch (e) {
+      toastError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shared = f.audience.groupIds.length > 0 || f.audience.friends;
+  const dateLabel = (d: string) => (d === today ? 'Today' : d === addDays(today, -1) ? 'Yesterday' : new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }));
+
+  return (
+    <Sheet
+      open
+      onClose={() => close(false)}
+      title={editing ? 'Edit entry' : draft.auto ? 'Log this reading?' : 'Log time'}
+      footer={
+        <div className="flex gap-2">
+          {draft.auto && !editing && (
+            <Button variant="secondary" onClick={() => close(true)}>
+              Discard
+            </Button>
+          )}
+          <Button block busy={busy} onClick={save}>
+            {editing ? 'Save changes' : 'Save'}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-5">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="What was it?">
+          {SESSION_TYPES.map((t) => (
+            <Chip key={t} active={f.type === t} onClick={() => set({ type: t, source: t === 'prayer' && f.source === 'physical' ? 'none' : f.source })}>
+              <span aria-hidden>{TYPE_EMOJI[t]}</span> {SESSION_TYPE_LABEL[t]}
+            </Chip>
+          ))}
+        </div>
+
+        {f.type !== 'prayer' && (
+          <Field label="What did you read?" hint="Optional. For example: John 3, or Ps 23; Rom 8:28-39" error={refError}>
+            {(id) => (
+              <div className="space-y-2">
+                {f.passages.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {f.passages.map((p) => {
+                      const r = parseRangeId(p);
+                      return r ? (
+                        <span key={p} className="inline-flex items-center gap-1 rounded-full bg-accent-soft py-1 pl-3 pr-1 text-sm font-medium text-accent">
+                          {formatRange(r)}
+                          <button type="button" aria-label={`Remove ${formatRange(r)}`} onClick={() => set({ passages: f.passages.filter((x) => x !== p) })} className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-surface">
+                            ×
+                          </button>
+                        </span>
+                      ) : null;
+                    })}
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <Input
+                    id={id}
+                    value={f.passageText}
+                    placeholder="Book and chapter"
+                    autoComplete="off"
+                    onChange={(e) => set({ passageText: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addPassages();
+                      }
+                    }}
+                    onBlur={() => f.passageText.trim() && addPassages()}
+                  />
+                  <Button variant="secondary" onClick={() => addPassages()} disabled={!f.passageText.trim()}>
+                    Add
+                  </Button>
+                </div>
+              </div>
+            )}
+          </Field>
+        )}
+
+        <Field label="How long?" hint="Optional. Minutes.">
+          {(id) => (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Input id={id} inputMode="numeric" className="w-24" value={f.minutes} placeholder="min" onChange={(e) => set({ minutes: e.target.value.replace(/[^\d.]/g, '').slice(0, 4) })} />
+                <div className="flex flex-1 gap-1.5 overflow-x-auto pb-1">
+                  {QUICK_MINUTES.map((m) => (
+                    <Chip key={m} active={f.minutes === String(m)} onClick={() => set({ minutes: String(m) })} aria-label={`${m} minutes`}>
+                      {m}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+              {!editing && !draft.durationSec && swIdle && (
+                <button
+                  type="button"
+                  className="text-sm font-medium text-accent hover:underline"
+                  onClick={() => {
+                    stopwatch.start(f.type);
+                    closeQuickLog();
+                    toast('Stopwatch started. Tap Finish when you are done.');
+                  }}
+                >
+                  ⏱ Or start a stopwatch now
+                </button>
+              )}
+            </div>
+          )}
+        </Field>
+
+        <Field label="When?">
+          {(id) => (
+            <Select id={id} value={f.localDate} onChange={(e) => set({ localDate: e.target.value })}>
+              {(dates.includes(f.localDate) ? dates : [f.localDate, ...dates]).map((d) => (
+                <option key={d} value={d}>
+                  {dateLabel(d)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+
+        <div>
+          <p className="mb-2 text-sm font-medium text-ink">Who can see this?</p>
+          <AudiencePicker value={f.audience} onChange={(audience) => set({ audience })} />
+          {shared && (
+            <div className="mt-2 rounded-xl bg-raised px-3">
+              <Toggle label="Show how long" checked={f.shareDuration} onChange={(shareDuration) => set({ shareDuration })} />
+              <Toggle label="Show my takeaway" checked={f.shareTakeaway} onChange={(shareTakeaway) => set({ shareTakeaway })} />
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted">{shared ? 'Your private note is never shared.' : 'Private entries still count toward your streak, and toward your groups’ progress as a number only.'}</p>
+        </div>
+
+        {!more ? (
+          <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => setMore(true)}>
+            + Add a title, takeaway, or private note
+          </button>
+        ) : (
+          <div className="space-y-4">
+            <Field label="Title" hint="Optional. A sermon title, a book you are studying, and so on.">
+              {(id) => <Input id={id} value={f.title} maxLength={LIMITS.titleMax} onChange={(e) => set({ title: e.target.value })} />}
+            </Field>
+            <Field label="Takeaway" hint="Optional. One thing that stood out. Shared only if you choose.">
+              {(id) => <Textarea id={id} value={f.takeaway} maxLength={LIMITS.takeawayMax} onChange={(e) => set({ takeaway: e.target.value })} />}
+            </Field>
+            <Field label="Private note" hint="Only you can ever see this.">
+              {(id) => <Textarea id={id} value={f.note} maxLength={LIMITS.noteMax} onChange={(e) => set({ note: e.target.value })} />}
+            </Field>
+            <Field label="How did you read?">
+              {(id) => (
+                <Select id={id} value={f.source} onChange={(e) => set({ source: e.target.value as SessionSource })}>
+                  {SESSION_SOURCES.map((s) => (
+                    <option key={s} value={s}>
+                      {SESSION_SOURCE_LABEL[s]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </div>
+        )}
+
+        {editing &&
+          (confirmDelete ? (
+            <div className="rounded-xl border border-danger/40 p-3">
+              <p className="text-sm text-ink">Delete this entry? Your progress will be updated.</p>
+              <div className="mt-2 flex gap-2">
+                <Button variant="danger" size="sm" busy={busy} onClick={remove}>
+                  Delete
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                  Keep
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="text-sm font-medium text-danger hover:underline" onClick={() => setConfirmDelete(true)}>
+              Delete this entry
+            </button>
+          ))}
+      </div>
+    </Sheet>
+  );
+}

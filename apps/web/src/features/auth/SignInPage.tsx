@@ -14,7 +14,11 @@ export default function SignInPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  if (user) return <Navigate to="/" replace />;
+  if (user) {
+    // Someone who followed an invite link while signed out goes back to it.
+    const invite = sessionStorage.getItem('app.pendingInvite');
+    return <Navigate to={invite ? `/join/${invite}` : '/'} replace />;
+  }
 
   const run = async (fn: () => Promise<unknown>) => {
     setError('');

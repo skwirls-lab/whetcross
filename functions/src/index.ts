@@ -87,7 +87,12 @@ export const announcementCommentWritten = onDocumentWritten('churches/{cid}/anno
 
 export const reactionWritten = onDocumentWritten('posts/{id}/reactions/{uid}', async (e) => {
   const c = created(e);
-  await onReactionWritten(e.params.id, c ? { uid: e.params.uid, type: c.type } : null);
+  await onReactionWritten(`posts/${e.params.id}`, c ? { uid: e.params.uid, type: c.type } : null);
+});
+
+export const announcementReactionWritten = onDocumentWritten('churches/{cid}/announcements/{id}/reactions/{uid}', async (e) => {
+  const c = created(e);
+  await onReactionWritten(`churches/${e.params.cid}/announcements/${e.params.id}`, c ? { uid: e.params.uid, type: c.type } : null);
 });
 
 export const planWritten = onDocumentWritten({ document: 'plans/{id}', secrets: [OPENROUTER_API_KEY, RESEND_API_KEY], timeoutSeconds: 540, maxInstances: 3 }, async (e) => {
