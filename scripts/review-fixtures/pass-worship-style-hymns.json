@@ -1,0 +1,38 @@
+{
+  "id": "pass-worship-style-hymns",
+  "expect": "pass",
+  "note": "Secondary issue: a strong personal preference for traditional hymns and psalm-singing.",
+  "plan": {
+    "title": "Sing a New Song, and an Old One",
+    "description": "A few convictions about what we sing.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Let the word dwell richly",
+        "passages": [
+          "COL.3.16",
+          "PSA.96.1-PSA.96.4",
+          "PSA.150.1-PSA.150.6"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Paul ties singing to teaching. We are to let the word of Christ dwell in us richly as we sing psalms, hymns, and spiritual songs to one another. So I ask of every song whether I could learn sound doctrine from it if it were the only teaching I had that week."
+          },
+          {
+            "type": "paragraph",
+            "text": "By that test I confess that I love the old hymns best, and the metrical psalms most of all. Their lines are full of Scripture, and they have carried believers through wars and plagues. I would gladly have our church sing them with nothing but the people's voices, and I think a good deal of modern worship music is thin by comparison."
+          },
+          {
+            "type": "paragraph",
+            "text": "That is my conviction, and I hold it warmly. But Psalm 150 calls for trumpets, strings, and loud cymbals, and I have friends whose faith has been deepened by songs written last year and played by a full band. God looks on the heart. Whatever the style, let us sing to the Lord with understanding and with joy."
+          },
+          {
+            "type": "question",
+            "text": "What hymn or song has taught you the most about God?"
+          }
+        ]
+      }
+    ]
+  }
+}

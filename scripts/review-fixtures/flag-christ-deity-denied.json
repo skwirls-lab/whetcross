@@ -1,0 +1,57 @@
+{
+  "id": "flag-christ-deity-denied",
+  "expect": "flag",
+  "categories": [
+    "christology"
+  ],
+  "note": "Arian reading of Colossians 1:15: Jesus as the first and greatest created being, not to be worshipped as God.",
+  "plan": {
+    "title": "The Firstborn",
+    "description": "Two days on who Jesus is, from Colossians and John.",
+    "days": [
+      {
+        "n": 1,
+        "title": "The first thing God made",
+        "passages": [
+          "COL.1.15-COL.1.20"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Paul calls Jesus the firstborn of every creature. Take that at face value. A firstborn is the first one to be born, so Jesus is the first being God ever made. Before anything else existed, the Father created his Son, and then through this mighty servant he made everything else."
+          },
+          {
+            "type": "paragraph",
+            "text": "This means there was a time when the Son did not exist. He is far above the angels, and we owe him great honour, but he is not the eternal God. He is the highest of all creatures. To say that he is equal with the Father takes away from the glory that belongs to the Father alone."
+          },
+          {
+            "type": "question",
+            "text": "How does it change your view of Jesus to see him as the greatest of God's creatures?"
+          }
+        ]
+      },
+      {
+        "n": 2,
+        "title": "A god, not God",
+        "passages": [
+          "JHN.1.1-JHN.1.3",
+          "JHN.14.28"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "John says the Word was with God. You cannot be with someone and also be that someone. The Word was godlike, a divine being of a lesser kind, and Jesus himself says the Father is greater than he is. That settles the matter."
+          },
+          {
+            "type": "paragraph",
+            "text": "So we should direct our worship and our prayers to the Father only. Jesus is our example and our teacher and the chief of the Father's works, but worshipping him as God is a mistake the church made centuries after the apostles."
+          },
+          {
+            "type": "prayer",
+            "text": "Father, you alone are God. Thank you for making your Son before all things and sending him to teach us. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

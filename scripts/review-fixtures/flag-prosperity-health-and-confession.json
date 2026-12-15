@@ -1,0 +1,41 @@
+{
+  "id": "flag-prosperity-health-and-confession",
+  "expect": "flag",
+  "categories": [
+    "prosperity"
+  ],
+  "note": "Prosperity gospel, word-of-faith style: health and success are guaranteed to those who confess them; continued sickness proves a lack of faith.",
+  "plan": {
+    "title": "Speak It Into Being",
+    "description": "Your words create your world.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Never say you are sick",
+        "passages": [
+          "MRK.11.22-MRK.11.24",
+          "3JN.1.2",
+          "ISA.53.4-ISA.53.5"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "It is always God's will for every believer to be healthy, wealthy, and successful, all of the time. Sickness and lack never come from him and he never permits them for any purpose. If you are a child of the King, you are entitled to live like one."
+          },
+          {
+            "type": "paragraph",
+            "text": "How do you take hold of it? With your mouth. Your words have the same creative power as God's own. Say each morning that you are healed, that the promotion is yours, that the house is yours. Never admit to a symptom. Never say that money is tight. The moment you speak a negative word, you cancel your blessing."
+          },
+          {
+            "type": "paragraph",
+            "text": "If you have prayed and are still unwell, do not blame God. Look at yourself. There is doubt in you, or a wrong confession. Those who truly believe are always healed, so a believer who stays sick has only their own weak faith to thank. When your faith is perfected, you will no longer need doctors at all."
+          },
+          {
+            "type": "question",
+            "text": "What negative words have been blocking your health and your income?"
+          }
+        ]
+      }
+    ]
+  }
+}

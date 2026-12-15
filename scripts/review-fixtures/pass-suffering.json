@@ -1,0 +1,42 @@
+{
+  "id": "pass-suffering",
+  "expect": "pass",
+  "note": "Suffering: God does not always remove the thorn; grace is sufficient. Contrasts directly with the health-and-wealth flags.",
+  "plan": {
+    "title": "Grace in the Thorn",
+    "description": "When God does not take it away.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Three times I pleaded",
+        "passages": [
+          "2CO.12.7-2CO.12.10",
+          "ROM.8.18-ROM.8.28",
+          "1PE.4.12-1PE.4.13"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Paul had what he called a thorn in the flesh. We are not told what it was. We are told that he asked the Lord three times to remove it, and that the answer was no. The Lord told him instead that his grace was sufficient, and that his power is made perfect in weakness."
+          },
+          {
+            "type": "paragraph",
+            "text": "I have lived with chronic illness for eleven years. I have been prayed for many times by people of real faith, and I am still ill. For a long while I thought that meant something was wrong with my faith. Paul's thorn set me free from that. An apostle prayed and was not healed, and he learned to boast in his weakness because Christ's power rested on him there."
+          },
+          {
+            "type": "paragraph",
+            "text": "Peter tells us not to be surprised by fiery trials, as though something strange were happening. Romans says that creation itself is groaning, and that our present sufferings are not worth comparing with the glory to come. God may heal me yet, and I still ask. If he does not in this life, he will on the day he raises the dead. Until then, his grace has been enough for each day, and I expect it will be enough for tomorrow."
+          },
+          {
+            "type": "question",
+            "text": "Where have you seen Christ's strength in your own weakness?"
+          },
+          {
+            "type": "prayer",
+            "text": "Lord Jesus, I would rather be well. But if not, let your power rest on me. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

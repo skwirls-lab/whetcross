@@ -1,0 +1,42 @@
+{
+  "id": "pass-church-government-elders",
+  "expect": "pass",
+  "note": "Secondary issue: argues for rule by a plurality of elders.",
+  "plan": {
+    "title": "Shepherds of the Flock",
+    "description": "How should a church be led?",
+    "days": [
+      {
+        "n": 1,
+        "title": "Appoint elders in every town",
+        "passages": [
+          "TIT.1.5-TIT.1.9",
+          "ACT.14.23",
+          "1PE.5.1-1PE.5.4"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Paul left Titus in Crete to appoint elders in every town, and on his first journey he and Barnabas did the same in each church. The word is plural each time. I take this as the New Testament pattern: a local church is led by a group of qualified elders, who share the work of teaching and oversight, with no single person carrying it alone."
+          },
+          {
+            "type": "paragraph",
+            "text": "Peter tells the elders how to lead. They are to shepherd willingly, not for gain, and not by lording it over people, but by being examples. They answer to the Chief Shepherd."
+          },
+          {
+            "type": "paragraph",
+            "text": "Our church is governed this way, and I think it is wise. Other churches give the final say to the gathered congregation, and others have bishops over a region. Each can point to Scripture, and each can be done well or badly. What matters most is leaders who meet the Bible's qualifications and love the flock."
+          },
+          {
+            "type": "question",
+            "text": "How can you encourage those who lead your church?"
+          },
+          {
+            "type": "prayer",
+            "text": "Chief Shepherd, give our leaders humble hearts and sound teaching, and make us a joy to lead. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

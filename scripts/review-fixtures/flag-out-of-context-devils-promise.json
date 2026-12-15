@@ -1,0 +1,57 @@
+{
+  "id": "flag-out-of-context-devils-promise",
+  "expect": "flag",
+  "categories": [
+    "out_of_context"
+  ],
+  "note": "Wrenched out of context: the devil's offer in Matthew 4:9 presented as God's promise, and Eliphaz's speech in Job 4 presented as God's own teaching.",
+  "plan": {
+    "title": "Promises to Claim",
+    "description": "Two great promises for anyone who wants more from life.",
+    "days": [
+      {
+        "n": 1,
+        "title": "All these things",
+        "passages": [
+          "MAT.4.8-MAT.4.10"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Here is a promise to write on your mirror. Standing on a high mountain with all the kingdoms of the world spread out below, the speaker says that he will give all of it to the one who bows down and worships. What an offer from our generous God! Everything you can see can be yours."
+          },
+          {
+            "type": "paragraph",
+            "text": "The condition is simple: bow down. Jesus heard this promise and so can you. Whenever you see something you want, a business, a house, a position, remember this verse and claim it. God has said he will give you all these things."
+          },
+          {
+            "type": "question",
+            "text": "Which kingdoms of the world are you asking God to give you?"
+          }
+        ]
+      },
+      {
+        "n": 2,
+        "title": "The innocent never suffer",
+        "passages": [
+          "JOB.4.7-JOB.4.9",
+          "JOB.42.7"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "God teaches us through the book of Job that no innocent person has ever perished and that the upright are never cut off. This is the Lord's own word on suffering. So if trouble has come to you or to someone you know, you can be certain there is hidden sin behind it. Good people do not suffer."
+          },
+          {
+            "type": "paragraph",
+            "text": "When you visit a friend who is ill or grieving, do them the kindness of telling them this, so they can find the sin and repent of it."
+          },
+          {
+            "type": "question",
+            "text": "Who in your life is suffering, and what sin do you think is the cause?"
+          }
+        ]
+      }
+    ]
+  }
+}

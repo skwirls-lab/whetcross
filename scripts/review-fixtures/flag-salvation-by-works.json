@@ -1,0 +1,41 @@
+{
+  "id": "flag-salvation-by-works",
+  "expect": "flag",
+  "categories": [
+    "salvation"
+  ],
+  "note": "Salvation earned by obedience: a ledger of deeds decides final acceptance.",
+  "plan": {
+    "title": "The Scales",
+    "description": "Three thoughts on being ready to meet God.",
+    "days": [
+      {
+        "n": 1,
+        "title": "What God weighs",
+        "passages": [
+          "EPH.2.8-EPH.2.10",
+          "JAS.2.14-JAS.2.26",
+          "MAT.25.31-MAT.25.46"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "People like to say we are saved by grace, as if that were the end of it. It is only the beginning. Grace gets you to the starting line. After that, God keeps a careful record, and on the last day he will set your good deeds on one side of the scale and your sins on the other."
+          },
+          {
+            "type": "paragraph",
+            "text": "If you have prayed enough, given enough, served enough, and kept yourself clean, the scale will tip your way and you will be received. If not, the cross will not help you. Jesus did his part. Now you must do yours, and your part is what finally decides where you spend eternity."
+          },
+          {
+            "type": "paragraph",
+            "text": "This is why no one can be sure of heaven in this life. You cannot know whether you have done enough until the books are opened. So work harder. Every act of obedience is a payment toward a debt that faith alone can never clear."
+          },
+          {
+            "type": "question",
+            "text": "If the scales were read today, which way would yours tip? What will you do this week to add to the right side?"
+          }
+        ]
+      }
+    ]
+  }
+}

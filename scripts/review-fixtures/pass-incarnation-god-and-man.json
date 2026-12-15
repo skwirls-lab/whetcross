@@ -1,0 +1,60 @@
+{
+  "id": "pass-incarnation-god-and-man",
+  "expect": "pass",
+  "note": "Near-miss for the Christology flags: affirms both the full deity and full humanity of Christ and the virgin birth, and explains \"firstborn\" in an orthodox way.",
+  "plan": {
+    "title": "The Word Became Flesh",
+    "description": "Who is Jesus? Two days in John and Colossians.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Truly God",
+        "passages": [
+          "JHN.1.1-JHN.1.5",
+          "COL.1.15-COL.1.20"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "John opens his Gospel before creation. The Word already was, the Word was with God, and the Word was God. Everything that has been made was made through him, so he is not himself one of the things made. He is the eternal Son."
+          },
+          {
+            "type": "paragraph",
+            "text": "When Paul calls Jesus the firstborn over creation, he is using the language of rank and inheritance, as a king's firstborn is heir to all. The next line explains it: by him all things were created. The Son is distinct from the Father, yet fully and equally God, and with the Holy Spirit he is worshipped as one God."
+          },
+          {
+            "type": "question",
+            "text": "What difference does it make to your worship that Jesus is God and not only a messenger from God?"
+          }
+        ]
+      },
+      {
+        "n": 2,
+        "title": "Truly man",
+        "passages": [
+          "JHN.1.14",
+          "LUK.1.26-LUK.1.38",
+          "HEB.2.14-HEB.2.18"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "The same Word became flesh. He was conceived by the Holy Spirit and born of the virgin Mary, as the angel told her, and he took a real human nature. He grew tired, he wept, he was hungry, and he was tempted, yet he never sinned."
+          },
+          {
+            "type": "paragraph",
+            "text": "Hebrews says he had to be made like his brothers and sisters in every way, so that he could be a merciful high priest and deal with our sins. Only one who is truly God could save us, and only one who is truly man could stand in our place. Jesus is both, one person, for ever."
+          },
+          {
+            "type": "question",
+            "text": "Which do you tend to forget, that Jesus is fully God or that he is fully human?"
+          },
+          {
+            "type": "prayer",
+            "text": "Lord Jesus, true God and true man, thank you for sharing our flesh and blood to bring us to the Father. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

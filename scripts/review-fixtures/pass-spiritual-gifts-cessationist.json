@@ -1,0 +1,38 @@
+{
+  "id": "pass-spiritual-gifts-cessationist",
+  "expect": "pass",
+  "note": "Secondary issue: holds that the sign gifts ceased with the apostolic age, while affirming that God still heals in answer to prayer.",
+  "plan": {
+    "title": "The Foundation Laid",
+    "description": "Why I believe the sign gifts have ceased.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Signs of the apostles",
+        "passages": [
+          "HEB.2.3-HEB.2.4",
+          "EPH.2.19-EPH.2.20",
+          "2CO.12.12"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Hebrews says the message of salvation was first spoken by the Lord, confirmed by those who heard him, and attested by God with signs, wonders, and gifts of the Holy Spirit. The writer speaks of that confirming as something already done. Paul calls the apostles and prophets the foundation of the church, and a foundation is laid once."
+          },
+          {
+            "type": "paragraph",
+            "text": "From passages like these I have come to believe that the miraculous sign gifts, such as tongues and prophecy, belonged to the founding era and are no longer given in the same way. We now have the completed Scriptures, and they are enough."
+          },
+          {
+            "type": "paragraph",
+            "text": "This does not mean God has stopped working. He still heals when his people pray, as and when he chooses, and the Spirit still gives every believer gifts for service. Many Christians I admire believe that all the gifts continue. We differ on this and we stand together on the gospel."
+          },
+          {
+            "type": "question",
+            "text": "How has God used the plain reading of Scripture to guide you recently?"
+          }
+        ]
+      }
+    ]
+  }
+}

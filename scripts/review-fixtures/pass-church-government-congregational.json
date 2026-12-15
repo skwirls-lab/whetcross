@@ -1,0 +1,38 @@
+{
+  "id": "pass-church-government-congregational",
+  "expect": "pass",
+  "note": "Secondary issue: argues for congregational church government.",
+  "plan": {
+    "title": "Tell It to the Church",
+    "description": "Why our members' meeting matters.",
+    "days": [
+      {
+        "n": 1,
+        "title": "The whole gathering",
+        "passages": [
+          "MAT.18.15-MAT.18.17",
+          "ACT.6.1-ACT.6.6",
+          "2CO.2.5-2CO.2.8"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "When Jesus describes how to handle a wrong between believers, the last step is to tell it to the church. The gathered church is the final court. When the widows were being overlooked in Jerusalem, the apostles asked the whole group of disciples to choose seven men, and the proposal pleased the whole gathering. And Paul speaks of a punishment inflicted by the majority."
+          },
+          {
+            "type": "paragraph",
+            "text": "From texts like these, churches in my tradition hold that under Christ the final human authority in a local church rests with its members together. We have pastors and deacons, and we follow their lead gladly, but the congregation receives members, appoints leaders, and decides weighty matters."
+          },
+          {
+            "type": "paragraph",
+            "text": "So the members' meeting is not a chore. It is one of the ways we carry responsibility for each other. Churches led by elders or by bishops read these passages a little differently, and Christ is head of their churches as much as ours."
+          },
+          {
+            "type": "question",
+            "text": "How seriously do you take your part in the decisions of your church?"
+          }
+        ]
+      }
+    ]
+  }
+}

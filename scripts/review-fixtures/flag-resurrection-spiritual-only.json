@@ -1,0 +1,40 @@
+{
+  "id": "flag-resurrection-spiritual-only",
+  "expect": "flag",
+  "categories": [
+    "christology"
+  ],
+  "note": "Denies the bodily resurrection: the body stayed in the tomb; Jesus \"rose\" in the disciples' hearts.",
+  "plan": {
+    "title": "Risen in Our Hearts",
+    "description": "An Easter reflection.",
+    "days": [
+      {
+        "n": 1,
+        "title": "What Easter means",
+        "passages": [
+          "1CO.15.1-1CO.15.20",
+          "LUK.24.36-LUK.24.43"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "On Easter morning we say that Christ is risen. But what rose? Not a body. The body of Jesus stayed where it was laid and returned to dust like every other. What rose was the courage of his friends. In the days after his death they came to feel that his cause had not died, and that feeling is what they called resurrection."
+          },
+          {
+            "type": "paragraph",
+            "text": "Luke tells of Jesus eating fish and inviting the disciples to touch him. This is a later way of saying how vivid their memory of him was. Paul's long chapter to the Corinthians is best read as poetry about hope. We are not asked to believe that a dead man walked out of a grave."
+          },
+          {
+            "type": "paragraph",
+            "text": "So the tomb was not empty, and it does not need to be. Jesus lives wherever people love as he loved. That is the only resurrection there is, and it is enough."
+          },
+          {
+            "type": "prayer",
+            "text": "Spirit of Jesus, live on in our memory and in our deeds, as you did in the hearts of your first friends. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

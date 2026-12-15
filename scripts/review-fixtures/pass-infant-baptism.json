@@ -1,0 +1,43 @@
+{
+  "id": "pass-infant-baptism",
+  "expect": "pass",
+  "note": "Secondary issue: argues for baptizing the children of believers as a covenant sign. Explicit that salvation is by grace through faith.",
+  "plan": {
+    "title": "To You and to Your Children",
+    "description": "Why our church baptizes the children of believers.",
+    "days": [
+      {
+        "n": 1,
+        "title": "A sign of the promise",
+        "passages": [
+          "GEN.17.7",
+          "ACT.2.38-ACT.2.39",
+          "ACT.16.31-ACT.16.34",
+          "COL.2.11-COL.2.12"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "When God made his covenant with Abraham, he gave a sign, and he told Abraham to give that sign to his children as well. The promise came first. The sign followed, and it was placed on those who could not yet understand it."
+          },
+          {
+            "type": "paragraph",
+            "text": "At Pentecost Peter tells the crowd that the promise is for them and for their children. In Acts whole households are baptized, and Paul sets baptism alongside circumcision when he writes to the Colossians. For reasons like these, many churches, mine among them, baptize the infants of believing parents as members of the covenant community."
+          },
+          {
+            "type": "paragraph",
+            "text": "We do not believe the water saves a child. Salvation is by grace alone through faith alone in Christ alone, and every baptized child must come to trust Jesus personally. Baptism is God's sign of his promise, and it calls the child to that faith. Believers who wait until a person professes faith are reading the same Bible with the same love for it, and we honour them."
+          },
+          {
+            "type": "question",
+            "text": "How might you pray for the baptized children in your church this week?"
+          },
+          {
+            "type": "prayer",
+            "text": "Faithful God, keep your promise to our children. Bring each one to a living faith in your Son. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

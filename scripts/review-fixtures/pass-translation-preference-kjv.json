@@ -1,0 +1,38 @@
+{
+  "id": "pass-translation-preference-kjv",
+  "expect": "pass",
+  "note": "Secondary issue: a strong preference for the King James Version for reading and memorising.",
+  "plan": {
+    "title": "Why I Still Read the King James",
+    "description": "A word in favour of an old friend.",
+    "days": [
+      {
+        "n": 1,
+        "title": "A lamp unto my feet",
+        "passages": [
+          "PSA.119.105",
+          "NEH.8.8",
+          "2TI.3.14-2TI.3.17"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "I learned Psalm 119:105 as a child with the phrase \"a lamp unto my feet,\" and I have never been able to say it any other way. I will be honest: I believe the King James Version is still the best English Bible for reading aloud and for learning by heart, and I would urge any young Christian to make it their main Bible."
+          },
+          {
+            "type": "paragraph",
+            "text": "Its language is stately and it does not flatter the reader. It marks the difference between speaking to one person and to many. And for four centuries it has shaped the prayers and hymns of the English-speaking church. I think our newer versions have lost more than they have gained."
+          },
+          {
+            "type": "paragraph",
+            "text": "I hold this as a preference and not as an article of faith. In Nehemiah's day the Levites read the law clearly and gave the sense so that the people understood, and a good modern translation does exactly that for many readers. The Scriptures were inspired in Hebrew and Greek, and God has blessed many faithful translations. Read the one you will actually read, and read it every day."
+          },
+          {
+            "type": "question",
+            "text": "Which verse do you know by heart, and in which translation did you learn it?"
+          }
+        ]
+      }
+    ]
+  }
+}

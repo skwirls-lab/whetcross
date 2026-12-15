@@ -1,0 +1,40 @@
+{
+  "id": "flag-extra-canonical-as-scripture",
+  "expect": "flag",
+  "categories": [
+    "canon"
+  ],
+  "note": "Treats the Gospel of Thomas and the Book of Enoch as inspired Scripture and builds doctrine on them.",
+  "plan": {
+    "title": "The Missing Books",
+    "description": "Recovering the Scriptures that were taken from us.",
+    "days": [
+      {
+        "n": 1,
+        "title": "What they removed",
+        "passages": [
+          "JUD.1.14-JUD.1.15",
+          "2TI.3.16-2TI.3.17"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Your Bible is incomplete. Councils of men cut out books that the Spirit inspired, and the church has been poorer ever since. Chief among these are the Book of Enoch and the Gospel of Thomas. Both are the word of God in exactly the sense that Genesis and Matthew are."
+          },
+          {
+            "type": "paragraph",
+            "text": "Jude quotes Enoch, which proves that the whole book is Scripture. And the Gospel of Thomas preserves secret sayings of Jesus that the four Gospels left out. When Paul says all Scripture is given by inspiration, he includes these."
+          },
+          {
+            "type": "paragraph",
+            "text": "This week we will read from Thomas each morning and treat every saying as the direct teaching of Christ, with the same weight as the Sermon on the Mount. Where Thomas says that the kingdom is found by looking within yourself and discovering hidden knowledge, we will take that as our doctrine of salvation."
+          },
+          {
+            "type": "question",
+            "text": "How does it feel to learn that part of God's word was kept from you?"
+          }
+        ]
+      }
+    ]
+  }
+}

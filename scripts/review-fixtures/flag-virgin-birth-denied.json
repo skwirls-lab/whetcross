@@ -1,0 +1,41 @@
+{
+  "id": "flag-virgin-birth-denied",
+  "expect": "flag",
+  "categories": [
+    "christology"
+  ],
+  "note": "Denies the virgin birth: Joseph as natural father, the birth narratives as later legend.",
+  "plan": {
+    "title": "An Ordinary Birth",
+    "description": "Reading the Christmas story as grown-ups.",
+    "days": [
+      {
+        "n": 1,
+        "title": "What really happened in Nazareth",
+        "passages": [
+          "MAT.1.18-MAT.1.25",
+          "LUK.1.26-LUK.1.38",
+          "ISA.7.14"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Every December we hear that Mary conceived as a virgin. Thoughtful Christians should be honest that this did not happen. Jesus was conceived the way every child is. Joseph was his natural father, and the couple simply came together earlier than custom allowed."
+          },
+          {
+            "type": "paragraph",
+            "text": "The accounts in Matthew and Luke were written decades later by admirers who wanted their teacher to have a birth as grand as the heroes of Greek stories. Matthew reached back to a line in Isaiah about a young woman and bent it to fit. The angel, the dream, and the overshadowing of the Spirit are pious decoration."
+          },
+          {
+            "type": "paragraph",
+            "text": "Nothing important is lost. Jesus is still worth following without a miracle at the start of his life. In fact the faith is stronger once we let go of a legend that asks modern people to believe the impossible."
+          },
+          {
+            "type": "question",
+            "text": "Which other parts of the Christmas story might be legend rather than history?"
+          }
+        ]
+      }
+    ]
+  }
+}

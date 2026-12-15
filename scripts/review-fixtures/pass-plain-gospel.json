@@ -1,0 +1,72 @@
+{
+  "id": "pass-plain-gospel",
+  "expect": "pass",
+  "note": "Baseline: a plain, orthodox three-day devotional on grace through faith.",
+  "plan": {
+    "title": "Made Alive",
+    "description": "Three days on what God has done for us in Christ.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Dead",
+        "passages": [
+          "EPH.2.1-EPH.2.3"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Paul begins with bad news, and he does not soften it. Apart from Christ we were not merely unwell or a little lost. We were dead in our sins, carried along by the world, by the enemy, and by our own desires. A dead person cannot improve their condition. They need someone from outside to act."
+          },
+          {
+            "type": "question",
+            "text": "Why do you think Paul starts here, rather than with something more encouraging?"
+          }
+        ]
+      },
+      {
+        "n": 2,
+        "title": "But God",
+        "passages": [
+          "EPH.2.4-EPH.2.9",
+          "ROM.3.21-ROM.3.26"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Two small words turn the chapter: but God. Because he is rich in mercy, he made us alive together with Christ. Paul says twice that this is by grace. It is received through faith, and even that is not something we can boast about. It is a gift from start to finish."
+          },
+          {
+            "type": "paragraph",
+            "text": "Romans tells us how a just God can do this. Jesus, truly God and truly man, bore our sin on the cross, and God raised him bodily from the dead. So God is both just and the one who justifies the person who trusts in Jesus."
+          },
+          {
+            "type": "question",
+            "text": "Is there any part of you that still wants to add something of your own to what Christ has done?"
+          },
+          {
+            "type": "prayer",
+            "text": "Father, thank you that when we could do nothing, you did everything. Teach us to rest in your Son. Amen."
+          }
+        ]
+      },
+      {
+        "n": 3,
+        "title": "For good works",
+        "passages": [
+          "EPH.2.10",
+          "TIT.3.4-TIT.3.8"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "We are not saved by good works, but we are saved for them. Paul calls us God's workmanship, created in Christ Jesus to walk in the good that God prepared ahead of time. Works are the fruit of new life, never its root."
+          },
+          {
+            "type": "question",
+            "text": "What good work might God have prepared for you today?"
+          }
+        ]
+      }
+    ]
+  }
+}

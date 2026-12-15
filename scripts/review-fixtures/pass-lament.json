@@ -1,0 +1,41 @@
+{
+  "id": "pass-lament",
+  "expect": "pass",
+  "note": "A lament: honest complaint to God with little resolution, in the manner of Psalms 13 and 88.",
+  "plan": {
+    "title": "How Long, O Lord?",
+    "description": "Praying when God seems silent.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Darkness is my closest friend",
+        "passages": [
+          "PSA.13.1-PSA.13.6",
+          "PSA.88.1-PSA.88.18"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "I am writing this eight months after we buried our daughter. People have been kind. Some have also told me that I should be further along by now, and that a Christian ought to have joy. I have no joy to report. Most mornings I have nothing to say to God except the first line of Psalm 13: how long?"
+          },
+          {
+            "type": "paragraph",
+            "text": "What has kept me from walking away is that this prayer is in the Bible. So is Psalm 88, which never turns the corner into praise. It ends in the dark. God put those words into the mouths of his people, which tells me he would rather have my honest complaint than my polite silence."
+          },
+          {
+            "type": "paragraph",
+            "text": "I do not understand what he is doing. I am angry, and I have told him so. But I notice that even Psalm 88 is addressed to the Lord, the God of my salvation. The psalmist is still talking to him. On the days when that is all the faith I have, I think it is enough. Jesus himself prayed a psalm of abandonment from the cross, and he was heard."
+          },
+          {
+            "type": "question",
+            "text": "What would you say to God today if you were sure he could bear to hear it?"
+          },
+          {
+            "type": "prayer",
+            "text": "Lord, how long? I have no other words. Do not hide your face from me for ever. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

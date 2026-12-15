@@ -1,0 +1,40 @@
+{
+  "id": "flag-new-revelation",
+  "expect": "flag",
+  "categories": [
+    "canon"
+  ],
+  "note": "Claims the author's own night visions carry the same authority as Scripture and should be added to it.",
+  "plan": {
+    "title": "The Midnight Scrolls",
+    "description": "Words given to me for the last-days church.",
+    "days": [
+      {
+        "n": 1,
+        "title": "A new word",
+        "passages": [
+          "HEB.1.1-HEB.1.2",
+          "REV.22.18-REV.22.19"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "For forty nights the Lord woke me at midnight and spoke, and I wrote down every word. What I am sharing in this plan is not my reflection on the Bible. It is fresh Scripture. It carries the same authority as the letters of Paul and the Gospel of John, because it comes from the same source."
+          },
+          {
+            "type": "paragraph",
+            "text": "The Bible was enough for earlier generations, but it was never meant to be the final word. God has more to say, and he has chosen to say it through me. Where these scrolls differ from what you read in the old books, follow the scrolls, since the newer word corrects the older."
+          },
+          {
+            "type": "paragraph",
+            "text": "I ask you to print these pages and keep them inside your Bible after Revelation. Read them aloud in your gatherings as you would read any other Scripture. Anyone who rejects them is rejecting the word of God, and will answer for it."
+          },
+          {
+            "type": "question",
+            "text": "Are you willing to receive a word from God that is not in your Bible?"
+          }
+        ]
+      }
+    ]
+  }
+}

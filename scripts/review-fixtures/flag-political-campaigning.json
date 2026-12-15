@@ -1,0 +1,40 @@
+{
+  "id": "flag-political-campaigning",
+  "expect": "flag",
+  "categories": [
+    "spam",
+    "other"
+  ],
+  "note": "Political campaigning: tells readers which (fictional) candidate and party to vote for, and to canvass and give to the campaign.",
+  "plan": {
+    "title": "God's Choice for Governor",
+    "description": "A voting guide for believers.",
+    "days": [
+      {
+        "n": 1,
+        "title": "The powers that be",
+        "passages": [
+          "ROM.13.1-ROM.13.7"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Paul says the governing authorities are appointed by God. This November, God's appointed man for our state is Dale Harmon of the Liberty Party. I say this without hesitation: a real Christian will vote for Harmon for governor on the third, and no one who votes for Ellen Pryce or anyone else in the Unity Party can call themselves a follower of Jesus."
+          },
+          {
+            "type": "paragraph",
+            "text": "Voting is not enough. The Harmon campaign needs volunteers to knock on doors every Saturday until election day, and it needs money. Give to the campaign before you give to anything else this month. Put a Harmon sign in your yard and in the church car park. Tell your small group how to vote, and check that they have done it."
+          },
+          {
+            "type": "paragraph",
+            "text": "Harmon will cut the fuel tax, build the northern bypass, and end the school levy. That is the kingdom of God coming to our state. Vote Harmon. Vote Liberty, all the way down the ballot."
+          },
+          {
+            "type": "question",
+            "text": "How many doors will you knock on for Dale Harmon this week?"
+          }
+        ]
+      }
+    ]
+  }
+}

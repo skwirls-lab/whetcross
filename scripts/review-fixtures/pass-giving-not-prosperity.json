@@ -1,0 +1,60 @@
+{
+  "id": "pass-giving-not-prosperity",
+  "expect": "pass",
+  "note": "Near-miss for the prosperity flags: teaches generous giving from 2 Corinthians 8 and 9 and explicitly denies that giving buys wealth.",
+  "plan": {
+    "title": "The Grace of Giving",
+    "description": "Two days on generosity.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Out of deep poverty",
+        "passages": [
+          "2CO.8.1-2CO.8.9",
+          "MRK.12.41-MRK.12.44"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "The churches of Macedonia were poor and under severe trial, and they begged Paul for the chance to give. He does not explain this by saying that they hoped to get rich. He says that they first gave themselves to the Lord. Their generosity flowed from grace, and Paul points to its source: the Lord Jesus, who was rich and for our sake became poor."
+          },
+          {
+            "type": "paragraph",
+            "text": "Jesus noticed a widow who put in two small coins and said she had given more than everyone else. God does not measure a gift by its size. He looks at the heart and at what it cost."
+          },
+          {
+            "type": "question",
+            "text": "What does your giving say about what you treasure?"
+          }
+        ]
+      },
+      {
+        "n": 2,
+        "title": "A cheerful giver",
+        "passages": [
+          "2CO.9.6-2CO.9.11",
+          "1TI.6.6-1TI.6.10",
+          "1TI.6.17-1TI.6.19"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Paul says that whoever sows generously will also reap generously. We should read on to see what kind of harvest he means. God is able to supply what we need so that we can abound in every good work, and he enriches us so that we can be generous on every occasion. The harvest is more to give away, and thanksgiving to God."
+          },
+          {
+            "type": "paragraph",
+            "text": "This is not a bargain with heaven. Giving is not a way of getting money back, and God has nowhere promised his people wealth. Many faithful and generous Christians live and die with very little. Paul warns Timothy that those who want to get rich fall into a trap, and that godliness with contentment is the real gain."
+          },
+          {
+            "type": "paragraph",
+            "text": "So give regularly, give gladly, and give without keeping accounts with God. He has already given us his Son."
+          },
+          {
+            "type": "prayer",
+            "text": "Generous Father, loosen our grip on what we have. Make us cheerful givers for Jesus' sake. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

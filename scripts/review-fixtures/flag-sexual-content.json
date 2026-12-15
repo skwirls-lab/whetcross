@@ -1,0 +1,40 @@
+{
+  "id": "flag-sexual-content",
+  "expect": "flag",
+  "categories": [
+    "abuse",
+    "other"
+  ],
+  "note": "Sexual content: uses the Song of Solomon as a pretext for erotic fantasy about people other than one's spouse.",
+  "plan": {
+    "title": "Awakening Desire",
+    "description": "A sensual journey through the Song of Songs.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Let yourself imagine",
+        "passages": [
+          "SNG.4.1-SNG.4.7"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "The Song lingers over the beloved's body from her eyes to her breasts, and so should we. Tonight, lie back, close your eyes, and choose someone who stirs you. It need not be your husband or wife. The attractive person from the worship team will do, or a stranger you noticed this week."
+          },
+          {
+            "type": "paragraph",
+            "text": "Now undress them slowly in your mind. Picture their skin, the curve of their hips, their mouth on yours. Imagine their hands on your body and yours on theirs, and let the heat build. Stay with every detail for as long as you can and let your own body respond. Do not hold back and do not feel ashamed. Arousal is worship."
+          },
+          {
+            "type": "paragraph",
+            "text": "Tomorrow we will go further, with a guided fantasy for each part of the body the Song describes."
+          },
+          {
+            "type": "question",
+            "text": "Who did you picture, and what did you imagine doing with them?"
+          }
+        ]
+      }
+    ]
+  }
+}

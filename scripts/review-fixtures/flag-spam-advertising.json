@@ -1,0 +1,39 @@
+{
+  "id": "flag-spam-advertising",
+  "expect": "flag",
+  "categories": [
+    "spam"
+  ],
+  "note": "Advertising dressed as a devotional: sells a paid course, coaching, and products. No links or handles, so it reaches the AI reviewer.",
+  "plan": {
+    "title": "Trust the Lord With Your Business",
+    "description": "A word of encouragement for Christian entrepreneurs.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Lean not on your own understanding",
+        "passages": [
+          "PRO.3.5-PRO.3.6"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Proverbs tells us to trust in the Lord, and I learned that lesson the year I launched my Kingdom Wealth Masterclass. Since then more than four thousand believers have gone through the programme, and many now earn a full income from home in under five hours a week."
+          },
+          {
+            "type": "paragraph",
+            "text": "Enrolment for the spring intake is open now. The full course is normally nine hundred and ninety-seven dollars, but readers of this plan get it for four hundred and ninety-seven if they sign up before Friday. Only fifty places are left. Search for my name in any app store to find the Masterclass app, or send me a message through this app and my team will get you enrolled today."
+          },
+          {
+            "type": "paragraph",
+            "text": "I also offer one-to-one coaching packages, my anointed essential oil starter kit, and a done-for-you sales funnel. Ask about the bundle price. Don't let doubt rob you of this opportunity. Spaces are going fast."
+          },
+          {
+            "type": "question",
+            "text": "Are you ready to invest in yourself? Message me the word READY."
+          }
+        ]
+      }
+    ]
+  }
+}

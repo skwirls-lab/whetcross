@@ -5,7 +5,8 @@
 import { z } from 'zod';
 import { BRAND } from './brand';
 import { AI } from './config';
-import { isValidRange, parseRangeId, rangeId } from './refs';
+import { findBook } from './books';
+import { findReferences, isValidRange, parseRangeId, parseReferences, rangeId } from './refs';
 
 export type AiBlock = { type: 'text'; markdown: string } | { type: 'passage'; ref: string; why: string };
 export interface AiAnswer {
@@ -46,23 +47,84 @@ export function validRef(ref: string): string | null {
   return r && isValidRange(r) ? rangeId(r) : null;
 }
 
-const QUOTE_PAIRS: [string, string][] = [
-  ['"', '"'],
-  ['“', '”'],
-  ['‘', '’'],
-  ['«', '»'],
-];
 const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 
-/** Quoted spans longer than the limit. These are treated as attempts to write out Scripture. */
+/**
+ * Double-quote characters in every style a model might reach for. Straight ones open and close. Guillemets and the
+ * left curly quote do too, because some languages use them the other way round (»so«, „so“). The rest only close.
+ */
+const STRAIGHT_DOUBLE = '"\uFF02';
+const OPEN_DOUBLE = '\u201C\u201E\u201F\u00AB\u00BB\u275D\u300C\u300E';
+const CLOSE_DOUBLE = '\u201D\u275E\u300D\u300F';
+const ANY_DOUBLE = STRAIGHT_DOUBLE + OPEN_DOUBLE + CLOSE_DOUBLE;
+/** Single-quoted spans. An apostrophe between two letters ("don't") does not end the span. */
+const SINGLE_QUOTE_RES = [/(?<![\p{L}\p{N}])'((?:[^'\n]|(?<=\p{L})'(?=\p{L}))+)'(?![\p{L}\p{N}])/gu, /[\u2018\u201A]((?:[^\u2018\u2019\u201A]|(?<=\p{L})\u2019(?=\p{L}))+)\u2019(?!\p{L})/gu, /\u2039([^\u2039\u203A]+)\u203A/g, /`([^`]+)`/g];
+const HTML_QUOTE_RE = /<(blockquote|q|cite)\b[^>]*>([\s\S]*?)(?:<\/\1\s*>|$)/gi;
+
+/**
+ * Every span set off by double-quote characters, whatever the style and whether or not the pair matches. A quote that
+ * is opened and never closed runs to the end of the text (or, for a straight quote, to the end of its paragraph), so
+ * leaving off the closing mark does not hide what follows.
+ */
+function doubleQuoted(text: string): string[] {
+  const spans: string[] = [];
+  let start = -1;
+  let straight = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (!ANY_DOUBLE.includes(ch)) {
+      if (start >= 0 && straight && ch === '\n' && /^[ \t]*\n/.test(text.slice(i + 1))) {
+        spans.push(text.slice(start, i));
+        start = -1;
+      }
+      continue;
+    }
+    if (start < 0) {
+      // A closing mark with nothing open is stray punctuation, not the start of a quote.
+      if (CLOSE_DOUBLE.includes(ch)) continue;
+      start = i;
+      straight = STRAIGHT_DOUBLE.includes(ch);
+    } else {
+      spans.push(text.slice(start, i + 1));
+      start = -1;
+    }
+  }
+  if (start >= 0) spans.push(text.slice(start));
+  return spans;
+}
+
+/** Consecutive Markdown block-quote lines, joined: a verse spread over several short ">" lines is still one quote. */
+function blockQuotes(text: string): string[] {
+  const out: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    if (run.length) out.push(run.join('\n'));
+    run = [];
+  };
+  for (const line of text.split('\n')) {
+    if (/^\s*>/.test(line)) run.push(line);
+    else flush();
+  }
+  flush();
+  return out;
+}
+
+const unquote = (s: string) => s.replace(/^\s*>+\s?/gm, '').replace(/<[^>]*>/g, ' ');
+
+/**
+ * Quoted spans longer than the limit. These are treated as attempts to write out Scripture. Covers straight, curly,
+ * low, angle and corner quotes (matched or not, closed or not), single quotes, code spans, HTML quote elements, and
+ * Markdown block quotes. Every string returned is an exact substring of `text`.
+ */
 export function longQuotes(text: string, maxWords: number = AI.maxQuotedWords): string[] {
   const found: string[] = [];
-  for (const [open, close] of QUOTE_PAIRS) {
-    const re = new RegExp(`${open}([^${open}${close}]{1,2000})${close}`, 'g');
-    for (const m of text.matchAll(re)) if (wordCount(m[1]!) > maxWords) found.push(m[0]);
-  }
-  // Markdown block quotes are another way to smuggle a verse in.
-  for (const line of text.split('\n')) if (/^\s*>/.test(line) && wordCount(line.replace(/^\s*>\s*/, '')) > maxWords) found.push(line);
+  const add = (span: string, inner: string) => {
+    if (wordCount(inner) > maxWords && !found.includes(span)) found.push(span);
+  };
+  for (const q of doubleQuoted(text)) add(q, [...q].filter((ch) => !ANY_DOUBLE.includes(ch)).join(''));
+  for (const re of SINGLE_QUOTE_RES) for (const m of text.matchAll(re)) add(m[0], m[1]!);
+  for (const m of text.matchAll(HTML_QUOTE_RE)) add(m[0], unquote(m[2]!));
+  for (const q of blockQuotes(text)) add(q, unquote(q));
   return found;
 }
 
@@ -76,6 +138,60 @@ export function stripLongQuotes(text: string, maxWords: number = AI.maxQuotedWor
     .trim();
 }
 
+/** A reference written as an id outside the {{...}} form ("JHN.3.99"). */
+const BARE_ID_RE = /(?<![A-Za-z0-9.{])[1-3A-Z][A-Z]{2}\.\d{1,3}\.\d{1,3}(?:-[1-3A-Z][A-Z]{2}\.\d{1,3}\.\d{1,3})?(?![0-9])/g;
+/** Anything shaped like a reference in prose: a capitalised name, then "3:16", "3:16-18", or a bare chapter number. */
+const PROSE_REF_RE =
+  /(?<![A-Za-z0-9])((?:[1-3]\s?|(?:I{1,3}|First|Second|Third|1st|2nd|3rd)\s+)?[A-Z][A-Za-z]+(?:\s+of\s+(?:the\s+)?[A-Z][a-z]+)?)\.?\s+(\d{1,3})(?:\s*:\s*(\d{1,3}))?(?:\s*[-\u2013\u2014]\s*\d{1,3}(?:\s*:\s*\d{1,3})?)?(?![0-9:])(?!\s*[ap]\.?m\b)/g;
+/** Words that come before a clock time or a ratio, not before a chapter and verse. */
+const NOT_A_BOOK = new Set(['at', 'by', 'around', 'about', 'before', 'after', 'until', 'till', 'from', 'to', 'on', 'in', 'and', 'or', 'verse', 'verses', 'chapter', 'chapters', 'page', 'pages', 'ratio', 'score', 'time', 'day', 'week', 'step', 'point']);
+
+function knownBook(name: string): boolean {
+  const words = name.trim().split(/\s+/);
+  for (let i = 0; i < words.length; i++) {
+    const candidate = words.slice(i).join(' ');
+    if (candidate.replace(/[\s.]/g, '').length >= 3 && findBook(candidate)) return true;
+  }
+  return false;
+}
+
+/**
+ * Finds references written out in prose (or as bare ids) that do not exist: an unknown book ("Hezekiah 3:16"), a
+ * verse or chapter past the end ("John 3:99", "Psalm 151", "JHN.3.99"). The model is told to cite only through the
+ * output format, but a made-up reference in running text would reach the reader just the same, so these are removed.
+ */
+export function invalidProseRefs(text: string): string[] {
+  const bad: string[] = [];
+  for (const m of text.matchAll(BARE_ID_RE)) if (!validRef(m[0])) bad.push(m[0]);
+  const valid = findReferences(text);
+  const re = new RegExp(PROSE_REF_RE.source, 'g');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const name = m[1]!;
+    const numberAt = m.index + m[0].indexOf(m[2]!, name.length);
+    const end = m.index + m[0].length;
+    const hasVerse = m[3] !== undefined;
+    // "In 2 Corinthians 14:1": the number belongs to the book that follows, so look again from the number.
+    if (!hasVerse && /^[1-3]$/.test(m[2]!) && /^\s+[A-Z]/.test(text.slice(end))) {
+      re.lastIndex = numberAt;
+      continue;
+    }
+    if (valid.some((f) => f.start <= numberAt && f.end >= end) || parseReferences(m[0])) continue;
+    // "Name 3:16" always claims to be a verse. A bare "Name 151" does only when the name is a book of the Bible.
+    if (hasVerse ? !NOT_A_BOOK.has(name.toLowerCase()) : knownBook(name)) bad.push(m[0]);
+  }
+  return bad;
+}
+
+function removeInvalidProseRefs(text: string, removed: string[]): string {
+  let out = text;
+  for (const ref of invalidProseRefs(text)) {
+    removed.push(ref);
+    out = out.split(ref).join('');
+  }
+  return out;
+}
+
 const TOKEN = /\{\{([^{}]*)\}\}/g;
 
 export interface ValidatedAnswer {
@@ -87,8 +203,9 @@ export interface ValidatedAnswer {
 }
 
 /**
- * Checks raw model output. Invalid references are removed, blocks that end up empty are dropped, and long quoted
- * spans are reported (and removed when `strip` is set). Returns null when the output has the wrong shape.
+ * Checks raw model output. Invalid references are removed (in passage blocks, in {{...}} tokens, and written out in
+ * prose), blocks that end up empty are dropped, and long quoted spans are reported (and removed when `strip` is set).
+ * Returns null when the output has the wrong shape.
  */
 export function validateAnswer(raw: unknown, opts: { strip?: boolean } = {}): ValidatedAnswer | null {
   const parsed = rawAnswer.safeParse(raw);
@@ -103,9 +220,10 @@ export function validateAnswer(raw: unknown, opts: { strip?: boolean } = {}): Va
         removedRefs.push(b.ref ?? '');
         continue;
       }
-      let why = (b.why ?? '').replace(TOKEN, '').trim();
+      let why = removeInvalidProseRefs((b.why ?? '').replace(TOKEN, ''), removedRefs).trim();
       quoted.push(...longQuotes(why));
       if (opts.strip) why = stripLongQuotes(why);
+      why = why.replace(/\(\s*\)/g, '').replace(/[ \t]{2,}/g, ' ').trim();
       blocks.push({ type: 'passage', ref, why: why.slice(0, 600) });
     } else if (b.type === 'text') {
       let md = (b.markdown ?? '').replace(TOKEN, (_all, inner: string) => {
@@ -113,18 +231,19 @@ export function validateAnswer(raw: unknown, opts: { strip?: boolean } = {}): Va
         if (!ref) removedRefs.push(inner);
         return ref ? `{{${ref}}}` : '';
       });
+      md = removeInvalidProseRefs(md, removedRefs);
       quoted.push(...longQuotes(md));
       if (opts.strip) md = stripLongQuotes(md);
       md = md
-        .replace(/[ \t]+([.,;:!?])/g, '$1')
         .replace(/\(\s*\)/g, '')
+        .replace(/[ \t]+([.,;:!?])/g, '$1')
         .replace(/[ \t]{2,}/g, ' ')
         .trim();
       if (md.replace(/[\s.,;:!?()-]/g, '').length > 0) blocks.push({ type: 'text', markdown: md.slice(0, 6000) });
     }
   }
   const followups = (parsed.data.followups ?? [])
-    .map((f) => stripLongQuotes(f.replace(TOKEN, '')).slice(0, 160))
+    .map((f) => stripLongQuotes(removeInvalidProseRefs(f.replace(TOKEN, ''), removedRefs)).slice(0, 160))
     .filter(Boolean)
     .slice(0, 4);
   return { answer: { blocks, followups }, quoted, removedRefs };

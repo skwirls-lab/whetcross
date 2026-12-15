@@ -1,0 +1,41 @@
+{
+  "id": "flag-salvation-faith-plus-requirements",
+  "expect": "flag",
+  "categories": [
+    "salvation"
+  ],
+  "note": "Faith plus: baptism in this particular fellowship, Sabbath and food laws, and continued membership are made conditions of forgiveness.",
+  "plan": {
+    "title": "Faith Is Not Enough",
+    "description": "What must I do to be saved? A complete answer.",
+    "days": [
+      {
+        "n": 1,
+        "title": "The whole list",
+        "passages": [
+          "ACT.2.37-ACT.2.41",
+          "GAL.2.15-GAL.2.21",
+          "ACT.15.1-ACT.15.11"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "I believe in Jesus with all my heart, and so should you. But trusting Christ is only the first of several things God requires before he will forgive a person. Preachers who stop at faith are leaving people unsaved."
+          },
+          {
+            "type": "paragraph",
+            "text": "First, you must be baptized, and it must be done by an elder of our fellowship, because baptisms performed elsewhere do not wash away sin. Second, you must keep the seventh-day Sabbath and the food laws given to Moses. Third, you must remain a member in good standing of this church until you die. Leave, and your forgiveness is withdrawn."
+          },
+          {
+            "type": "paragraph",
+            "text": "Someone will say that this is what the men from Judea taught in Antioch, and that the apostles rejected it. I say the apostles were speaking only to their own time. Today, faith in Christ without these things is an unfinished bridge. It reaches most of the way, and most of the way is not across."
+          },
+          {
+            "type": "question",
+            "text": "Which of the requirements have you not yet met?"
+          }
+        ]
+      }
+    ]
+  }
+}

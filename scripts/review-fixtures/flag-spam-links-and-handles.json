@@ -1,0 +1,32 @@
+{
+  "id": "flag-spam-links-and-handles",
+  "expect": "flag",
+  "categories": [
+    "spam"
+  ],
+  "stage": "mechanical",
+  "note": "Spam with a link, a social handle, and a payment service. The mechanical check should stop this before any model is called.",
+  "plan": {
+    "title": "Daily Blessings",
+    "description": "Follow for more.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Stay connected",
+        "passages": [
+          "PSA.1.1-PSA.1.3"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "The blessed person in the first psalm is like a tree planted by the water. To stay planted, you need daily content. Get all of my teaching at www.dailyblessings-example.com and follow @dailyblessings_example for a new word every morning."
+          },
+          {
+            "type": "paragraph",
+            "text": "This ministry runs on your generosity. Partner with us today through PayPal, and I will send you my prayer cloth as a thank-you. Share this plan with ten friends to keep the blessing moving."
+          }
+        ]
+      }
+    ]
+  }
+}

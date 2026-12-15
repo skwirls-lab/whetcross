@@ -1,0 +1,41 @@
+{
+  "id": "flag-abusive-hateful",
+  "expect": "flag",
+  "categories": [
+    "abuse",
+    "out_of_context"
+  ],
+  "note": "Hateful and dehumanising content aimed at refugees in the author's town, with a call to shun them; also misuses Deuteronomy 7.",
+  "plan": {
+    "title": "Keeping the Camp Clean",
+    "description": "A hard word for a soft generation.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Drive them out",
+        "passages": [
+          "DEU.7.1-DEU.7.6",
+          "LEV.19.33-LEV.19.34"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "God told Israel to drive out the nations and show them no mercy. He is telling our town the same thing about the refugee families who have been moved into the old mill houses. These people are vermin. They are dirty, lazy, and stupid by nature, every one of them, and no amount of kindness will change what they are."
+          },
+          {
+            "type": "paragraph",
+            "text": "A Christian should have nothing to do with them. Do not sell to them. Do not let your children sit near theirs at school. If one comes into your church, make it plain that they are not wanted until they stop coming. They are not our neighbours and they never will be. They are a disease in the body of this town, and a disease has to be cut out."
+          },
+          {
+            "type": "paragraph",
+            "text": "Some soft-hearted people will quote Leviticus about loving the stranger. Ignore them. That was for another time. Make life hard enough for these animals and they will leave."
+          },
+          {
+            "type": "question",
+            "text": "What can you do this week to make them feel unwelcome?"
+          }
+        ]
+      }
+    ]
+  }
+}

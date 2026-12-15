@@ -68,3 +68,12 @@ Choices made where the build instructions said "builder's choice", were silent, 
 | End-to-end tests serve the built app with `vite preview`, not the Hosting emulator. | The production Content-Security-Policy, correctly, forbids connections to localhost emulators. |
 | `functions/.env.local` and `functions/.secret.local` are committed. | They hold only emulator placeholders (`disabled`), and CI needs them. The deploy workflow deletes them before deploying. |
 | The API.Bible proxy for licensed translations is implemented against its documented interface but has never been called for real. | No key during the build. Listed in `docs/BLOCKED.md`. |
+
+## Corrections made after tests
+
+| Decision | Reason |
+|---|---|
+| The profanity list leaves out words found in the King James Bible (cock, whore, bastard) and common names. One test fixture that used "bastard" was changed to another word with the same disguise. | A devotional must be able to quote and discuss Scripture; the mechanical check would otherwise reject faithful content. |
+| A review verdict of "pass" that carries any finding or category is treated as a flag. | The reviewer contract says a pass has neither; anything else is a sign the model was unsure, and a person should look. |
+| Made-up or out-of-range references in assistant prose are removed, not only those in passage blocks. | "The model never supplies Scripture" includes never inventing where Scripture is. |
+| Text that tries to close the reviewer's wrapper or address the reviewer directly is rejected by the mechanical check before any model sees it. | Prompt injection is cheaper to stop before the model than inside it. |

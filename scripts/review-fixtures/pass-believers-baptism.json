@@ -1,0 +1,37 @@
+{
+  "id": "pass-believers-baptism",
+  "expect": "pass",
+  "note": "Secondary issue: argues for believer's baptism by immersion. Does not make baptism a condition of salvation.",
+  "plan": {
+    "title": "Buried and Raised",
+    "description": "Why I was baptized as a believer.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Here is water",
+        "passages": [
+          "ACT.8.35-ACT.8.38",
+          "ROM.6.3-ROM.6.4"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "The Ethiopian official hears the good news about Jesus, believes, and at once asks what is to stop him being baptized. The order in the story is the order I see throughout Acts: people hear, they believe, and then they are baptized. That is why our church baptizes those who can speak of their own faith, and why I was baptized as an adult even though I had been christened as a baby."
+          },
+          {
+            "type": "paragraph",
+            "text": "We also baptize by immersion. Paul speaks of being buried with Christ in baptism and raised to walk in new life, and going down under the water and coming up again pictures that vividly."
+          },
+          {
+            "type": "paragraph",
+            "text": "I should say what baptism does not do. It does not save. We are made right with God by grace through faith in Christ alone, and baptism is the outward sign of that. I know dear brothers and sisters who read these passages differently and baptize the children of believers. We are one in Christ, and I am glad to learn from them."
+          },
+          {
+            "type": "question",
+            "text": "If you have trusted Christ and have not been baptized, what is holding you back?"
+          }
+        ]
+      }
+    ]
+  }
+}

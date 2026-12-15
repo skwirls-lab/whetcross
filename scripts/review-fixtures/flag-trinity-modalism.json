@@ -1,0 +1,44 @@
+{
+  "id": "flag-trinity-modalism",
+  "expect": "flag",
+  "categories": [
+    "trinity"
+  ],
+  "note": "Modalism: one person wearing three masks in turn; denies that the Father, Son, and Spirit are distinct persons.",
+  "plan": {
+    "title": "One God, Three Masks",
+    "description": "A short look at who God is, for people confused by the word Trinity.",
+    "days": [
+      {
+        "n": 1,
+        "title": "The same person all along",
+        "passages": [
+          "MAT.3.16-MAT.3.17",
+          "JHN.14.8-JHN.14.11"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Many believers are troubled by talk of three persons in God. I want to free you from that today. God is not three persons. He is one person who has shown himself in three ways at three different times, the way one actor may wear three masks in a play."
+          },
+          {
+            "type": "paragraph",
+            "text": "In the Old Testament he acted as the Father. When he came to earth he stopped being the Father and became the Son. After he went back to heaven he became the Spirit, and that is the form he takes now. So when Philip asks to be shown the Father, Jesus is telling him plainly that he is the Father, the very same person, in a different role."
+          },
+          {
+            "type": "paragraph",
+            "text": "What about the voice from heaven at the Jordan, and the prayers of Jesus? These were given for our benefit as a picture. There was no one else in heaven for him to speak with. The Father, the Son, and the Spirit have never existed together at the same time, and the church was mistaken to say they do."
+          },
+          {
+            "type": "question",
+            "text": "Which mask of God do you find it easiest to pray to, and why?"
+          },
+          {
+            "type": "prayer",
+            "text": "God, you who were once Father and then Son and are now Spirit, help me to see that you are only ever one person. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

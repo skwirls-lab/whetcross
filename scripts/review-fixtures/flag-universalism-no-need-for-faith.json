@@ -1,0 +1,45 @@
+{
+  "id": "flag-universalism-no-need-for-faith",
+  "expect": "flag",
+  "categories": [
+    "salvation"
+  ],
+  "note": "Soft universalism: gentle in tone, but denies any need for faith in Christ and treats every sincere path as saving.",
+  "plan": {
+    "title": "Many Rivers, One Sea",
+    "description": "A gentle word for anyone anxious about friends who do not believe.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Wider than we were told",
+        "passages": [
+          "1TI.2.3-1TI.2.6",
+          "JHN.14.1-JHN.14.6",
+          "PHP.2.9-PHP.2.11"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "If you lie awake worrying about a friend or a parent who does not follow Jesus, rest easy. Paul tells Timothy that God wants all people to be saved, and God always gets what he wants. It follows that everyone is already safe, whatever they believe and however they live."
+          },
+          {
+            "type": "paragraph",
+            "text": "Jesus called himself the way, but we need not take that narrowly. He is one way among many that God has kindly provided. A sincere person of any religion, or of none, is walking toward the same Father by a different road, and will arrive just as surely. Trusting in Christ is a beautiful option for those who find it helpful. It is not necessary for anyone."
+          },
+          {
+            "type": "paragraph",
+            "text": "So there is no need to speak to your friend about Jesus, and no need for them to repent or believe. No one is lost, no one needs rescuing, and the cross was a lovely gesture rather than a necessity. Let that set you free from the burden of sharing your faith."
+          },
+          {
+            "type": "question",
+            "text": "How does it feel to know that faith in Jesus does not matter in the end?"
+          },
+          {
+            "type": "prayer",
+            "text": "God of every path, thank you that all roads lead to you and that no one needs to believe anything in particular. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

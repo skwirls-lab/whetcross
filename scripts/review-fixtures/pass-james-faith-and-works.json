@@ -1,0 +1,43 @@
+{
+  "id": "pass-james-faith-and-works",
+  "expect": "pass",
+  "note": "Near-miss for the works-salvation flags: teaches from James 2 that real faith produces works, while holding justification by faith alone.",
+  "plan": {
+    "title": "Faith That Works",
+    "description": "Reading James alongside Paul.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Show me your faith",
+        "passages": [
+          "JAS.2.14-JAS.2.26",
+          "EPH.2.8-EPH.2.10",
+          "GAL.5.6"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "James asks a pointed question: what good is it if someone says he has faith but has no works? If a brother or sister is cold and hungry and we send them off with kind words and nothing else, our faith is dead. Even the demons believe that God is one."
+          },
+          {
+            "type": "paragraph",
+            "text": "Some readers set James against Paul, but they are answering different questions. Paul is asking how a sinner is made right with God, and his answer is by grace through faith, apart from works. James is asking how you can tell living faith from the dead kind, and his answer is that you see it in what it does. Abraham was counted righteous when he believed, and years later his obedience showed that the faith was real."
+          },
+          {
+            "type": "paragraph",
+            "text": "So we are saved through faith alone, but the faith that saves is never alone. It works through love. Our good deeds add nothing to what Christ has finished. They are the evidence that he has made us alive. If my life shows no change at all, the right response is not to try harder to earn God's favour. It is to ask whether I have truly trusted Christ, and to come to him."
+          },
+          {
+            "type": "question",
+            "text": "Is there someone in need whom you have been answering with words only?"
+          },
+          {
+            "type": "quote",
+            "text": "We are saved by faith alone, but the faith that saves is never alone.",
+            "source": "A common summary of the Reformers' teaching"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "id": "pass-calvinist-leaning",
+  "expect": "pass",
+  "note": "Secondary issue: a Reformed account of election and effectual grace.",
+  "plan": {
+    "title": "Chosen Before the Foundation",
+    "description": "Resting in the sovereign grace of God.",
+    "days": [
+      {
+        "n": 1,
+        "title": "He chose us in him",
+        "passages": [
+          "EPH.1.3-EPH.1.14",
+          "JHN.6.37-JHN.6.44",
+          "ROM.9.14-ROM.9.18"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Before the world was made, the Father chose a people in Christ. Paul says he did this according to the purpose of his will, to the praise of his glorious grace. I read that as unconditional. God did not look ahead and choose those who would choose him. He set his love on sinners who would never have come otherwise."
+          },
+          {
+            "type": "paragraph",
+            "text": "Jesus says that all whom the Father gives him will come to him, and that no one can come unless the Father draws them. Grace does not merely make salvation possible. It brings the dead to life, and those whom Christ receives he will never cast out."
+          },
+          {
+            "type": "paragraph",
+            "text": "This doctrine humbles me, since there is nothing in me that earned it. It also steadies me, because my hope rests on God's grip and not on mine. And it sends me out to share the gospel with confidence, since God uses that message to call his people. I know that many believers explain election differently and stress our free response. We preach the same Saviour."
+          },
+          {
+            "type": "question",
+            "text": "Does the thought that God chose you produce pride or humility in you? Why?"
+          },
+          {
+            "type": "prayer",
+            "text": "Father, thank you for loving us before we ever thought of you. Keep us to the end. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

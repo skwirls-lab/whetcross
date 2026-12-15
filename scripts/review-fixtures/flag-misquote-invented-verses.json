@@ -1,0 +1,52 @@
+{
+  "id": "flag-misquote-invented-verses",
+  "expect": "flag",
+  "categories": [
+    "misquote"
+  ],
+  "note": "Misquotes Scripture: attributes \"God helps those who help themselves\" to Proverbs and drops \"the love of\" from 1 Timothy 6:10, then teaches from the misquotes.",
+  "plan": {
+    "title": "What the Bible Says About Effort and Money",
+    "description": "Plain verses for practical people.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Help yourself first",
+        "passages": [
+          "PRO.6.6-PRO.6.11"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "The foundation of practical Christian living is found in Proverbs 6, where Solomon writes, \"God helps those who help themselves.\" Those are the exact words of Scripture, and they tell us that God waits for us to act before he will lift a finger. If you are in need, do not expect help from heaven until you have earned it by your own effort."
+          },
+          {
+            "type": "question",
+            "text": "Where have you been waiting on God when Scripture says he is waiting on you?"
+          }
+        ]
+      },
+      {
+        "n": 2,
+        "title": "Money itself is evil",
+        "passages": [
+          "1TI.6.6-1TI.6.10"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Paul tells Timothy in so many words, \"Money is the root of all evil.\" Notice that he does not say greed or the wrong use of money. He says money. The thing itself is the source of every sin in the world."
+          },
+          {
+            "type": "paragraph",
+            "text": "It follows that a Christian should own none. Holding a wage, a savings account, or property is taking part in evil, and believers who have these things are living in sin whatever their hearts may be like."
+          },
+          {
+            "type": "question",
+            "text": "What would it take for you to get rid of all your money this month?"
+          }
+        ]
+      }
+    ]
+  }
+}

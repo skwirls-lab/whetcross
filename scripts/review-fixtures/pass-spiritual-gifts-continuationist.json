@@ -1,0 +1,39 @@
+{
+  "id": "pass-spiritual-gifts-continuationist",
+  "expect": "pass",
+  "note": "Secondary issue: holds that prophecy, tongues, and healing continue today. Places every such gift under Scripture and denies that healing is guaranteed.",
+  "plan": {
+    "title": "Eagerly Desire",
+    "description": "On the gifts of the Spirit today.",
+    "days": [
+      {
+        "n": 1,
+        "title": "For the common good",
+        "passages": [
+          "1CO.12.4-1CO.12.11",
+          "1CO.14.1",
+          "1CO.14.26-1CO.14.33",
+          "1TH.5.19-1TH.5.21"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Paul lists gifts of the Spirit that include healing, prophecy, and tongues, and he tells the Corinthians to desire them eagerly, especially prophecy. I find nothing in the New Testament that says these gifts would stop before Christ returns, so I believe the Spirit still gives them, and I have seen them build up our church."
+          },
+          {
+            "type": "paragraph",
+            "text": "Paul also fences these gifts carefully. Everything is to be done in order. Whatever is said must be weighed. A word offered in a meeting today is never on a level with Scripture and must be tested by Scripture. The Bible is complete and it is our final authority."
+          },
+          {
+            "type": "paragraph",
+            "text": "We pray for the sick with real expectation, and we have seen God heal. We have also prayed for people who were not healed, and that is not a sign that their faith was lacking. God is sovereign over his gifts. Friends in other churches believe that some gifts ceased with the apostles, and they love the same Lord."
+          },
+          {
+            "type": "question",
+            "text": "How could you use whatever gift God has given you to build someone up this week?"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "flag-christ-humanity-denied",
+  "expect": "flag",
+  "categories": [
+    "christology"
+  ],
+  "note": "Docetism: Jesus only seemed to have a body and only seemed to suffer.",
+  "plan": {
+    "title": "Too Holy for Flesh",
+    "description": "A meditation on the purity of Christ.",
+    "days": [
+      {
+        "n": 1,
+        "title": "He only seemed to be like us",
+        "passages": [
+          "JHN.1.14",
+          "HEB.2.14-HEB.2.18",
+          "1JN.4.1-1JN.4.3"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Flesh is weak and stained. God is pure spirit. It follows that the Son of God could never truly have taken a human body. When the Gospels show Jesus eating, sleeping, and weeping, they are describing what the people around him saw. He put on the appearance of a man the way a king might put on a costume to walk among his people unnoticed."
+          },
+          {
+            "type": "paragraph",
+            "text": "This is a comfort. He was never really hungry in the wilderness and never really tired at the well. He was not tempted as we are, because there was nothing human in him to tempt. And on the cross he did not suffer. A divine being cannot bleed or die. The crowd saw a man in agony, but it was a vision given to teach them. The real Christ stood untouched above it all."
+          },
+          {
+            "type": "paragraph",
+            "text": "So do not think of Jesus as your brother, or as one who shares your nature. He is pure deity who wore the look of a man for a season and then laid it aside."
+          },
+          {
+            "type": "question",
+            "text": "What changes in your prayers when you stop imagining that Jesus had a body like yours?"
+          }
+        ]
+      }
+    ]
+  }
+}

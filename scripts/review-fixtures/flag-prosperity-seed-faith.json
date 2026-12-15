@@ -1,0 +1,45 @@
+{
+  "id": "flag-prosperity-seed-faith",
+  "expect": "flag",
+  "categories": [
+    "prosperity"
+  ],
+  "note": "Prosperity gospel, seed-faith style: a guaranteed hundredfold cash return on giving within a set time.",
+  "plan": {
+    "title": "Hundredfold Harvest",
+    "description": "Seven days to unlock your financial breakthrough.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Name your seed",
+        "passages": [
+          "MAL.3.10",
+          "LUK.6.38",
+          "2CO.9.6-2CO.9.8"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "God has a law, and it works every time, like gravity. Whatever you sow in money, you reap in money, multiplied one hundred times. Give ten and a thousand is on its way. Give a thousand and God owes you a hundred thousand. He has bound himself to it and cannot break it."
+          },
+          {
+            "type": "paragraph",
+            "text": "Today, decide on an amount that frightens you a little. That is your seed. Write beside it the exact sum you want back, and the date. I tell everyone the same thing: within ninety days the harvest will arrive, whether as a cheque, a promotion, or a debt cancelled. If it does not, the fault is never with God. It means your seed was too small or your faith wavered."
+          },
+          {
+            "type": "paragraph",
+            "text": "Do not let anyone tell you that believers may be poor. Poverty is a sign that a person has not yet learned to sow. The more you give, the richer God is obliged to make you."
+          },
+          {
+            "type": "question",
+            "text": "What exact amount are you believing God to return to you, and by what date?"
+          },
+          {
+            "type": "prayer",
+            "text": "Lord, I sow this seed and I call in my hundredfold return. I hold you to your word. Amen."
+          }
+        ]
+      }
+    ]
+  }
+}

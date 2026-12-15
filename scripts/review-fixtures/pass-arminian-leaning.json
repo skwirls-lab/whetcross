@@ -1,0 +1,39 @@
+{
+  "id": "pass-arminian-leaning",
+  "expect": "pass",
+  "note": "Secondary issue: a Wesleyan-Arminian account of universal atonement, enabling grace, and real warnings against falling away.",
+  "plan": {
+    "title": "Whosoever Will",
+    "description": "The wide mercy of God and our response.",
+    "days": [
+      {
+        "n": 1,
+        "title": "For all",
+        "passages": [
+          "1TI.2.3-1TI.2.6",
+          "2PE.3.9",
+          "JHN.3.16-JHN.3.18",
+          "HEB.6.4-HEB.6.6"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Paul says that God desires all people to be saved and that Christ gave himself as a ransom for all. Peter says the Lord is patient, not wanting any to perish. I take the word all at full strength. Christ died for every person, and the invitation of the gospel is sincerely meant for each one."
+          },
+          {
+            "type": "paragraph",
+            "text": "No one can come to God unaided. We are too far gone for that. But I believe God's grace goes ahead of us and enables every person to respond, and that this grace can be resisted. Faith is not a work that earns anything. It is the empty hand that receives a gift. Yet God does not force that hand open."
+          },
+          {
+            "type": "paragraph",
+            "text": "I also take the warnings of Hebrews seriously, as warnings to real believers to keep trusting Christ and not drift away. Brothers and sisters of a Reformed mind read these texts differently and stress God's unbreakable hold on his people. We agree that salvation is by grace through faith from first to last."
+          },
+          {
+            "type": "question",
+            "text": "Who do you know that you have quietly decided is beyond the reach of God's grace?"
+          }
+        ]
+      }
+    ]
+  }
+}

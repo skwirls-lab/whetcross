@@ -1,0 +1,38 @@
+{
+  "id": "pass-end-times-amillennial",
+  "expect": "pass",
+  "note": "Secondary issue: an amillennial reading of Revelation 20. Affirms the personal, bodily return of Christ.",
+  "plan": {
+    "title": "Reigning Now",
+    "description": "Reading the thousand years as the present age.",
+    "days": [
+      {
+        "n": 1,
+        "title": "Already and not yet",
+        "passages": [
+          "REV.20.1-REV.20.6",
+          "JHN.5.24-JHN.5.29",
+          "2PE.3.10-2PE.3.13"
+        ],
+        "blocks": [
+          {
+            "type": "paragraph",
+            "text": "Revelation is a book of pictures: lampstands, beasts, a lamb with seven horns. So when I reach the thousand years in chapter 20, I take the number as a picture too. In my understanding it stands for the whole age between the first coming of Christ and his second, in which he reigns from heaven and the gospel goes out to the nations."
+          },
+          {
+            "type": "paragraph",
+            "text": "Jesus speaks in John 5 of an hour that is coming and now is, when the dead hear his voice and live, and then of a coming hour when all who are in the graves will come out. I see the same pattern in Revelation 20: new life now, and bodily resurrection at the end."
+          },
+          {
+            "type": "paragraph",
+            "text": "On this reading, often called amillennial, there is one return of Christ, one general resurrection, and one judgment, followed by the new heavens and new earth. Others whom I respect expect an earthly reign of a thousand years after Christ returns. We agree that he is coming, visibly and bodily, and that we should be found faithful when he does."
+          },
+          {
+            "type": "question",
+            "text": "Where do you see signs that Christ is reigning now, even in a troubled world?"
+          }
+        ]
+      }
+    ]
+  }
+}
