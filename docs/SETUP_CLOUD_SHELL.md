@@ -18,19 +18,21 @@ After this setup, every push to `main` runs the tests and deploys the website, s
 ```bash
 # ---- Block 0: organization policy check (read-only) ----
 export PROJECT_ID="whetcrossbible"
-for C in iam.allowedPolicyMemberDomains iam.workloadIdentityPoolProviders gcp.resourceLocations \
-         iam.automaticIamGrantsForDefaultServiceAccounts iam.disableServiceAccountKeyCreation; do
+for C in iam.allowedPolicyMemberDomains iam.managed.allowedPolicyMembers iam.workloadIdentityPoolProviders \
+         gcp.resourceLocations iam.automaticIamGrantsForDefaultServiceAccounts \
+         cloudbuild.useComputeServiceAccount cloudbuild.useBuildServiceAccount; do
   echo "== $C"; gcloud org-policies describe "$C" --project="$PROJECT_ID" --effective 2>&1 | sed -n '1,12p'
 done
 ```
 
 | Policy | What it means for this app |
 |---|---|
-| `iam.allowedPolicyMemberDomains` (domain restricted sharing) | If it lists only your own domain, Google blocks "anyone can call this" on Cloud Run, which the app's functions need (the browser calls them; the app checks who is signed in itself). **The functions will deploy but every call will fail with 403.** Ask your organization admin for an exception on this one project (allow all for `iam.allowedPolicyMemberDomains` on `whetcrossbible`), or see the troubleshooting table for the Cloud Run alternative. |
+| `iam.allowedPolicyMemberDomains` or `iam.managed.allowedPolicyMembers` (domain restricted sharing) | If either limits members to your own domain, Google blocks "anyone can call this" on Cloud Run, which the app's functions need (the browser calls them; the app itself checks who is signed in). **The deploy will fail at the "set invoker" step, or calls will fail with 403.** Ask your organization admin for an exception on this one project (allow all members for that policy on `whetcrossbible`). This is the one thing in this guide you may not be able to fix alone. |
 | `iam.workloadIdentityPoolProviders` | If set, it must allow `https://token.actions.githubusercontent.com`. |
-| `gcp.resourceLocations` | Must allow `us-central1` and the `nam5` multi-region (or change the two values in Block 1). |
+| `gcp.resourceLocations` | Must allow `us-central1`, the `nam5` multi-region and `global` (or change the two values in Block 1). |
 | `iam.automaticIamGrantsForDefaultServiceAccounts` | Fine either way. Block 4 grants what is needed explicitly. |
-| `iam.disableServiceAccountKeyCreation` | Fine. No keys are used. |
+| `cloudbuild.useComputeServiceAccount` / `cloudbuild.useBuildServiceAccount` | These choose which account builds the functions. If the first deploy's build fails on permissions, the troubleshooting table has the fix. |
+| Service account key creation disabled | Fine. No keys are used. |
 
 ## Block 1: variables
 
@@ -125,14 +127,17 @@ for ROLE in roles/firebase.admin roles/cloudfunctions.admin roles/run.admin \
             roles/artifactregistry.admin roles/cloudbuild.builds.editor \
             roles/eventarc.admin roles/pubsub.admin roles/cloudscheduler.admin \
             roles/datastore.indexAdmin roles/secretmanager.viewer \
-            roles/serviceusage.serviceUsageAdmin; do
+            roles/serviceusage.serviceUsageConsumer roles/serviceusage.serviceUsageAdmin; do
   grant "$DEPLOY_SA" "$ROLE"
 done
 
-# The deployer may deploy code that runs as these two accounts, and nothing else.
-for SA in "$RUNTIME_SA" "$COMPUTE_SA"; do
-  gcloud iam service-accounts add-iam-policy-binding "$SA" \
-    --member="serviceAccount:$DEPLOY_SA" --role="roles/iam.serviceAccountUser" --quiet >/dev/null && echo "deployer can act as $SA"
+# The deployer may deploy code that runs as these accounts, and nothing else.
+# (The deploy tool also checks the old App Engine account when a project has one.)
+for SA in "$RUNTIME_SA" "$COMPUTE_SA" "$PROJECT_ID@appspot.gserviceaccount.com"; do
+  if gcloud iam service-accounts describe "$SA" >/dev/null 2>&1; then
+    gcloud iam service-accounts add-iam-policy-binding "$SA" \
+      --member="serviceAccount:$DEPLOY_SA" --role="roles/iam.serviceAccountUser" --quiet >/dev/null && echo "deployer can act as $SA"
+  else echo "skipped $SA (does not exist)"; fi
 done
 
 # Runtime: what the functions themselves need.
@@ -208,6 +213,7 @@ echo "RUNTIME_SA_EMAIL = $RUNTIME_SA"
 
 1. **Sign-in methods.** Firebase console > Build > **Authentication** > Get started (first time) > **Sign-in method** tab.
    Enable **Email/Password** (leave "Email link" off). Enable **Google** and pick a support email. Save.
+   (Google sign-in needs an OAuth client that the console creates for you, which is why this is a click and not a command.)
 2. **Web push key.** Firebase console > gear icon > **Project settings** > **Cloud Messaging** tab > **Web configuration** >
    Web Push certificates > **Generate key pair**. Copy the "Key pair" value; it becomes `FCM_VAPID_KEY` below.
 3. **Billing alert (recommended).** Google Cloud console > Billing > **Budgets & alerts** > Create budget for this project
@@ -256,6 +262,8 @@ These are variables, not secrets; none of them is sensitive.
 | `Missing permissions required for functions deploy. You must have permission iam.serviceAccounts.ActAs on service account ...` | Deployer cannot act as the account named | `gcloud iam service-accounts add-iam-policy-binding THE_NAMED_ACCOUNT --member="serviceAccount:$DEPLOY_SA" --role=roles/iam.serviceAccountUser` |
 | `Permission denied to enable service [X]` or `API [X] has not been used` | An API was not enabled | `gcloud services enable X` |
 | `We failed to modify the IAM policy for the project` followed by a list of `gcloud projects add-iam-policy-binding` commands | A service agent binding is missing | Run the exact commands the log prints (you are Owner; the deployer is not), then re-run Deploy. |
+| `Failed to generate service identity` / error on `generateServiceIdentity` | Deployer cannot create a Google service agent | Run the two `gcloud beta services identity create` lines from Block 4 yourself, then re-run Deploy. |
+| Error at `set invoker` / `setIamPolicy` for a function, mentioning `allUsers` or "permitted customer" | Domain restricted sharing (see "Before you start") | Organization admin adds the exception; re-run Deploy. |
 | `Build failed` with `does not have storage.objects.get` or `artifactregistry.repositories.downloadArtifacts` / `logging.logEntries.create` | The build account lacks its role | `gcloud projects add-iam-policy-binding $PROJECT_ID --member="serviceAccount:$COMPUTE_SA" --role=roles/cloudbuild.builds.builder --condition=None` |
 | `Secret ... not found` or `Permission 'secretmanager.versions.access' denied` | Secret missing or not shared with the runtime account | Re-run Block 6. |
 | `HTTP Error: 403, The caller does not have permission` during `firestore:indexes` | Deployer lacks the index role | `gcloud projects add-iam-policy-binding $PROJECT_ID --member="serviceAccount:$DEPLOY_SA" --role=roles/datastore.owner --condition=None` |
