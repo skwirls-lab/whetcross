@@ -4,10 +4,11 @@ import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { create } from 'zustand';
 import { withSettingsDefaults, type Entitlement, type MemberIndex, type UserProfile, type UserSettings } from '@app/shared';
 import { auth, call, db } from './firebase';
+import { SETTINGS_KEY } from './localData';
 
 export const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-const LOCAL_KEY = 'app.settings.v1';
+const LOCAL_KEY = SETTINGS_KEY;
 function readLocal(): Partial<UserSettings> {
   try {
     return JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}');

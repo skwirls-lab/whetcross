@@ -4,9 +4,11 @@ import { BrowserRouter } from 'react-router-dom';
 import './index.css';
 import App from './App';
 import { startSession } from './lib/session';
+import { startSignOutSync } from './lib/signOut';
 import { listenForInstall, registerServiceWorker } from './features/pwa/install';
 
 startSession();
+startSignOutSync();
 listenForInstall();
 void registerServiceWorker();
 

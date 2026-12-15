@@ -14,20 +14,30 @@ const PENDING_KEY = 'app.tracker.pending.v1';
 const STALE_MS = 12 * 3600_000;
 const now = () => Date.now();
 
-function restore(): Sitting | null {
+/**
+ * A stored reading always carries the account it was read under, and is only ever logged for that account.
+ * Anything stored without an owner (an older format) cannot be attributed and is dropped.
+ */
+function readOwned<K extends string, T>(key: string, field: K): ({ uid: string } & Record<K, T>) | null {
   try {
-    return JSON.parse(localStorage.getItem(KEY) || 'null');
+    const rec = JSON.parse(localStorage.getItem(key) || 'null') as ({ uid?: unknown } & Partial<Record<K, T>>) | null;
+    if (rec && typeof rec.uid === 'string' && rec.uid && rec[field]) return rec as { uid: string } & Record<K, T>;
   } catch {
-    return null;
+    /* ignore a malformed entry */
   }
+  return null;
 }
 
-const core = new TrackerCore(() => `auto_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`, restore());
+const restored = readOwned<'sitting', Sitting>(KEY, 'sitting');
+const core = new TrackerCore(() => `auto_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`, restored?.sitting ?? null);
+/** The account the current sitting belongs to. */
+let owner: string | null = restored?.uid ?? null;
+const me = () => useSession.getState().user?.uid ?? null;
 
 export const useTracker = create<{ active: boolean; paused: boolean; seconds: number }>(() => ({ active: false, paused: false, seconds: 0 }));
 
 function persist() {
-  if (core.sitting) localStorage.setItem(KEY, JSON.stringify(core.sitting));
+  if (core.sitting && owner) localStorage.setItem(KEY, JSON.stringify({ uid: owner, sitting: core.sitting }));
   else localStorage.removeItem(KEY);
   const s = core.sitting;
   useTracker.setState({ active: Boolean(s && s.endedAt === null), paused: Boolean(s?.paused), seconds: Math.round((s?.activeMs ?? 0) / 1000) });
@@ -56,6 +66,9 @@ export const tracker = {
   enter(chapter: ChapterId) {
     if (useSession.getState().settings.autoLog === 'never' || !useSession.getState().profile) return;
     bind();
+    // A sitting left by another account on this device is not continued under this one.
+    if (core.sitting && owner !== me()) core.clear();
+    owner = me();
     ended(core.enter(chapter, now()));
     timer ??= setInterval(() => {
       // Left open and untouched (or hidden) for five minutes: the sitting ends here.
@@ -86,8 +99,11 @@ export const tracker = {
   },
   /** On app start: a sitting left over from a closed tab is finished now. */
   resumeOnStart() {
+    if (core.sitting && owner !== me()) tracker.discard();
     const pending = readPending();
-    if (pending) void offer(pending, true);
+    // An entry that cannot be read as owned (older format) is dropped.
+    if (!pending) localStorage.removeItem(PENDING_KEY);
+    if (pending) void offer(pending.sum, pending.uid, true);
     else if (core.sitting && core.isFinished(now())) void finish(true);
   },
 };
@@ -137,44 +153,44 @@ function planDayFor(read: string[]): PlanRef | null {
   return null;
 }
 
-function readPending(): SittingSummary | null {
-  try {
-    return JSON.parse(localStorage.getItem(PENDING_KEY) || 'null');
-  } catch {
-    return null;
-  }
-}
+const readPending = () => readOwned<'sum', SittingSummary>(PENDING_KEY, 'sum');
 
 /** A sitting ended by itself (hidden or idle for five minutes) while the reader stayed open. */
 function ended(sum: SittingSummary | null) {
   if (!sum) return;
   persist();
-  void offer(sum, true);
+  void offer(sum, owner, true);
 }
 
 async function finish(fromStart: boolean) {
   const sum = core.summary();
-  if (sum) await offer(sum, false, fromStart);
+  if (sum) await offer(sum, owner, false, fromStart);
 }
 
 /**
  * Logs a finished sitting, or asks to, according to the user's setting. `detached` means the sitting is no
  * longer the tracker's current one, so a new sitting may already be running and must be left alone.
+ * `ownerUid` is the account the sitting was read under.
  */
-async function offer(sum: SittingSummary, detached: boolean, fromStart = false) {
-  const { settings, profile } = useSession.getState();
-  if (!profile) return;
+async function offer(sum: SittingSummary, ownerUid: string | null, detached: boolean, fromStart = false) {
+  const { settings, profile, user } = useSession.getState();
+  if (!profile || !user) return;
   const forget = () => {
-    if (readPending()?.id === sum.id) localStorage.removeItem(PENDING_KEY);
+    if (readPending()?.sum.id === sum.id) localStorage.removeItem(PENDING_KEY);
     if (core.sitting?.id === sum.id) tracker.discard();
   };
+  // Read under a different account (or unknown): never logged here, and not kept on the device.
+  if (ownerUid !== user.uid) {
+    forget();
+    return;
+  }
   if (settings.autoLog === 'never' || sum.durationSec < settings.minAutoLogSeconds || now() - sum.endedAt > STALE_MS) {
     // Too short to log. An undetached one is kept briefly in case the user comes straight back.
     if (detached || fromStart || core.isFinished(now())) forget();
     return;
   }
   // Remembered until it is saved or discarded, so closing the app with the question open loses nothing.
-  if (detached) localStorage.setItem(PENDING_KEY, JSON.stringify(sum));
+  if (detached) localStorage.setItem(PENDING_KEY, JSON.stringify({ uid: ownerUid, sum }));
   const what = sum.passages.length ? formatRanges(sum.passages.map((p) => parseRangeId(p)!)) : 'the Bible';
   const planRef = planDayFor(sum.passages);
   const clearPlan = () => planRef && sessionStorage.removeItem(PLAN_KEY);

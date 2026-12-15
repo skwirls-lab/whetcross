@@ -2,8 +2,8 @@
 import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { app, db } from './firebase';
 import { isIOS, isStandalone } from '@/features/pwa/install';
+import { DEVICE_KEY } from './localData';
 
-const DEVICE_KEY = 'app.deviceId';
 const ENABLED_KEY = 'app.pushEnabled';
 const VAPID = import.meta.env.VITE_FCM_VAPID_KEY as string | undefined;
 
@@ -52,6 +52,27 @@ export async function enablePush(uid: string): Promise<PushState> {
 export async function disablePush(uid: string): Promise<void> {
   localStorage.removeItem(ENABLED_KEY);
   await deleteDoc(doc(db, 'users', uid, 'devices', deviceId())).catch(() => {});
+}
+
+/**
+ * Sign-out: stops pushes for whoever was signed in from reaching this device. Must run while still signed in.
+ * Removes the account's entry for this device and invalidates the push token itself, so even if the entry
+ * could not be removed (offline), messages sent to the old token are not delivered here. Never throws.
+ */
+export async function releasePush(uid: string, deviceEntry = true): Promise<void> {
+  const wasOn = localStorage.getItem(ENABLED_KEY) === '1';
+  localStorage.removeItem(ENABLED_KEY);
+  const jobs: Promise<unknown>[] = [];
+  if (deviceEntry) jobs.push(deleteDoc(doc(db, 'users', uid, 'devices', deviceId())));
+  if (wasOn && VAPID) {
+    jobs.push(
+      (async () => {
+        const { deleteToken, getMessaging, isSupported } = await import('firebase/messaging');
+        if (await isSupported()) await deleteToken(getMessaging(app));
+      })(),
+    );
+  }
+  await Promise.allSettled(jobs);
 }
 
 /** Keeps the stored token fresh when the app opens on a device that already has push on. */

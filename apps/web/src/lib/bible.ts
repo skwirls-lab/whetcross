@@ -2,6 +2,7 @@
 import { BOOKS, parseRangeId, splitByChapter, type BookContent, type BookId, type TranslationMeta, type VerseRange } from '@app/shared';
 import manifest from '../../../../packages/bible-data/manifest.json';
 import { call } from './firebase';
+import { BIBLE_DOWNLOADS_KEY } from './localData';
 
 export interface TranslationProvider {
   id: string;
@@ -110,7 +111,7 @@ export async function getVersesById(translation: string, id: string): Promise<Ve
 
 // ----- offline downloads -----
 
-const DL_KEY = 'app.bible.downloaded';
+const DL_KEY = BIBLE_DOWNLOADS_KEY;
 export function downloadedTranslations(): string[] {
   try {
     const all = JSON.parse(localStorage.getItem(DL_KEY) || '{}') as Record<string, string>;

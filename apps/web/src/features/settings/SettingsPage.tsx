@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { sendEmailVerification, signOut } from 'firebase/auth';
+import { Link } from 'react-router-dom';
+import { sendEmailVerification } from 'firebase/auth';
 import { collection, query, where } from 'firebase/firestore';
 import { AI, BRAND, LIMITS, type NotificationPrefs } from '@app/shared';
 import { Button, Card, Field, Input, SectionTitle, Select, Sheet, Textarea, Toggle, toast, toastError } from '@/components/ui';
@@ -10,6 +10,7 @@ import { auth, call, db, errorMessage } from '@/lib/firebase';
 import { useQuery } from '@/lib/hooks';
 import { PUSH_HELP, disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { deviceTimeZone, updateSettings, useSession } from '@/lib/session';
+import { signOutHere } from '@/lib/signOut';
 import { translations } from '@/lib/bible';
 import { InstallGuide } from '@/features/pwa/InstallGuide';
 import { AudiencePicker } from '@/features/social/AudiencePicker';
@@ -130,27 +131,34 @@ function BlockedRow({ uid, name }: { uid: string; name?: string | null }) {
 function AccountSection() {
   const user = useSession((s) => s.user)!;
   const ent = useSession((s) => s.entitlement);
-  const nav = useNavigate();
   const blocks = useQuery<{ blocked: string; blockedName?: string | null }>(query(collection(db, 'blocks'), where('blocker', '==', user.uid)), `blocks:${user.uid}`);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [keep, setKeep] = useState(false);
   const [everywhere, setEverywhere] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   const signOutEverywhere = async () => {
     setBusy(true);
     try {
       // The backend ends every session for this account; then this device signs out too.
       await call('signOutEverywhere');
-      await signOut(auth).catch(() => {});
-      setEverywhere(false);
-      nav('/', { replace: true });
-      toast('You are signed out on every device.');
+      await signOutHere({ notice: 'You are signed out on every device.' });
     } catch (e) {
       toastError(errorMessage(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const signOutOnly = async () => {
+    setLeaving(true);
+    try {
+      await signOutHere();
+    } catch (e) {
+      setLeaving(false);
+      toastError(errorMessage(e));
     }
   };
 
@@ -174,10 +182,8 @@ function AccountSection() {
     setBusy(true);
     try {
       await call('deleteAccount', { confirm: 'DELETE', keepPublicPlans: keep });
-      await signOut(auth).catch(() => {});
-      localStorage.clear();
-      nav('/', { replace: true });
-      toast('Your account has been deleted.');
+      // The account and its device entries are gone; this clears what is left on the device.
+      await signOutHere({ notice: 'Your account has been deleted.', deviceEntry: false });
     } catch (e) {
       toastError(errorMessage(e));
     } finally {
@@ -201,7 +207,7 @@ function AccountSection() {
         )}
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" busy={busy} onClick={exportData}>Download my data</Button>
-          <Button variant="secondary" onClick={() => signOut(auth).then(() => nav('/'))}>Sign out</Button>
+          <Button variant="secondary" busy={leaving} onClick={signOutOnly}>Sign out</Button>
         </div>
         <div className="border-t border-line pt-3">
           <p className="text-sm font-medium text-ink">Other devices</p>

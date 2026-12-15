@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
-import { signOut } from 'firebase/auth';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { BRAND, displayNameSchema, usernameSchema, type AutoLog } from '@app/shared';
 import { Button, Chip, Field, Input, Select, Toggle, toastError } from '@/components/ui';
 import { Logo } from '@/components/Layout';
 import { translations } from '@/lib/bible';
-import { auth, call, errorMessage } from '@/lib/firebase';
+import { call, errorMessage } from '@/lib/firebase';
+import { PENDING_INVITE_KEY } from '@/lib/localData';
 import { PUSH_HELP, enablePush, type PushState } from '@/lib/push';
 import { deviceTimeZone, useSession } from '@/lib/session';
+import { signOutHere } from '@/lib/signOut';
 import { InstallGuide } from '@/features/pwa/InstallGuide';
 
-export const PENDING_INVITE = 'app.pendingInvite';
+export const PENDING_INVITE = PENDING_INVITE_KEY;
 
 export default function OnboardingPage() {
   const { user, profile, settings } = useSession();
@@ -98,7 +99,7 @@ export default function OnboardingPage() {
       <div className="mb-6 flex items-center gap-3">
         <Logo size={40} />
         <p className="text-lg font-semibold">{BRAND.name}</p>
-        <button className="ml-auto text-sm text-muted" onClick={() => signOut(auth)}>Sign out</button>
+        <button className="ml-auto text-sm text-muted" onClick={() => void signOutHere().catch((e) => toastError(errorMessage(e)))}>Sign out</button>
       </div>
       <div className="mb-6 flex gap-1.5" aria-hidden>
         {[0, 1, 2, 3].map((i) => (
