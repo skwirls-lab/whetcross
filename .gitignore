@@ -13,3 +13,5 @@ playwright-report/
 *.tsbuildinfo
 dev-dist/
 emulator-data/
+!functions/.env.local
+!functions/.secret.local

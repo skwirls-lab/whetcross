@@ -40,7 +40,7 @@ export function HeatMap({ today, weeks, secondsByDay, activeDays, graceDays }: {
   };
   return (
     <figure>
-      <div className="overflow-x-auto pb-1">
+      <div className="overflow-x-auto pb-1" ref={(el) => void (el && (el.scrollLeft = el.scrollWidth))}>
         <div className="inline-flex gap-[3px]" role="img" aria-label={`Calendar of the last ${weeks} weeks. ${activeDays.size} active days in total.`}>
           {cols.map((col, i) => (
             <div key={col[0]} className="flex flex-col gap-[3px]">

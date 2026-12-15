@@ -27,7 +27,9 @@ export async function copyOrShare(translation: string, ranges: VerseRange[], sha
 export function NoteSheet({ open, onClose, range, initial, noteId }: { open: boolean; onClose: () => void; range: VerseRange | null; initial?: string; noteId?: string }) {
   const user = useSession((s) => s.user);
   const [text, setText] = useState(initial ?? '');
-  useEffect(() => setText(initial ?? ''), [open, initial]);
+  useEffect(() => {
+    setText(initial ?? '');
+  }, [open, initial]);
   if (!range) return null;
   return (
     <Sheet

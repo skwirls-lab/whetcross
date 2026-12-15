@@ -102,7 +102,7 @@ export default function MePage() {
             <StatTile label="Active days" value={String(streak.totalActiveDays)} sub="in all" />
             <StatTile label="Grace days" value={String(streak.graceBanked)} sub="saved (2 at most)" />
           </div>
-          <Card className="mt-2">
+          <Card className="mt-2 min-w-0 overflow-hidden">
             <HeatMap today={today} weeks={weeks} secondsByDay={secondsByDay} activeDays={new Set(stats.activeDays)} graceDays={new Set(streak.graceDays)} />
           </Card>
           <p className="mt-2 text-xs text-muted">Every 7 days in a row earns a grace day. If you miss a day, one is used and your streak carries on. You can also log a missed day within two days.</p>
@@ -121,10 +121,10 @@ export default function MePage() {
             <StatTile label="Whole Bible" value={String(coverage.bibleCompletions.length)} sub={coverage.bibleCompletions.length === 1 ? 'time through' : 'times through'} />
           </div>
           <Card className="mt-2">
-            <div className="mb-2 flex gap-2" role="group" aria-label="Testament">
+            <div className="mb-2 flex flex-wrap gap-2" role="group" aria-label="Testament">
               {(['OT', 'NT'] as const).map((t) => (
                 <Chip key={t} active={testament === t} onClick={() => setTestament(t)}>
-                  {t === 'OT' ? 'Old Testament' : 'New Testament'} · {testamentCount(t)}/{testamentTotal(t)}
+                  {t === 'OT' ? 'Old' : 'New'} Testament · {testamentCount(t)}/{testamentTotal(t)}
                 </Chip>
               ))}
             </div>
@@ -164,9 +164,9 @@ export default function MePage() {
         <section>
           <SectionTitle>Milestones</SectionTitle>
           {milestones && milestones.length === 0 && <p className="text-sm text-muted">Milestones appear here as you go: first entry, streaks, each book you finish.</p>}
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {(milestones ?? []).map((m) => (
-              <li key={m.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
+              <li key={m.id} className="flex min-w-0 items-center gap-3 rounded-2xl border border-line bg-surface p-3">
                 <span aria-hidden className="text-2xl">{m.emoji}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-ink">{m.title}</span>
