@@ -21,7 +21,7 @@ export default function OnboardingPage() {
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [translation, setTranslation] = useState(settings.translation);
-  const [reminder, setReminder] = useState(false);
+  const [reminder, setReminder] = useState(true);
   const [reminderTime, setReminderTime] = useState('07:00');
   const [autoLog, setAutoLog] = useState<AutoLog>('ask');
   const [busy, setBusy] = useState(false);

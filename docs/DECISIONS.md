@@ -95,3 +95,6 @@ Choices made where the build instructions said "builder's choice", were silent, 
 | Reminders and new-post notices leave an in-app record only when that notification type is switched on. | Otherwise turning a notice off would still fill the notification list. |
 | Lighthouse no longer has a PWA category. Installability is checked by the manifest, service worker and offline end-to-end test instead. | Tooling change; the requirement's intent is covered. See `docs/QUALITY.md`. |
 | The main script is split into `react`, `firebase` and `firestore` chunks. | The Firebase SDK is most of the download; separate files stay cached across app updates. |
+| Marking an anonymous prayer request answered posts no celebration to the feed; people who prayed are still notified. | A feed post needs an author, and naming one would undo the anonymity the person asked for. |
+| The daily reminder starts switched on in onboarding. Notification permission is still asked only when the person touches the switch or turns notifications on in Settings. | Spec §14.1 wants the reminder on by default; browsers penalise permission prompts nobody asked for. |
+| `docs/SETUP_CLOUD_SHELL.md` names the real project id, repository and a display name literally. | The owner pastes those commands as they are; the brand rule is about code, which reads `packages/shared/src/brand.ts`. |

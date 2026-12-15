@@ -37,7 +37,7 @@ test('a new user signs up, completes onboarding, and lands on home', async ({ pa
   await page.getByLabel('Bible translation').selectOption('WEB');
   await page.getByRole('button', { name: 'Log it automatically' }).click();
   await expect(page.getByRole('button', { name: 'Log it automatically' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('switch', { name: /Daily reminder/ }).click();
+  await expect(page.getByRole('switch', { name: /Daily reminder/ })).toHaveAttribute('aria-checked', 'true');
   await page.getByLabel('Reminder time').fill('06:30');
   await page.getByRole('button', { name: 'Create my account' }).click();
 

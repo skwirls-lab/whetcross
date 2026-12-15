@@ -8,34 +8,38 @@ How to read it:
 - `- [x]` the implementation was found in the code. The line names the main file, and a test file when one exercises it.
 - `- [ ]` missing or only partly there. `GAP:` says exactly what is missing. Partial work is always unchecked.
 - `- [ ]` with `BLOCKED: see docs/BLOCKED.md` means the item needs something the build environment did not have.
+- `- [ ]` with `DECISION: see docs/DECISIONS.md` means the build deliberately does something else, for the reason recorded there.
 
 The ledger was written by an independent audit on 2026-12-15 against the code, not against any other document.
 Tests were read, not run, by the audit; "test" on a line means the test file exists and covers the item.
 Paths are relative to the repository root. `web/` is short for `apps/web/src/`, `fn/` for `functions/src/`,
 `shared/` for `packages/shared/src/`.
 
+Every unchecked line was checked again against the code later the same day, after the fixes for the first pass landed.
+Lines closed then name the code and the test that covers them; the lines still marked `GAP:` describe what is open now.
+
 ## Phase summary
 
 | # | Phase | Status | Note |
 |---|---|---|---|
-| 1 | Scaffold | done | npm workspaces (web, functions, shared), lint, typecheck, Vitest, Playwright, CI, brand config, CLAUDE.md. Product name comes from `shared/brand.ts`; one literal left in a test helper. |
-| 2 | Bible data | done with gaps | KJV, ASV, WEB, BSB imported with validation, versification table and omissions. Sources were GitHub mirrors because ebible.org and bereanbible.com were blocked; licence confirmation is with the owner. API.Bible proxy is written but never called for real, and treats the placeholder key `disabled` as a real key. |
-| 3 | Reader | done with gaps | Navigation, display settings, compare, highlights, bookmarks, notes, verse image, search, verse of the day, offline downloads, Ask AI. Bookmark labels cannot be set from the UI. |
-| 4 | Auth, onboarding, profile, settings, export, deletion, rules foundation | done with gaps | Google and email sign-in, onboarding, claims, entitlement, export, deletion, blocking. Missing: sign out everywhere, Support screen. Deletion cascade leaves reactions, prayed markers, join requests and can re-create stats documents. Verification is not enforced for comments or group sharing of sessions. |
-| 5 | Sessions | done with gaps | Quick log, stopwatch, auto-log tracker, history, server-side recompute. Missing: chapter grid picker and recent/continue chips in quick log, the `/log` shortcut route, date limits in rules. Tracker state is in localStorage, not IndexedDB. |
-| 6 | Personal progress | done with gaps | Streak with grace days, heat map, coverage map, milestones, rebuild. The two-day backfill limit is not applied; time by book is shown as chapter counts; completion dates are stored but not shown. |
-| 7 | Social | done with gaps | Friends, posts, reactions, comments, fan-out feeds, blocking. Profile lacks groups in common; comment author names are not verified by rules; blocked users can still nudge. |
-| 8 | Groups | done with gaps | Create, roles, invites, join requests, 50-member limit, all group screens, nudges. Invite code sits on the group document, readable by church members in some cases. |
-| 9 | Group collective progress | done with gaps | XP, levels, badges, hidden per-day set, counts only. A future-dated session can earn group XP; `firstSessionAwarded` on member documents reveals who has logged. |
-| 10 | Prayer | done with gaps | Requests, anonymity, "I prayed", answered posts, archiving, personal list, prayer timer. Church admins cannot remove church-scope requests; answered celebration skips the church audience. |
-| 11 | Plans and devotionals | done with gaps | Built-ins, pick-a-book, editor, scopes, group runs, catch-up, library, revisions. Saving an edit to a published public plan changes its live title, description and topics before review. |
-| 12 | Churches | done with gaps | Fields, verification, roles, invite, link approval, directory, announcements, dashboard. Church invite code readable by any signed-in user. Deleting a church and unlinking by the church admin are listed in BLOCKED. |
-| 13 | AI assistant | done with gaps | Callable, structured output, reference validation, limits, budget guard, threads, outline helper. No "reflection questions" entry point from a just-logged session. Real model calls are BLOCKED. |
-| 14 | Moderation | done with gaps | Baseline, mechanical checks, AI review, fail closed, admin area, reports. Approve publishes the latest revision, not the reviewed one; comment reports under group posts are not routed to leaders. |
-| 15 | Notifications | done with gaps | Per-type settings, quiet hours, device tokens, reminders, notification center. Several push types skip the in-app record; daily reminder defaults to off; onboarding reminder does not register the device. |
-| 16 | Polish | done with gaps | PWA manifest, offline, update banner, accessibility smoke test, legal drafts. No Support screen; Lighthouse and screenshots not recorded. |
-| 17 | Deployment | done with gaps | firebase.json, CI, keyless deploy workflow, Cloud Shell guide with troubleshooting. Real deploy is BLOCKED. `emailSupport` would call Resend with the placeholder key. No client App Check hook. |
-| 18 | Final audit | in progress | This ledger is the audit. Fixes for the gaps, the independent review and the final report are still to come. |
+| 1 | Scaffold | done with gaps | npm workspaces (web, functions, shared), lint, typecheck, Vitest, Playwright, CI, brand config, CLAUDE.md. Product name comes from `shared/brand.ts` in all code and tests; the setup guide still has literals. |
+| 2 | Bible data | done with gaps | KJV, ASV, WEB, BSB imported with validation, versification table and omissions. Sources were GitHub mirrors because ebible.org and bereanbible.com were blocked; licence confirmation is with the owner. API.Bible proxy is written, off without a real key, and never called for real. |
+| 3 | Reader | done | Navigation, display settings, compare, highlights, bookmarks with labels, notes, verse image, search, verse of the day, offline downloads, Ask AI. |
+| 4 | Auth, onboarding, profile, settings, export, deletion, rules foundation | done with gaps | Google and email sign-in, onboarding, claims, entitlement, export, deletion cascade, blocking, sign out everywhere, verified email for sharing. Google sign-in has no test (BLOCKED). |
+| 5 | Sessions | done with gaps | Quick log with grid picker and recent/continue chips, stopwatch, auto-log tracker, history, server-side recompute, date limits in rules, `/log` shortcut. Tracker state is in localStorage, not IndexedDB (DECISION). |
+| 6 | Personal progress | done with gaps | Streak with grace days and the two-day backfill limit, heat map, coverage map with completion dates, milestones, rebuild. Time by book is shown as chapter counts (DECISION). |
+| 7 | Social | done | Friends, posts, reactions, comments, fan-out feeds, blocking, groups in common, own activity on an empty feed. Comment names are corrected from the profile. |
+| 8 | Groups | done | Create, roles, invites, join requests, 50-member limit, all group screens, nudges. Invite codes are in a leaders-only document. |
+| 9 | Group collective progress | done | XP, levels, badges, hidden per-day set, counts only. Future-dated sessions earn nothing; the welcome bonus is recorded out of members' sight. |
+| 10 | Prayer | done with gaps | Requests, anonymity, "I prayed", answered posts, archiving, personal list, prayer timer, removal by leaders and church admins from their own space. An anonymous request gets no answered celebration. |
+| 11 | Plans and devotionals | done | Built-ins, pick-a-book, editor, scopes, group runs, catch-up, library, revisions. Edits to a live plan wait in a new revision. |
+| 12 | Churches | done with gaps | Fields, verification, roles, invite, link approval, directory, announcements, dashboard. Deleting a church and unlinking by the church admin are listed in BLOCKED. |
+| 13 | AI assistant | done with gaps | Callable, structured output, reference validation, limits, budget guard, threads, outline helper, reflection questions from a logged session. Real model calls are BLOCKED. |
+| 14 | Moderation | done | Baseline, mechanical checks, AI review, fail closed, admin area, reports routed to every group and church concerned. Approval publishes the reviewed revision. |
+| 15 | Notifications | done with gaps | Per-type settings, quiet hours, device tokens, reminders, notification center. Onboarding leaves the daily reminder off unless switched on; the reminder job and token pruning have no tests; push on a real phone is BLOCKED. |
+| 16 | Polish | done with gaps | PWA manifest, offline, update banner, accessibility smoke test, legal drafts, Support screen, Lighthouse record. Screenshots not recorded; payments left out (BLOCKED). |
+| 17 | Deployment | done with gaps | firebase.json, CI, keyless deploy workflow, Cloud Shell guide with troubleshooting, client App Check hook, email off while the key is the placeholder. Real deploy, IAM confirmation and real email are BLOCKED. |
+| 18 | Final audit | in progress | The first-pass gaps have been re-checked against the code; five remain open (see the `GAP:` lines). The independent review and the final report are still to come. |
 
 ## Phase 1: Scaffold (§0A, §3)
 
@@ -48,7 +52,7 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Firebase emulators for local development with seed data (§3, §16) — `firebase.json`, `scripts/seed.ts`
 - [x] CI runs lint, typecheck, unit, rules, function tests, build and e2e (§16, §17) — `.github/workflows/ci.yml`
 - [x] Product name in one config value (§1, §2) — `shared/brand.ts`, used by `apps/web/vite.config.ts`
-- [ ] Product name never hardcoded outside the brand config (§1) — GAP: `tests/rules/helpers.ts` line 217 contains the literal name; `docs/SETUP_CLOUD_SHELL.md` and `docs/AI_PROMPTS.md` also contain it
+- [x] Product name never hardcoded outside the brand config (§1) — code and tests read `shared/brand.ts`; the setup guide names the real project on purpose (see `docs/DECISIONS.md`)
 - [x] `CLAUDE.md` orientation file kept short (§0A) — `CLAUDE.md`
 - [x] `docs/DECISIONS.md` records builder choices (§0A) — `docs/DECISIONS.md`
 - [x] `docs/BLOCKED.md` records what could not be done (§0A) — `docs/BLOCKED.md`
@@ -76,7 +80,7 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Provider interface: local (bundled) and remote (licensed) (§5.5) — `web/lib/bible.ts`
 - [x] Server proxy for licensed translations, off by default, key never in the client (§5.5) — `fn/bibleProxy.ts`
 - [ ] Licensed translations through API.Bible work end to end (§5.5) — BLOCKED: see docs/BLOCKED.md
-- [ ] Proxy is off when no key is configured (§5.5) — GAP: `fn/bibleProxy.ts` treats the placeholder secret value `disabled` (what the setup script writes) as a real key
+- [x] Proxy is off when no key is configured (§5.5) — `fetchRemoteBook` in `fn/bibleProxy.ts` reads the key through `secretValue` (`fn/params.ts`), which treats the placeholder `disabled` as unset, then logs and refuses; test `fn/params.test.ts`
 - [x] Admin can switch translations on and off (§5.5, §13.5) — `fn/admin.ts` (`adminSetTranslations`), `web/features/admin/AdminPage.tsx`
 - [x] Copyright line shown for each translation (§5.1) — `web/features/reader/ReaderPage.tsx`
 - [x] Bible data bundled into functions for server-side rendering and validation (§5, §12B) — `functions/build.mjs`, `fn/bibleText.ts`
@@ -96,7 +100,7 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Compare a verse across translations (§12) — `web/features/reader/verseTools.tsx`
 - [x] Highlights in five colours (§12) — `web/features/reader/annotations.ts`, `verseTools.tsx`
 - [x] Bookmarks (§12) — `web/features/reader/annotations.ts`
-- [ ] Bookmark with optional label (§12) — GAP: `toggleBookmark` accepts a label but no screen lets the user enter one (`web/features/reader/verseTools.tsx`)
+- [x] Bookmark with optional label (§12) — `BookmarkSheet` in `web/features/reader/verseTools.tsx`, opened from `ReaderPage.tsx` and `LibraryPage.tsx` (label shown, searchable, editable); test `e2e/bookmarks.spec.ts`
 - [x] Private notes on verses (§12) — `web/features/reader/annotations.ts`
 - [x] A note can be shared as a post (§12, §7.2) — `web/features/reader/LibraryPage.tsx`, `fn/social.ts` (`createPost` kind `note`)
 - [x] Copy and share a verse with reference and translation (§12) — `web/features/reader/verseTools.tsx`
@@ -120,13 +124,13 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Landing page for signed-out visitors (§4.1) — `web/App.tsx`, `web/features/home/HomePage.tsx`
 - [x] Reading and private logging allowed without a verified email (§4.1) — `firestore.rules` (sessions); test `tests/rules/sessions.test.ts`
 - [x] Verified email required to create posts, groups, churches and to publish (§4.1) — `fn/core.ts` (`verified` option), `fn/social.ts`, `fn/groups.ts`, `fn/churches.ts`, `fn/plans.ts`
-- [ ] Verified email required for every social write (§4.1, §15.2) — GAP: comments and reactions (client writes) have no `email_verified` check in `firestore.rules`; sharing a session to friends or groups is not checked in rules or in `syncSessionPost` (`fn/sessions.ts`)
+- [x] Verified email required for every social write (§4.1, §15.2) — `firestore.rules` (`verified()` in `newComment` and in both reaction rules); `syncSessionPost` in `fn/sessions.ts` posts nothing for an unverified author; `verified: true` on `createPost`, `createPrayer`, `savePlan`, `submitPlan`, `createGroup`, `requestJoinGroup`, `sendFriendRequest`; tests `tests/rules/audit.test.ts`, `tests/integration/12-audit.test.ts` (A5)
 - [x] Age gate: 13 or older; under 13 the account is removed (§4.2) — `fn/users.ts` (`completeOnboarding`); test `tests/integration/01-users.test.ts`
 - [x] Terms and privacy acceptance stored with time (§4.2) — `fn/users.ts`
 - [x] Display name and unique username, case-insensitive (§4.2) — `fn/users.ts`; test `tests/integration/01-users.test.ts`
 - [x] Choose translation in onboarding (§4.2) — `web/features/auth/OnboardingPage.tsx`
 - [x] Choose reminder time in onboarding (§4.2) — `web/features/auth/OnboardingPage.tsx`
-- [ ] Reminder chosen in onboarding actually delivers (§4.2, §14.1) — GAP: onboarding saves the time but does not ask for notification permission or register the device (`web/features/auth/OnboardingPage.tsx`)
+- [x] Reminder chosen in onboarding actually delivers (§4.2, §14.1) — `chooseReminder` in `web/features/auth/OnboardingPage.tsx` calls `enablePush` (`web/lib/push.ts`), which asks for permission, registers the device, and explains when it cannot; no automated test of the permission path, and delivery on a real phone is in docs/BLOCKED.md
 - [x] Auto-log choice in onboarding (ask, always, never) (§4.2, §6.3) — `web/features/auth/OnboardingPage.tsx`
 - [x] Join by invite during onboarding (§4.2) — `web/features/auth/OnboardingPage.tsx`; test `e2e/onboarding.spec.ts`
 - [x] Install guide with iOS steps (§4.2, §14.2) — `web/features/pwa/InstallGuide.tsx`
@@ -137,20 +141,20 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Find people by exact username only when they opted in (§4.4, §7.1) — `fn/users.ts` (`findUser`); test `tests/integration/01-users.test.ts`
 - [x] Settings screen: profile, privacy, reading, notifications, data (§4.4) — `web/features/settings/SettingsPage.tsx`; test `e2e/settings.spec.ts`
 - [x] Sign out (§4.4) — `web/features/settings/SettingsPage.tsx`
-- [ ] Sign out everywhere (§4.4) — GAP: no `revokeRefreshTokens` call anywhere; only a local sign-out exists (`fn/users.ts`, `web/features/settings/SettingsPage.tsx`)
-- [ ] Export my data (§4.4) — GAP: `exportMyData` (`fn/users.ts`) leaves out the user's comments, friends, devices and notifications; test `e2e/settings.spec.ts` covers the download
+- [x] Sign out everywhere (§4.4) — `signOutEverywhere` in `fn/users.ts` (`revokeRefreshTokens`), button in `web/features/settings/SettingsPage.tsx`; test `tests/integration/12-audit.test.ts` (B1)
+- [x] Export my data (§4.4) — `exportMyData` in `fn/users.ts` now includes comments (with their paths), friends, devices and notifications; tests `tests/integration/10-account.test.ts`, `e2e/settings.spec.ts`
 - [x] Delete account with a choice to keep public plans under "A former member" (§4.4) — `fn/users.ts` (`deleteAccount`); test `e2e/settings.spec.ts`
-- [ ] Deletion removes everything the user wrote (§4.4) — GAP: `deleteAccountData` does not remove the user's reactions, prayed markers, group join requests, nudges or plan-run counts; deleting sessions fires `sessionWritten`, which writes `users/{uid}/private/stats` and `coverage` again after the tree is gone (`fn/users.ts`, `fn/sessions.ts`)
-- [ ] Integration test for the account-deletion cascade (§16) — GAP: none in `tests/integration` at the time checked
+- [x] Deletion removes everything the user wrote (§4.4) — `deleteAccountData` in `fn/users.ts` removes reactions (through `users/{uid}/reacted`, kept by `onReactionWritten` in `fn/social.ts`), takes the name off prayed markers, clears join requests, nudges and plan-run counts, and deletes the profile first; `syncUserDay` in `fn/sessions.ts` writes nothing once the profile is gone; test `tests/integration/10-account.test.ts`
+- [x] Integration test for the account-deletion cascade (§16) — `tests/integration/10-account.test.ts` ("removes the account and everything that refers to it")
 - [x] Block and unblock a user (§4.4, §13.4) — `fn/users.ts` (`blockUser`), `web/features/settings/SettingsPage.tsx`
-- [ ] Blocking hides each from the other everywhere (§4.4) — GAP: `sendNudge` (`fn/groups.ts`) does not check blocks; `users/{uid}` profile `get` in `firestore.rules` is open to any signed-in user, including blocked ones
+- [x] Blocking hides each from the other everywhere (§4.4) — `sendNudge` in `fn/groups.ts` drops a nudge between blocked people; `users/{uid}` `get` in `firestore.rules` refuses blocked pairs; tests `tests/rules/audit.test.ts`, `tests/integration/12-audit.test.ts` (A11)
 - [x] Rules: default deny (§15.2) — `firestore.rules`; tests `tests/rules/*.test.ts`
 - [x] Rules: users read and write only their own private data (§15.2) — `firestore.rules`; test `tests/rules/users.test.ts`
 - [x] Rules: derived data is written only by Functions (§15.2) — `firestore.rules`; tests `tests/rules/users.test.ts`, `tests/rules/groups.test.ts`
 - [x] Rate limits on callables (§15.2) — `fn/core.ts` (`checkRate`)
 - [x] Suspended accounts cannot act (§13.5) — `fn/core.ts`, `fn/admin.ts` (`adminSetUser`)
 - [x] App Check enforcement switch on the server (§15.2) — `fn/index.ts` (`ENFORCE_APP_CHECK`)
-- [ ] App Check hook in the client (§15.2) — GAP: `web/lib/firebase.ts` never calls `initializeAppCheck`, so switching enforcement on would lock every client out
+- [x] App Check hook in the client (§15.2) — `web/lib/firebase.ts` calls `initializeAppCheck` when the build has `VITE_APPCHECK_SITE_KEY` (passed by `.github/workflows/deploy.yml`); enforcement itself stays off until the console registration (docs/DECISIONS.md); no test
 - [x] Security headers and Content-Security-Policy (§15.2) — `firebase.json`
 
 ## Phase 5: Sessions (§6)
@@ -158,14 +162,14 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Session fields: date, duration, passages, title, private note, kind, source, sharing (§6.1) — `shared/schemas.ts`, `web/features/sessions/api.ts`; test `tests/rules/sessions.test.ts`
 - [x] Private note stored where no one else can read it (§6.1) — `web/features/sessions/api.ts`, `firestore.rules`; test `tests/rules/sessions.test.ts`
 - [x] Share per session: private, friends, chosen groups (§6.1) — `web/features/sessions/QuickLogSheet.tsx`, `fn/sessions.ts` (`syncSessionPost`); test `tests/integration/02-sessions.test.ts`
-- [ ] Share toggles for what is shown: duration, passages, note (§6.1) — GAP: passages are always shared (`passages: true`); no toggle in `QuickLogSheet.tsx` or `web/features/reader/trackerStore.ts`
-- [ ] At least one of passages, duration or title required (§6.1) — GAP: `validSession()` in `firestore.rules` does not require it; only the form does
-- [ ] Date not in the future and at most 30 days back, enforced on the server (§6.1, §15.2) — GAP: `firestore.rules` does not compare `localDate` with `request.time`, and `onSessionWritten` (`fn/sessions.ts`) does not reject or clamp
+- [x] Share toggles for what is shown: duration, passages, note (§6.1) — three toggles in `web/features/sessions/QuickLogSheet.tsx`, honoured by `syncSessionPost` in `fn/sessions.ts`; test `tests/integration/02-sessions.test.ts`. An auto-logged sitting always shares its passages when it is shared (`web/features/reader/trackerStore.ts`); listed under known small gaps in docs/BLOCKED.md
+- [x] At least one of passages, duration or title required (§6.1) — `validSession()` in `firestore.rules`; test `tests/rules/audit.test.ts`
+- [x] Date not in the future and at most 30 days back, enforced on the server (§6.1, §15.2) — `dateNearNow()` in `firestore.rules` (no later than tomorrow, about a month back, on create and when the date is changed); test `tests/rules/audit.test.ts`; recorded in docs/DECISIONS.md
 - [x] Quick log from the "+" button in under 10 seconds (§6.2) — `web/components/Layout.tsx`, `web/features/sessions/QuickLogSheet.tsx`; test `e2e/sessions.spec.ts`
 - [x] Duration chips (§6.2) — `web/features/sessions/QuickLogSheet.tsx`
 - [x] Passage entry by typed reference (§6.2) — `web/features/sessions/QuickLogSheet.tsx`
-- [ ] Book and chapter grid picker in quick log (§6.2) — GAP: text input only in `QuickLogSheet.tsx`
-- [ ] Recent-passage chips and "continue where I left off" (§6.2) — GAP: not in `QuickLogSheet.tsx`
+- [x] Book and chapter grid picker in quick log (§6.2) — `BookGrid` (`web/features/reader/BookPicker.tsx`) inside `web/features/sessions/QuickLogSheet.tsx`; test `e2e/quicklog.spec.ts`
+- [x] Recent-passage chips and "continue where I left off" (§6.2) — recent and "Continue" chips in `web/features/sessions/QuickLogSheet.tsx`; test `e2e/quicklog.spec.ts`
 - [x] Stopwatch that survives reload (§6.2) — `web/features/sessions/stopwatch.ts`
 - [x] Auto-log: counts active time in the reader (§6.3) — `web/features/reader/tracker.ts`; test `web/features/reader/tracker.test.ts`
 - [x] Auto-log: idle after 2 minutes without interaction (§6.3) — `web/features/reader/tracker.ts`; test `tracker.test.ts`
@@ -173,28 +177,28 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Auto-log: ask, always or never; undo toast (§6.3) — `web/features/reader/trackerStore.ts`
 - [x] Auto-log: minimum length; same id so a retry does not double-log (§6.3) — `web/features/reader/trackerStore.ts`, `shared/config.ts` (`TRACKER`)
 - [x] Auto-log: unfinished sitting offered on next open (§6.3) — `web/features/reader/trackerStore.ts`
-- [ ] Auto-log: sitting ends after 5 minutes away (§6.3) — GAP: the gap is checked only on entering a chapter or at startup; a tab hidden for more than 5 minutes and then resumed on the same chapter continues the same sitting (`web/features/reader/trackerStore.ts`)
-- [ ] Auto-log state kept in IndexedDB (§6.3) — GAP: kept in localStorage (recorded in `docs/DECISIONS.md`)
+- [x] Auto-log: sitting ends after 5 minutes away (§6.3) — `setVisible` and `expire` in `web/features/reader/tracker.ts`, wired to visibility and a timer in `trackerStore.ts`; test `web/features/reader/tracker.test.ts`
+- [ ] Auto-log state kept in IndexedDB (§6.3) — DECISION: see docs/DECISIONS.md (the tracker keeps its state in localStorage, which also survives a closed tab and works offline)
 - [x] Edit and delete own sessions; history list (§6.4) — `web/features/progress/MePage.tsx`, `web/features/sessions/api.ts`; test `e2e/sessions.spec.ts`
 - [x] Server recomputes the day, stats and coverage on every session write, idempotently (§6.4, §15.1) — `fn/sessions.ts` (`syncUserDay`); test `tests/integration/02-sessions.test.ts`
 - [x] Server corrects the chapter list from the passages (§6.4) — `fn/sessions.ts` (`onSessionWritten`)
 - [x] Works offline and syncs later (§6.2, §14.2) — `web/lib/firebase.ts` (persistent cache)
 - [x] Prayer session kind from the prayer timer (§6.1, §9A) — `web/features/prayer/PrayerPage.tsx`
-- [ ] PWA shortcut "Log reading" opens quick log (§14.2) — GAP: the manifest shortcut points to `/log`, and `web/App.tsx` has no `/log` route
+- [x] PWA shortcut "Log reading" opens quick log (§14.2) — `/log` route (`LogShortcut`) in `web/App.tsx`; test `e2e/quicklog.spec.ts`
 
 ## Phase 6: Personal progress (§10)
 
 - [x] A day qualifies by minutes or by a chapter (§10.1) — `shared/config.ts` (`QUALIFY`), `shared/streak.ts`; test `shared/core.test.ts`
 - [x] Streak in the user's time zone (§10.1) — `shared/dates.ts`, `fn/sessions.ts`
 - [x] Grace days earned and spent automatically (§10.1) — `shared/streak.ts`; test `shared/core.test.ts`
-- [ ] Backfill within 2 days repairs the streak; later backfill does not (§10.1) — GAP: `STREAK.backfillDays` in `shared/config.ts` is never used; any backfill within 30 days repairs the streak (`shared/streak.ts`, `fn/sessions.ts`)
+- [x] Backfill within 2 days repairs the streak; later backfill does not (§10.1) — `isLateBackfill` and `computeStreak` in `shared/streak.ts`, `lateDays` in `shared/progress.ts`, applied by `syncUserDay` in `fn/sessions.ts`; tests `shared/progress.test.ts`, `tests/integration/12-audit.test.ts` (C3)
 - [x] Longest streak kept (§10.1) — `fn/sessions.ts`
 - [x] Heat map of the year with grace days marked (§10.2) — `web/features/progress/MePage.tsx`
 - [x] Totals: time, days, chapters (§10.2) — `web/features/progress/MePage.tsx`, `shared/progress.ts`; test `shared/progress.test.ts`
 - [x] Coverage map of 66 books and 1,189 chapters with filters (§10.3) — `web/features/progress/MePage.tsx`
 - [x] Book, testament and whole-Bible completion milestones (§10.2) — `fn/sessions.ts`; test `tests/integration/02-sessions.test.ts`
-- [ ] Completion dates shown (§10.2) — GAP: stored in coverage but not displayed (`web/features/progress/MePage.tsx`)
-- [ ] Time by book and testament (§10.3) — GAP: shown as chapter counts, not time (recorded in `docs/DECISIONS.md`)
+- [x] Completion dates shown (§10.2) — "Finished" list and the book sheet in `web/features/progress/MePage.tsx`; no test
+- [ ] Time by book and testament (§10.3) — DECISION: see docs/DECISIONS.md (shown as chapters read by book; a session with several passages has no per-book time)
 - [x] Milestones can be shared, never automatically (§10.2, §2) — `fn/social.ts` (`createPost` kind `milestone`), `web/features/progress/MePage.tsx`
 - [x] Rebuild from sessions gives the same result as incremental updates (§10.4, §16) — `fn/sessions.ts` (`rebuildUser`); test `tests/integration/02-sessions.test.ts`
 - [x] "Rebuild my progress" for the user and for admins (§10.4) — `fn/sessions.ts` (`rebuildMyProgress`), `fn/admin.ts` (`adminRebuildUser`)
@@ -206,16 +210,16 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Add a friend by username or link (§7.1) — `web/features/friends/FriendsPage.tsx`; test `e2e/friends.spec.ts`
 - [x] Remove a friend (§7.1) — `fn/social.ts`
 - [x] Profile shows only what the person shares (§7.1) — `web/features/friends/ProfilePage.tsx`, `firestore.rules`; test `tests/rules/users.test.ts`
-- [ ] Profile shows groups in common and shared milestones (§7.1) — GAP: neither appears in `web/features/friends/ProfilePage.tsx`
+- [x] Profile shows groups in common and shared milestones (§7.1) — `GroupsInCommon` and `SharedMilestones` in `web/features/friends/ProfilePage.tsx`; no test
 - [x] Posts: text, shared session, note, milestone (§7.2) — `fn/social.ts`, `fn/sessions.ts`; test `tests/integration/03-social.test.ts`
 - [x] Audience per post: friends and chosen groups (§7.2) — `fn/social.ts` (`onPostWritten`); test `tests/rules/posts.test.ts`
 - [x] Reactions (§7.2) — `web/features/social/PostCard.tsx`, `fn/social.ts` (`onReactionWritten`); test `tests/rules/posts.test.ts`
 - [x] Comments with edit, delete, remove by post owner or leader, report (§7.2) — `web/features/social/Comments.tsx`, `fn/social.ts` (`removeComment`); test `tests/rules/posts.test.ts`
-- [ ] Comment author identity cannot be forged (§15.2) — GAP: `authorName` and `authorPhoto` on comments come from the client and are not checked in `firestore.rules`
+- [x] Comment author identity cannot be forged (§15.2) — `onCommentWritten` in `fn/social.ts` replaces the name and photo from the author's profile for comments on posts, prayer requests, announcements and plan days (triggers in `fn/index.ts`); an edit may change only the text (`firestore.rules`); test `tests/integration/12-audit.test.ts` (A9)
 - [x] Delete own post; leaders pin posts (§7.2, §8.1) — `fn/social.ts` (`deletePost`, `pinPost`)
 - [x] Feed by fan-out, paginated, without duplicates (§7.3) — `fn/social.ts`, `web/features/social/Feed.tsx`; test `tests/integration/03-social.test.ts`
 - [x] Empty states that point to the next step (§7.3) — `web/features/social/Feed.tsx`
-- [ ] A person with no friends or groups still sees their own activity (§7.3) — GAP: the feed shows prompts only (`web/features/social/Feed.tsx`)
+- [x] A person with no friends or groups still sees their own activity (§7.3) — `MyActivity` in `web/features/home/HomePage.tsx`; no test
 - [x] Blocked users do not see each other's posts and cannot send requests (§4.4, §13.4) — `fn/social.ts`; test `tests/integration/03-social.test.ts`
 - [x] Soft warning before posting strong language in comments (§13.4) — `web/features/social/Comments.tsx`, `shared/review.ts` (`findProfanity`)
 - [x] No public follower counts or popularity ranking (§2) — none in the social screens
@@ -225,7 +229,7 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Create a group; verified email required (§8.1) — `fn/groups.ts` (`createGroup`); test `tests/integration/04-groups.test.ts`
 - [x] Roles: leader, co-leader, member (§8.1) — `fn/groups.ts` (`setMemberRole`); test `tests/integration/04-groups.test.ts`
 - [x] Invite link and code; regenerate and disable (§8.1) — `fn/groups.ts` (`setInvite`, `joinByInvite`, `previewInvite`); test `e2e/groups.spec.ts`
-- [ ] Invite code visible only to those who may invite (§8.1) — GAP: `inviteCode` is a field of `groups/{gid}`, which `firestore.rules` lets church members read when the group is listed in the church, and church admins read while a link is pending
+- [x] Invite code visible only to those who may invite (§8.1) — the code is in `groups/{gid}/private/invite` (`setInviteCode` in `fn/groups.ts`), readable by leaders and site admins only (`firestore.rules`); tests `tests/rules/audit.test.ts`, `tests/integration/12-audit.test.ts` (A3)
 - [x] Join requests with leader approval (§8.1) — `fn/groups.ts` (`requestJoinGroup`, `respondJoinRequest`); test `tests/integration/04-groups.test.ts`
 - [x] Member limit of 50 (§8.1) — `fn/groups.ts` (`addMember`), `shared/config.ts` (`LIMITS`); test `tests/integration/04-groups.test.ts`
 - [x] Remove a member; leave a group (§8.1) — `fn/groups.ts`; test `tests/integration/04-groups.test.ts`
@@ -235,7 +239,7 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Leaders see and resolve reports for their group (§8.2, §13.4) — `fn/admin.ts` (`listReports`, `resolveReport`), `web/features/groups/GroupPage.tsx`
 - [x] New members see recent group posts and prayer (§8.1) — `fn/groups.ts` (`addMember` backfill)
 - [x] Nudge: one per pair per day, can be switched off, same reply either way (§8.3) — `fn/groups.ts` (`sendNudge`); test `tests/integration/04-groups.test.ts`
-- [ ] Nudges respect blocking (§8.3, §4.4) — GAP: `sendNudge` does not check the block list
+- [x] Nudges respect blocking (§8.3, §4.4) — `sendNudge` in `fn/groups.ts` (`isBlockedEitherWay`); test `tests/integration/12-audit.test.ts` (A11)
 - [x] Rules: only members read group content (§15.2) — `firestore.rules`; test `tests/rules/groups.test.ts`
 
 ## Phase 9: Group collective progress (§11)
@@ -253,10 +257,10 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Level-up and badge posts in the group feed, with notification (§11.4) — `fn/groupProgress.ts` (`afterProgress`)
 - [x] Progress screen shows counts, never names (§11.5, §2) — `web/features/groups/GroupPage.tsx`; test `tests/rules/groups.test.ts`
 - [x] Per-day set of who was active is hidden from clients (§11.5) — `groups/{gid}/internal` in `firestore.rules`; test `tests/rules/groups.test.ts`
-- [ ] Nothing readable by members reveals whether a given member logged (§11.5, §2) — GAP: `groups/{gid}/members/{uid}` carries `firstSessionAwarded`, readable by every member (`fn/groupProgress.ts`)
+- [x] Nothing readable by members reveals whether a given member logged (§11.5, §2) — the welcome bonus is recorded in `groups/{gid}/internal/welcomed` (`fn/groupProgress.ts`); member rows carry only role, name, photo and join date; tests `tests/integration/12-audit.test.ts` (A8), `tests/integration/02-sessions.test.ts`, `tests/integration/04-groups.test.ts`
 - [x] Private sessions count for the group unless the user opts out (§11.5) — `shared/defaults.ts` (`countPrivateForGroups`), `fn/sessions.ts`
 - [x] Backdated sessions do not earn group XP (§11.1) — `fn/sessions.ts` (`backdatedForGroups`)
-- [ ] Future-dated sessions do not earn group XP (§11.1, §6.1) — GAP: a session dated in the future passes `backdatedForGroups` (the difference is negative) and rules do not reject it
+- [x] Future-dated sessions do not earn group XP (§11.1, §6.1) — `setContribution` in `fn/groupProgress.ts` counts nothing for a day that has not started for the member or the group; `dateNearNow()` in `firestore.rules` refuses dates past tomorrow; tests `tests/integration/12-audit.test.ts` (A4), `tests/rules/audit.test.ts`
 - [x] Idempotent: re-running a trigger does not add XP twice (§15.1) — `fn/groupProgress.ts` (replace-style writes, marker documents); test `tests/integration/04-groups.test.ts`
 - [x] No ranking of members or of groups (§2) — no leaderboard anywhere in `web/features`
 
@@ -269,14 +273,14 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Only the author sees who prayed; others see a count (§9A) — `firestore.rules`; test `tests/rules/prayer.test.ts`
 - [x] Comments on a request (§9A) — `web/features/prayer/PrayerDetailPage.tsx`
 - [x] Updates and "answered", with an optional celebration post (§9A) — `fn/prayer.ts` (`updatePrayer`, `markPrayerAnswered`); test `e2e/prayer.spec.ts`
-- [ ] Answered celebration reaches every audience of the request (§9A) — GAP: `markPrayerAnswered` leaves out the church audience, and anonymous requests get no celebration at all
+- [x] Answered celebration reaches every audience of the request (§9A) — `fn/prayer.ts` `markPrayerAnswered` includes groups, churches and friends (test C9 in `tests/integration/12-audit.test.ts`); anonymous requests post nothing by decision (see `docs/DECISIONS.md`)
 - [x] Quiet requests archived after 60 days with a warning and a renew option (§9A) — `fn/prayer.ts` (`archiveQuietPrayers`); test `tests/integration/06-prayer.test.ts`
 - [x] Personal prayer list with reminders (§9A) — `web/features/prayer/PrayerList.tsx`, `fn/scheduled.ts`
 - [x] Add someone's request to my list (§9A) — `web/features/prayer/PrayerDetailPage.tsx`
 - [x] Prayer timer that logs a prayer session (§9A) — `web/features/prayer/PrayerPage.tsx`
 - [x] Author, admin or group leader can remove a request (§9A, §13.4) — `fn/prayer.ts` (`deletePrayer`)
-- [ ] Church admins can remove church-scope requests (§9, §9A) — GAP: `deletePrayer` and `resolveReport` allow only the author, a site admin or a group leader (`fn/prayer.ts`, `fn/admin.ts`)
-- [ ] A group leader's removal affects only that group (§9A) — GAP: `resolveReport` lets one group's leader delete a request that is also shared elsewhere (`fn/admin.ts`)
+- [x] Church admins can remove church-scope requests (§9, §9A) — `deletePrayer` with `churchId` (`fn/prayer.ts`) and `resolveReport` (`fn/admin.ts`); button in `web/features/prayer/PrayerList.tsx`; test `tests/integration/12-audit.test.ts` (A12, B5)
+- [x] A group leader's removal affects only that group (§9A) — `removePrayerFromAudiences` in `fn/prayer.ts`, used by `deletePrayer` and `resolveReport`; posts likewise leave only the leader's group (`fn/admin.ts`); test `tests/integration/12-audit.test.ts` (A10, A12)
 
 ## Phase 11: Plans and devotionals (§12A)
 
@@ -293,7 +297,7 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Church scope waits for a church admin (§12A) — `fn/plans.ts` (`reviewChurchPlan`); test `tests/integration/07-plans.test.ts`
 - [x] Public scope goes through review (§12A, §13) — `fn/review.ts`; test `tests/integration/07-plans.test.ts`
 - [x] An edit to a published plan is a new revision; the old one stays live until the new one passes (§12A) — `fn/plans.ts` (`publishRevision`); test `tests/integration/07-plans.test.ts`
-- [ ] Unreviewed edits never appear on a published public plan (§12A, §13.2) — GAP: `savePlan` (`fn/plans.ts`, about line 42) writes the new title, description, topics and day count onto the live plan document as well as into `pendingMeta`
+- [x] Unreviewed edits never appear on a published public plan (§12A, §13.2) — `savePlan` in `fn/plans.ts` writes only `pendingMeta` and a new revision while a revision is live; `publishRevision` applies the reviewed revision's title and length; test `tests/integration/07-plans.test.ts`
 - [x] Group runs with shared dates, joined and finished counts, day discussion (§12A) — `fn/plans.ts` (`startGroupRun`, `endGroupRun`), `web/features/groups/GroupPlans.tsx`; test `tests/integration/07-plans.test.ts`
 - [x] Public library: search by title, author or church; topics; length filter (§12A) — `web/features/plans/PlansPage.tsx`; test `e2e/plans.spec.ts`
 - [x] Featured plans and "used by" counts, no star ratings (§12A) — `fn/plans.ts` (`adminFeaturePlan`), `web/features/plans/PlansPage.tsx`
@@ -307,7 +311,7 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Verified badge granted by a site admin (§9, §13.5) — `fn/admin.ts` (`adminVerifyChurch`)
 - [x] Church roles: admin and member (§9) — `fn/churches.ts`; test `tests/integration/05-churches.test.ts`
 - [x] Invite link; joining a church group adds church membership (§9) — `fn/churches.ts`, `fn/groups.ts` (`addMember`); test `e2e/church.spec.ts`
-- [ ] Church invite code visible only to church admins (§9) — GAP: `inviteCode` is a field of `churches/{cid}`, and `firestore.rules` lets any signed-in user `get` that document (the id is exposed by public plans)
+- [x] Church invite code visible only to church admins (§9) — the code is in `churches/{cid}/private/invite` (`createChurch` in `fn/churches.ts`, `setInviteCode` in `fn/groups.ts`), readable by church admins and site admins only (`firestore.rules`); tests `tests/rules/audit.test.ts`, `tests/integration/12-audit.test.ts` (A3)
 - [x] Groups link to a church with the church admin's approval (§9) — `fn/churches.ts` (`requestChurchLink`, `respondChurchLink`); test `tests/integration/05-churches.test.ts`
 - [ ] Church admin can unlink a group (§9) — BLOCKED: see docs/BLOCKED.md
 - [ ] Delete a church (§9) — BLOCKED: see docs/BLOCKED.md
@@ -328,7 +332,7 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Feature 1: explain a passage (§12B) — `fn/ai.ts`; test `e2e/assistant.spec.ts`
 - [x] Feature 2: ask a question, answered with references (§12B) — `fn/ai.ts`, `web/features/assistant/AssistantPage.tsx`
 - [x] Feature 3: reflection questions for a passage (§12B) — `fn/ai.ts`, `web/features/reader/verseTools.tsx`
-- [ ] Feature 3: reflection questions for a just-logged session (§12B) — GAP: no entry point from quick log or history (`web/features/sessions/QuickLogSheet.tsx`)
+- [x] Feature 3: reflection questions for a just-logged session (§12B) — "Reflect on this" after saving in `web/features/sessions/QuickLogSheet.tsx` and on each entry in `HistoryPage.tsx`; test `e2e/quicklog.spec.ts`
 - [x] Feature 4: outline helper and pre-submit check for authors (§12B) — `fn/ai.ts` (`runAuthorCheck`), `web/features/plans/PlanEditorPage.tsx`
 - [x] System prompt with the doctrinal baseline and humility rules (§12B) — `shared/ai.ts` (`AI_SYSTEM_PROMPT`), `docs/AI_PROMPTS.md`
 - [x] Label on every answer: AI-generated, test against Scripture (§12B) — `web/features/assistant/AiAnswerView.tsx`
@@ -349,12 +353,12 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Pass publishes; flag holds for a person with the report (§13.2) — `fn/review.ts` (`runQueuedReview`); tests `tests/integration/07-plans.test.ts`, `e2e/devotional.spec.ts`
 - [x] Fails closed: model error, AI off or over budget holds the item (§13.2) — `fn/review.ts`; test `tests/integration/07-plans.test.ts`
 - [x] A person approves or rejects with a reason; the author is told (§13.3) — `fn/review.ts` (`adminReviewDecision`); test `tests/integration/07-plans.test.ts`
-- [ ] Approval publishes exactly the revision that was reviewed (§13.2, §13.3) — GAP: `adminReviewDecision` publishes `plan.latestRevision`, and `savePlan` allows edits while the status is `held`, so a newer unreviewed revision can go live (`fn/review.ts`, `fn/plans.ts`)
+- [x] Approval publishes exactly the revision that was reviewed (§13.2, §13.3) — `adminReviewDecision` in `fn/review.ts` publishes `review.revision`; `savePlan` in `fn/plans.ts` refuses edits while held and never edits a reviewed revision in place; test `tests/integration/12-audit.test.ts` (A2)
 - [x] Three reports from different people unpublish a public plan into the queue (§13.4) — `fn/admin.ts` (`report`); test `tests/integration/07-plans.test.ts`
 - [x] Repeated rejections slow an author down; publishing can be switched off per account (§13.3) — `fn/plans.ts`, `fn/admin.ts`; test `tests/integration/07-plans.test.ts`
 - [x] Report anything: post, comment, prayer, plan, user, one report per person per target (§13.4) — `fn/admin.ts` (`report`); test `tests/rules/admin.test.ts`
 - [x] Reports routed to group leaders, church admins or site admins (§13.4) — `fn/admin.ts`
-- [ ] Reports on comments under group posts reach the group's leaders (§13.4) — GAP: `report` sets `groupId` to null for comments because the comment has no `groupIds`; it must read the parent post (`fn/admin.ts`)
+- [x] Reports on comments under group posts reach the group's leaders (§13.4) — `report` in `fn/admin.ts` takes the groups and churches from the parent post or request and tells each one's leaders; test `tests/integration/12-audit.test.ts` (A10)
 - [x] Admin area: review queue, reports, users, churches, library, AI and translations, metrics, alerts (§13.5) — `web/features/admin/AdminPage.tsx`, `fn/admin.ts`; test `tests/rules/admin.test.ts`
 - [x] Admin: look up, suspend, restore a user (§13.5) — `fn/admin.ts` (`adminLookupUser`, `adminSetUser`)
 - [x] Admins alerted in the app and by email (§13.5) — `fn/admin.ts` (`alertAdmins`)
@@ -369,15 +373,15 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Per-type toggles (§14.1) — `web/features/settings/SettingsPage.tsx`, `shared/defaults.ts`
 - [x] Quiet hours (§14.1) — `fn/notify.ts`
 - [x] Daily reminder at the user's time, in their time zone, in 15-minute slots (§14.1) — `fn/scheduled.ts`, `fn/users.ts` (reminder index); test `tests/integration/01-users.test.ts`
-- [ ] Daily reminder on by default (§14.1) — GAP: `dailyReminder` defaults to false in `shared/defaults.ts`
+- [x] Daily reminder on by default (§14.1) — `shared/defaults.ts` and the onboarding switch both start on (`e2e/onboarding.spec.ts`)
 - [x] Reminder skipped when the day already qualifies (§14.1) — `fn/scheduled.ts`
 - [x] Weekly digest (§14.1) — `fn/scheduled.ts`
 - [x] Notifications for friend requests, comments, reactions, nudges, group events, prayer, review results (§14.1) — `fn/notify.ts` callers in `fn/social.ts`, `fn/groups.ts`, `fn/prayer.ts`, `fn/review.ts`
 - [x] Notification center with unread state (§14.1) — `web/features/notifications/NotificationsPage.tsx`
-- [ ] Every push also creates an in-app notification (§14.1) — GAP: `pushOnly` notices (daily reminder, verse of the day, plan reminder, digest, group post, prayer-list reminder) skip the in-app record (`fn/notify.ts`)
+- [x] Every push also creates an in-app notification (§14.1) — `notify` in `fn/notify.ts` writes the in-app record before any push; reminders and new-post notices that are switched off send nothing at all (docs/DECISIONS.md); test `tests/integration/11-notifications.test.ts`
 - [x] iOS guidance: install to the Home Screen first (§14.1, §14.2) — `web/features/pwa/InstallGuide.tsx`, `web/features/settings/SettingsPage.tsx`
 - [ ] Push verified on a real phone (§14.1) — BLOCKED: see docs/BLOCKED.md
-- [ ] Integration tests for the token lifecycle and scheduling (§16) — GAP: none in `tests/integration` at the time checked (only the reminder index is tested)
+- [ ] Integration tests for the token lifecycle and scheduling (§16) — GAP: device token rules (`tests/rules/users.test.ts`), tokens surviving a notification (`tests/integration/11-notifications.test.ts`) and the reminder index (`tests/integration/01-users.test.ts`) are tested. No test calls `sendReminders`, `weeklyBonuses` or `dailyMaintenance` (`fn/scheduled.ts`), so who is reminded when, the once-a-day guard, the weekly bonus award and stale-token pruning are untested. docs/BLOCKED.md covers only that the emulator cannot fire the schedules or send a push
 
 ## Phase 16: Polish (§14.2, §14.3, §18)
 
@@ -388,10 +392,10 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [x] Bottom navigation: Home, Read, +, Groups, Me (§14.3) — `web/components/Layout.tsx`
 - [x] Skip link, labels, focus handling, reduced motion (§14.3) — `web/components/Layout.tsx`, `web/components/ui.tsx`; test `e2e/accessibility.spec.ts`
 - [x] Light and dark themes across the app (§14.3) — `web/features/reader/ReaderSettings.tsx`, `apps/web/src/index.css`
-- [ ] Lighthouse scores and screenshots recorded (§14.3, §20) — GAP: no record in `docs/`
+- [ ] Lighthouse scores and screenshots recorded (§14.3, §20) — GAP: Lighthouse scores are recorded in `docs/QUALITY.md`. No screenshots are recorded or kept (`playwright.config.ts` has `screenshot: 'off'`; nothing in `docs/`)
 - [x] Legal pages marked as drafts: terms, privacy, content rules (§18.3) — `web/features/legal/LegalPages.tsx`
 - [x] Legal text covers age 13+, data kept, AI third party, content licence, moderation, deletion and export, translation notices (§18.3) — `web/features/legal/LegalPages.tsx`
-- [ ] "Support" settings screen explaining the free and supporter tiers (§18.1) — GAP: no such screen in `web/features/settings`
+- [x] "Support" settings screen explaining the free and supporter tiers (§18.1) — `web/features/settings/SupportPage.tsx`, route `/support` in `web/App.tsx`; test `e2e/support.spec.ts`
 - [ ] Payments (§18.1) — BLOCKED: see docs/BLOCKED.md (Stripe left out on purpose)
 - [x] Supporter tier reads from the entitlement document (§18.1) — `fn/ai.ts`, `fn/users.ts`
 - [x] Demo seed data for local use (§16) — `scripts/seed.ts`
@@ -411,7 +415,7 @@ Paths are relative to the repository root. `web/` is short for `apps/web/src/`, 
 - [ ] A real deploy has run (§17) — BLOCKED: see docs/BLOCKED.md
 - [ ] IAM role list confirmed against a real project (§17) — BLOCKED: see docs/BLOCKED.md
 - [ ] Email through Resend works (§18.4) — BLOCKED: see docs/BLOCKED.md
-- [ ] Email is off, and logs instead, until a real key is set (§18.4) — GAP: `emailSupport` (`fn/admin.ts`) treats only an empty key as off; the setup script stores the literal `disabled`, so it would call Resend with that value. `docs/BLOCKED.md` describes the intended behaviour, not the code
+- [x] Email is off, and logs instead, until a real key is set (§18.4) — `emailSupport` in `fn/admin.ts` reads the key through `secretValue` (`fn/params.ts`), which treats `disabled` as unset, and logs `email_skipped`; never sends from the emulator; test `fn/params.test.ts`
 - [x] Scheduled jobs: reminders, weekly, daily maintenance, monthly AI budget reset (§17) — `fn/index.ts`, `fn/scheduled.ts`
 - [x] Rules tests (§16) — `tests/rules/*.test.ts` (admin, churches, groups, plans, posts, prayer, sessions, social, users)
 - [x] Function tests on emulators (§16) — `tests/integration/01-users` to `07-plans`

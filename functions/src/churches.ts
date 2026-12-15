@@ -147,7 +147,7 @@ action('respondChurchLink', z.object({ churchId: idSchema, groupId: idSchema, ac
   await notify(group.ownerUid, { type: 'church_link', title: group.name, body: d.accept ? 'Your group is now linked to the church.' : 'The church did not link your group.', link: `/groups/${d.groupId}` });
 });
 
-action('postAnnouncement', z.object({ churchId: idSchema, text: z.string().trim().min(1).max(LIMITS.postTextMax) }), { rate: [20, 86400] }, async (ctx, d) => {
+action('postAnnouncement', z.object({ churchId: idSchema, text: z.string().trim().min(1).max(LIMITS.postTextMax) }), { verified: true, rate: [20, 86400] }, async (ctx, d) => {
   await requireChurchAdmin(ctx, d.churchId);
   const p = (await getProfile(ctx.uid))!;
   const church = (await db.doc(`churches/${d.churchId}`).get()).data() as Church;

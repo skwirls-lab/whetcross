@@ -189,7 +189,7 @@ function AccountSection() {
     <section>
       <SectionTitle>Account</SectionTitle>
       <Card className="space-y-3">
-        <p className="text-sm text-muted">Signed in as <span className="font-medium text-ink">{user.email}</span>{ent?.tier === 'supporter' ? ' · Supporter 💛' : ''}</p>
+        <p className="text-sm text-muted [overflow-wrap:anywhere]">Signed in as <span className="font-medium text-ink">{user.email}</span>{ent?.tier === 'supporter' ? ' · Supporter 💛' : ''}</p>
         {!user.emailVerified && (
           <div className="rounded-xl bg-accent-soft p-3 text-sm text-ink">
             Verify your email to share, join groups, and write plans.
