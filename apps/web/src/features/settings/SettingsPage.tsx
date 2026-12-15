@@ -90,7 +90,7 @@ function NotificationsSection() {
           <Toggle label="Daily reminder" description="A gentle invitation, skipped when you have already read." checked={n.dailyReminder} onChange={(dailyReminder) => set({ dailyReminder })} />
           <div className="flex items-center justify-between gap-4 py-2">
             <label htmlFor="reminder-time" className="text-[15px] text-ink">Reminder time</label>
-            <Input id="reminder-time" type="time" step={900} className="w-36" value={timeValue(n.reminderMinutes)} onChange={(e) => e.target.value && set({ reminderMinutes: Math.round(toMinutes(e.target.value) / 15) * 15 % 1440 })} />
+            <Input id="reminder-time" type="time" step={900} className="!w-36" value={timeValue(n.reminderMinutes)} onChange={(e) => e.target.value && set({ reminderMinutes: Math.round(toMinutes(e.target.value) / 15) * 15 % 1440 })} />
           </div>
           <Toggle label="Plan reminders" description="Today’s reading for plans you are doing." checked={n.planReminder} onChange={(planReminder) => set({ planReminder })} />
           <Toggle label="Verse of the day" checked={n.verseOfDay} onChange={(verseOfDay) => set({ verseOfDay })} />
@@ -107,9 +107,9 @@ function NotificationsSection() {
           {quiet && (
             <div className="flex items-center gap-3 py-2">
               <label className="text-sm text-muted" htmlFor="quiet-from">From</label>
-              <Input id="quiet-from" type="time" className="w-32" value={timeValue(n.quietStart!)} onChange={(e) => e.target.value && set({ quietStart: toMinutes(e.target.value) })} />
+              <Input id="quiet-from" type="time" className="!w-32" value={timeValue(n.quietStart!)} onChange={(e) => e.target.value && set({ quietStart: toMinutes(e.target.value) })} />
               <label className="text-sm text-muted" htmlFor="quiet-to">to</label>
-              <Input id="quiet-to" type="time" className="w-32" value={timeValue(n.quietEnd!)} onChange={(e) => e.target.value && set({ quietEnd: toMinutes(e.target.value) })} />
+              <Input id="quiet-to" type="time" className="!w-32" value={timeValue(n.quietEnd!)} onChange={(e) => e.target.value && set({ quietEnd: toMinutes(e.target.value) })} />
             </div>
           )}
         </div>

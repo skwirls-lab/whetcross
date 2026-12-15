@@ -38,6 +38,7 @@ export const useSession = create<SessionState>(() => ({
 }));
 
 let unsub: (() => void)[] = [];
+const syncing = new Set<string>();
 
 export function startSession() {
   onIdTokenChanged(auth, async (user) => {
@@ -66,12 +67,18 @@ export function startSession() {
     );
     // Keep this device's push token fresh if notifications were turned on here.
     void import('./push').then((m) => m.refreshPush(user.uid)).catch(() => {});
-    // Picks up the admin claim for configured admin emails; harmless for everyone else.
-    if (token && token.claims.admin !== true && !sessionStorage.getItem('claimsSynced')) {
-      sessionStorage.setItem('claimsSynced', '1');
+    // Picks up the admin claim for configured admin emails; harmless for everyone else. Remembered per account
+    // and only once it has finished, so a reload mid-way or a second account in the same tab still gets checked.
+    const syncKey = `claimsSynced:${user.uid}`;
+    if (token && token.claims.admin !== true && !sessionStorage.getItem(syncKey) && !syncing.has(user.uid)) {
+      syncing.add(user.uid);
       call<void, { changed: boolean }>('syncClaims')
-        .then((r) => (r.changed ? user.getIdToken(true) : undefined))
-        .catch(() => {});
+        .then(async (r) => {
+          if (r.changed) await user.getIdToken(true);
+          sessionStorage.setItem(syncKey, '1');
+        })
+        .catch(() => {})
+        .finally(() => syncing.delete(user.uid));
     }
   });
 }

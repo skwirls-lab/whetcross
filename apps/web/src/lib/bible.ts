@@ -14,14 +14,28 @@ const BASE = `/bible/${__BIBLE_VERSION__}`;
 export const BIBLE_CACHE = `bible-${__BIBLE_VERSION__}`;
 const memory = new Map<string, Promise<BookContent>>();
 
+function keepForOffline(url: string, res: Response) {
+  if (typeof caches === 'undefined') return;
+  void caches
+    .open(BIBLE_CACHE)
+    .then(async (cache) => {
+      if (!(await cache.match(url))) await cache.put(url, res);
+    })
+    .catch(() => {});
+}
+
 function localProvider(t: { id: string; name: string; copyright: string; bytes: number }): TranslationProvider {
   return {
     id: t.id,
     kind: 'local',
     meta: { id: t.id, name: t.name, copyright: t.copyright, kind: 'local', offlineAllowed: true, bytes: t.bytes },
     async getBook(book) {
-      const res = await fetch(`${BASE}/${t.id}/${book}.json`);
+      const url = `${BASE}/${t.id}/${book}.json`;
+      const res = await fetch(url);
       if (!res.ok) throw new Error(`Could not load ${book} (${t.id})`);
+      // Keep every opened book for offline reading. The service worker does this for requests it handles, but
+      // it does not control the page on a first visit, so the copy is saved here as well.
+      keepForOffline(url, res.clone());
       return (await res.json()) as BookContent;
     },
   };

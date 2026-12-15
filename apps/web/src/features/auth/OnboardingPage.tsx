@@ -36,7 +36,8 @@ export default function OnboardingPage() {
 
   if (user === undefined || (user && profile === undefined)) return null;
   if (!user) return <Navigate to="/signin" replace />;
-  if (profile && !done) return <Navigate to="/" replace />;
+  // While the account is being created the profile appears before the call returns; stay for the last step.
+  if (profile && !done && !busy) return <Navigate to="/" replace />;
 
   const nameError = displayName && !displayNameSchema.safeParse(displayName).success ? 'Enter a name up to 40 characters.' : '';
   const userError = username && !usernameSchema.safeParse(username).success ? '3–20 letters, numbers, or underscores.' : '';

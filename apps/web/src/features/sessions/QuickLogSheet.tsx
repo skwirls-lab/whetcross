@@ -216,7 +216,7 @@ export function QuickLogSheet() {
           {(id) => (
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <Input id={id} inputMode="numeric" className="w-24" value={f.minutes} placeholder="min" onChange={(e) => set({ minutes: e.target.value.replace(/[^\d.]/g, '').slice(0, 4) })} />
+                <Input id={id} inputMode="numeric" className="!w-24 shrink-0" value={f.minutes} placeholder="min" onChange={(e) => set({ minutes: e.target.value.replace(/[^\d.]/g, '').slice(0, 4) })} />
                 <div className="flex flex-1 gap-1.5 overflow-x-auto pb-1">
                   {QUICK_MINUTES.map((m) => (
                     <Chip key={m} active={f.minutes === String(m)} onClick={() => set({ minutes: String(m) })} aria-label={`${m} minutes`}>

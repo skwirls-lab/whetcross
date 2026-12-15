@@ -183,7 +183,7 @@ function BrowseTab() {
       <p className="mb-3 text-sm text-muted">Plans and devotionals written by others and reviewed before they are listed.</p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by title, author, or church" aria-label="Search the public library" />
-        <Select aria-label="Length" className="sm:w-48" value={length} onChange={(e) => setLength(e.target.value as typeof length)}>
+        <Select aria-label="Length" className="sm:!w-48" value={length} onChange={(e) => setLength(e.target.value as typeof length)}>
           {LENGTHS.map((l) => (
             <option key={l.id} value={l.id}>{l.label}</option>
           ))}
