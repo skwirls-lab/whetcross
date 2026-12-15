@@ -36,8 +36,8 @@ Lines closed then name the code and the test that covers them; the lines still m
 | 12 | Churches | done with gaps | Fields, verification, roles, invite, link approval, directory, announcements, dashboard. Deleting a church and unlinking by the church admin are listed in BLOCKED. |
 | 13 | AI assistant | done with gaps | Callable, structured output, reference validation, limits, budget guard, threads, outline helper, reflection questions from a logged session. Real model calls are BLOCKED. |
 | 14 | Moderation | done | Baseline, mechanical checks, AI review, fail closed, admin area, reports routed to every group and church concerned. Approval publishes the reviewed revision. |
-| 15 | Notifications | done with gaps | Per-type settings, quiet hours, device tokens, reminders, notification center. The daily reminder starts on in onboarding; the reminder job and token pruning have no tests; push on a real phone is BLOCKED. |
-| 16 | Polish | done with gaps | PWA manifest, offline, update banner, accessibility smoke test, legal drafts, Support screen, Lighthouse record. Screenshots not recorded; payments left out (BLOCKED). |
+| 15 | Notifications | done with gaps | Per-type settings, quiet hours, device tokens, reminders, notification center. The daily reminder starts on in onboarding; the reminder job and token pruning are tested; push on a real phone is BLOCKED. |
+| 16 | Polish | done with gaps | PWA manifest, offline, update banner, accessibility smoke test, legal drafts, Support screen, Lighthouse record. Screenshots in `docs/screenshots`; payments left out (BLOCKED). |
 | 17 | Deployment | done with gaps | firebase.json, CI, keyless deploy workflow, Cloud Shell guide with troubleshooting, client App Check hook, email off while the key is the placeholder. Real deploy, IAM confirmation and real email are BLOCKED. |
 | 18 | Final audit | done | Ledger re-checked, independent review done and its findings fixed, scheduled jobs tested, final report written. |
 
