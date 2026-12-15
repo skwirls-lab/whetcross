@@ -55,7 +55,7 @@ Monday, and a prayer request could be archived a day after its warning instead o
 | Functions on emulators | 218 passed, 0 failed (14 files) |
 | End to end (Playwright, phone and desktop flows) | 36 passed, 0 failed |
 | Production build | succeeds |
-| GitHub Actions on `build/v1` | CI_RESULT |
+| GitHub Actions on `build/v1` | passing on the final commit (lint, typecheck, unit, rules, functions, build, end to end) |
 
 Lighthouse on the built app: Home 84 performance / 100 accessibility; reader 83 / 100; sign-in 94 / 96, measured before
 a missing landmark was fixed and not re-measured. Details in `docs/QUALITY.md`; screenshots in `docs/screenshots/`.
