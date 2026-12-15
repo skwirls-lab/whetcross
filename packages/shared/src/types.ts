@@ -283,6 +283,7 @@ export interface GroupMember {
   username: string;
   photoURL: string | null;
   joinedAt: Ts;
+  firstSessionAwarded?: boolean;
 }
 
 /** groups/{gid}/days/{date} — collective numbers only. */
@@ -333,7 +334,8 @@ export interface ChurchMember {
 // ----- prayer -----
 
 export interface PrayerRequest extends Audience {
-  authorUid: string;
+  /** Null when posted anonymously; the real author is kept in prayerRequests/{id}/private/author. */
+  authorUid: string | null;
   authorName: string;
   authorPhoto: string | null;
   /** When true, members see "Someone in this group"; leaders and admins can still see the author. */
@@ -393,6 +395,8 @@ export interface Plan {
   /** Revision currently shown to readers, and the newest one (which may be in review). */
   liveRevision: number | null;
   latestRevision: number;
+  /** True while a reviewed revision is visible in the public library. */
+  listed: boolean;
   featured: boolean;
   usedBy: number;
   reportCount: number;
@@ -466,7 +470,7 @@ export interface Report {
 }
 
 export interface AdminQueueItem {
-  kind: 'review' | 'report' | 'alert';
+  kind: 'review' | 'report' | 'alert' | 'unpublished';
   title: string;
   detail: string;
   path: string | null;

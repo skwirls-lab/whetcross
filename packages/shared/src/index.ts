@@ -12,3 +12,7 @@ export * from './schemas';
 export * from './defaults';
 export * from './votd';
 export * from './progress';
+export * from './badges';
+export * from './plans/builtin';
+export * from './ai';
+export * from './review';

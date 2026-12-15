@@ -56,7 +56,7 @@ action(
       tx.set(db.doc(`users/${ctx.uid}/private/settings`), { ...settings, ageConfirmedAt: now(), termsAcceptedAt: now() });
       tx.set(db.doc(`users/${ctx.uid}/private/entitlement`), { tier: 'free', source: 'default', expiresAt: null });
       tx.set(db.doc(`users/${ctx.uid}/private/memberIndex`), { groupIds: [], churchIds: [], friendCount: 0 });
-      tx.set(db.doc('config/counters'), { users: FieldValue.increment(1) }, { merge: true });
+      tx.set(db.doc('adminData/counters'), { users: FieldValue.increment(1) }, { merge: true });
     });
     return { ok: true };
   },
@@ -69,6 +69,7 @@ action('syncClaims', z.object({}), { onboarded: false, rate: [30, 3600] }, async
   if (should === ctx.admin) return { changed: false };
   const user = await auth.getUser(ctx.uid);
   await auth.setCustomUserClaims(ctx.uid, { ...(user.customClaims ?? {}), admin: should });
+  await db.doc('adminData/admins').set({ uids: should ? FieldValue.arrayUnion(ctx.uid) : FieldValue.arrayRemove(ctx.uid) }, { merge: true });
   return { changed: true };
 });
 
@@ -203,7 +204,7 @@ export async function deleteAccountData(uid: string, keepPublicPlans: boolean) {
   if (profile) await db.doc(`usernames/${profile.usernameLower}`).delete();
   await deleteTree(db.doc(`users/${uid}`));
   await auth.deleteUser(uid).catch(() => {});
-  await db.doc('config/counters').set({ users: FieldValue.increment(-1) }, { merge: true });
+  await db.doc('adminData/counters').set({ users: FieldValue.increment(-1) }, { merge: true });
 }
 
 action('deleteAccount', z.object({ confirm: z.literal('DELETE'), keepPublicPlans: z.boolean().default(false) }), { onboarded: false, rate: [3, 3600] }, async (ctx, d) => {

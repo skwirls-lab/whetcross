@@ -1,0 +1,137 @@
+/** Everything that follows from a session being created, edited, or deleted (§6.4). */
+import { z } from 'zod';
+import { XP, applyDay, book, chaptersForPassages, diffDays, emptyCoverage, emptyStats, isBookId, isLocalDate, isQualifying, localMinutes, milestonesFor, summarizeDay, toLocalDate, type DaySession, type Session, type UserCoverage, type UserDay, type UserStats } from '@app/shared';
+import { action, db, deleteQuery, getMemberIndex, getProfile, getSettings, now } from './core';
+import { setContribution, type Contribution } from './groupProgress';
+
+type SessionDoc = Session & { id: string };
+
+function hourOf(s: Session, tz: string): number {
+  const t = s.startedAt ?? s.createdAt;
+  return t ? Math.floor(localMinutes(t.toDate(), tz) / 60) : 12;
+}
+
+/** Sessions dated more than two days before they were logged earn nothing for groups (§11.1). */
+function backdatedForGroups(s: Session, tz: string): boolean {
+  const created = s.createdAt ? toLocalDate(s.createdAt.toDate(), tz) : s.localDate;
+  return diffDays(s.localDate, created) > XP.backdateDays;
+}
+
+/**
+ * Recomputes one user's totals for one calendar day from that day's sessions, then updates stats, coverage,
+ * milestones, and each group's collective progress. Replaces rather than increments, so it is idempotent.
+ */
+export async function syncUserDay(uid: string, date: string): Promise<void> {
+  if (!isLocalDate(date)) return;
+  const settings = await getSettings(uid);
+  const tz = settings.timeZone;
+  const today = toLocalDate(new Date(), tz);
+  const statsRef = db.doc(`users/${uid}/private/stats`);
+  const covRef = db.doc(`users/${uid}/private/coverage`);
+  const dayRef = db.doc(`users/${uid}/days/${date}`);
+  const q = db.collection('sessions').where('uid', '==', uid).where('localDate', '==', date);
+
+  const out = await db.runTransaction(async (tx) => {
+    const [sessSnap, statsSnap, covSnap, daySnap] = await Promise.all([tx.get(q), tx.get(statsRef), tx.get(covRef), tx.get(dayRef)]);
+    const sessions = sessSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Session) }));
+    const after = summarizeDay(date, sessions.map((s): DaySession => ({ type: s.type, durationSec: s.durationSec, passages: s.passages ?? [], title: s.title ?? '', hour: hourOf(s, tz) })));
+    const before = daySnap.exists ? (daySnap.data() as UserDay) : null;
+    const { stats, coverage } = applyDay({ ...emptyStats(), ...(statsSnap.data() as UserStats | undefined) }, { ...emptyCoverage(), ...(covSnap.data() as UserCoverage | undefined) }, before, after, today);
+    tx.set(statsRef, { ...stats, updatedAt: now() });
+    tx.set(covRef, { ...coverage, updatedAt: now() });
+    if (after.sessions > 0) tx.set(dayRef, after);
+    else tx.delete(dayRef);
+    return { sessions, stats, coverage };
+  });
+
+  await awardMilestones(uid, out.stats, out.coverage);
+
+  // Group participation. Private sessions count unless the user turned that off; contribution is anonymous.
+  const { groupIds } = await getMemberIndex(uid);
+  await Promise.all(
+    groupIds.map((gid) => {
+      const counted = out.sessions.filter((s) => !backdatedForGroups(s, tz) && (settings.countPrivateForGroups || (s.groupIds ?? []).includes(gid)));
+      const chapters = counted.flatMap((s) => chaptersForPassages(s.passages ?? []));
+      const c: Contribution = {
+        active: counted.some((s) => isQualifying(s)),
+        seconds: counted.reduce((n, s) => n + Math.max(0, s.durationSec ?? 0), 0),
+        chapters: chapters.length,
+        sessions: counted.length,
+        nt: [...new Set(chapters)].filter((id) => {
+          const b = id.split('.')[0];
+          return isBookId(b) && book(b).testament === 'NT';
+        }),
+      };
+      return setContribution(gid, date, uid, c).catch((e) => console.error('group contribution', gid, e));
+    }),
+  );
+}
+
+async function awardMilestones(uid: string, stats: UserStats, coverage: UserCoverage) {
+  const earned = milestonesFor(stats, coverage);
+  if (!earned.length) return;
+  const col = db.collection(`users/${uid}/milestones`);
+  const have = new Set((await col.select().get()).docs.map((d) => d.id));
+  await Promise.all(earned.filter((m) => !have.has(m.key)).map((m) => col.doc(m.key).create({ ...m, earnedAt: now(), shared: false, seen: false }).catch(() => {})));
+}
+
+/** Creates, updates, or removes the shareable post for a session, exposing only what the author allowed. */
+export async function syncSessionPost(id: string, s: SessionDoc | null): Promise<void> {
+  const ref = db.doc(`posts/s_${id}`);
+  if (!s) return void (await db.recursiveDelete(ref));
+  const [profile, idx] = await Promise.all([getProfile(s.uid), getMemberIndex(s.uid)]);
+  const groupIds = (s.groupIds ?? []).filter((g) => idx.groupIds.includes(g));
+  if (!profile || (!groupIds.length && !s.friends)) return void (await db.recursiveDelete(ref));
+  const share = s.share ?? { duration: true, passages: true, takeaway: true };
+  const data = {
+    authorUid: s.uid,
+    authorName: profile.displayName,
+    authorPhoto: profile.photoURL,
+    kind: 'session',
+    text: share.takeaway ? (s.takeaway ?? '') : '',
+    session: { type: s.type, source: s.source, passages: share.passages ? (s.passages ?? []) : [], durationSec: share.duration ? s.durationSec : null, title: s.title ?? '', localDate: s.localDate },
+    groupIds,
+    churchIds: [],
+    friends: Boolean(s.friends),
+    updatedAt: now(),
+  };
+  const snap = await ref.get();
+  if (snap.exists) await ref.update(data);
+  else await ref.set({ ...data, reactionCounts: {}, commentCount: 0, createdAt: s.createdAt ?? now() });
+}
+
+/** Firestore trigger body for sessions/{id}. */
+export async function onSessionWritten(id: string, before: Session | undefined, after: Session | undefined) {
+  const uid = (after ?? before)!.uid;
+  if (after) {
+    // The client supplies `chapters`; make sure it matches the passages.
+    const chapters = chaptersForPassages(after.passages ?? []);
+    if (JSON.stringify(chapters) !== JSON.stringify(after.chapters ?? [])) {
+      await db.doc(`sessions/${id}`).update({ chapters });
+    }
+  } else {
+    await db.doc(`sessions/${id}/private/note`).delete().catch(() => {});
+  }
+  const dates = new Set([before?.localDate, after?.localDate].filter((d): d is string => Boolean(d)));
+  for (const d of dates) await syncUserDay(uid, d);
+  await syncSessionPost(id, after ? { id, ...after } : null);
+  if (after?.planRef && !before) await markPlanDayFromSession(uid, after).catch((e) => console.error('plan day', e));
+}
+
+async function markPlanDayFromSession(uid: string, s: Session) {
+  const { completePlanDay } = await import('./plans');
+  await completePlanDay(uid, s.planRef!.enrollmentId, s.planRef!.day);
+}
+
+/** Recomputes a user's progress from scratch. Used by the admin "rebuild" tool and by tests. */
+export async function rebuildUser(uid: string): Promise<{ days: number }> {
+  await deleteQuery(db.collection(`users/${uid}/days`));
+  await db.doc(`users/${uid}/private/stats`).set({ ...emptyStats(), updatedAt: now() });
+  await db.doc(`users/${uid}/private/coverage`).set({ ...emptyCoverage(), updatedAt: now() });
+  const snap = await db.collection('sessions').where('uid', '==', uid).select('localDate').get();
+  const dates = [...new Set(snap.docs.map((d) => d.data().localDate as string))].sort();
+  for (const d of dates) await syncUserDay(uid, d);
+  return { days: dates.length };
+}
+
+action('rebuildMyProgress', z.object({}), { rate: [3, 3600] }, async (ctx) => rebuildUser(ctx.uid));

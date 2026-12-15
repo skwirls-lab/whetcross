@@ -1,0 +1,254 @@
+/** Friends, posts, feed fan-out, comments, and reactions (§7). */
+import { z } from 'zod';
+import { LIMITS, REACTIONS, audienceSchema, formatRange, parseRangeId, rangeIdSchema, type FeedEntry, type Post } from '@app/shared';
+import { FieldValue, action, areFriends, commitInChunks, db, deleteQuery, ensure, fail, friendUids, friendshipId, getMemberIndex, getProfile, isBlockedEitherWay, now, type Ctx } from './core';
+import { notify } from './notify';
+
+// ---------- friends ----------
+
+action('sendFriendRequest', z.object({ uid: z.string().min(1).max(128) }), { verified: true, rate: [40, 3600] }, async (ctx, d) => {
+  ensure(d.uid !== ctx.uid, 'invalid-argument', 'That is you.');
+  const [me, them, idx] = await Promise.all([getProfile(ctx.uid), getProfile(d.uid), getMemberIndex(ctx.uid)]);
+  ensure(them, 'not-found', 'That person could not be found.');
+  ensure(!(await isBlockedEitherWay(ctx.uid, d.uid)), 'not-found', 'That person could not be found.');
+  ensure(idx.friendCount < LIMITS.friendsMax, 'failed-precondition', `You can have up to ${LIMITS.friendsMax} friends.`);
+  if (await areFriends(ctx.uid, d.uid)) return { status: 'friends' };
+  // If they already asked me, accept instead of creating a mirror request.
+  if ((await db.doc(`friendRequests/${d.uid}_${ctx.uid}`).get()).exists) {
+    await acceptFriend(ctx.uid, d.uid);
+    return { status: 'friends' };
+  }
+  await db.doc(`friendRequests/${ctx.uid}_${d.uid}`).set({ from: ctx.uid, to: d.uid, fromName: me!.displayName, fromUsername: me!.username, fromPhoto: me!.photoURL, createdAt: now() });
+  await notify(d.uid, { type: 'friend_request', title: 'Friend request', body: `${me!.displayName} would like to be friends.`, link: '/friends', pref: 'friends', tag: `fr_${ctx.uid}` });
+  return { status: 'requested' };
+});
+
+async function backfillFriendFeed(viewer: string, author: string) {
+  const posts = await db.collection('posts').where('authorUid', '==', author).where('friends', '==', true).orderBy('createdAt', 'desc').limit(20).get();
+  await commitInChunks(posts.docs.map((p) => (b) => b.set(db.doc(`users/${viewer}/feed/${p.id}`), feedEntry(p.id, p.data() as Post), { merge: true })));
+}
+
+async function acceptFriend(me: string, other: string) {
+  const fid = friendshipId(me, other);
+  const created = await db.runTransaction(async (tx) => {
+    const ref = db.doc(`friendships/${fid}`);
+    if ((await tx.get(ref)).exists) return false;
+    tx.set(ref, { uids: [me, other].sort(), createdAt: now() });
+    tx.delete(db.doc(`friendRequests/${other}_${me}`));
+    tx.delete(db.doc(`friendRequests/${me}_${other}`));
+    for (const u of [me, other]) tx.set(db.doc(`users/${u}/private/memberIndex`), { friendCount: FieldValue.increment(1) }, { merge: true });
+    return true;
+  });
+  if (!created) return;
+  await Promise.all([backfillFriendFeed(me, other), backfillFriendFeed(other, me)]);
+  const p = await getProfile(me);
+  await notify(other, { type: 'friend_accepted', title: 'You have a new friend', body: `${p?.displayName ?? 'Someone'} accepted your friend request.`, link: `/u/${p?.username ?? ''}`, pref: 'friends' });
+}
+
+action('respondFriendRequest', z.object({ from: z.string().min(1).max(128), accept: z.boolean() }), { rate: [120, 3600] }, async (ctx, d) => {
+  const ref = db.doc(`friendRequests/${d.from}_${ctx.uid}`);
+  ensure((await ref.get()).exists, 'not-found', 'That request is no longer there.');
+  if (!d.accept) return void (await ref.delete());
+  await acceptFriend(ctx.uid, d.from);
+});
+
+action('cancelFriendRequest', z.object({ to: z.string().min(1).max(128) }), {}, async (ctx, d) => {
+  await db.doc(`friendRequests/${ctx.uid}_${d.to}`).delete();
+});
+
+export async function pruneFeedAfterLosingAccess(viewer: string, where: FirebaseFirestore.Query) {
+  const idx = await getMemberIndex(viewer);
+  const snap = await where.get();
+  const ops: ((b: FirebaseFirestore.WriteBatch) => void)[] = [];
+  for (const d of snap.docs) {
+    const e = d.data() as FeedEntry & { groupIds?: string[]; friends?: boolean };
+    const viaGroup = (e.groupIds ?? []).some((g) => idx.groupIds.includes(g));
+    const viaFriend = e.friends && e.authorUid !== 'system' && (await areFriends(viewer, e.authorUid));
+    if (!viaGroup && !viaFriend && e.authorUid !== viewer) ops.push((b) => b.delete(d.ref));
+  }
+  await commitInChunks(ops);
+}
+
+action('removeFriend', z.object({ uid: z.string().min(1).max(128) }), {}, async (ctx, d) => {
+  const ref = db.doc(`friendships/${friendshipId(ctx.uid, d.uid)}`);
+  const removed = await db.runTransaction(async (tx) => {
+    if (!(await tx.get(ref)).exists) return false;
+    tx.delete(ref);
+    for (const u of [ctx.uid, d.uid]) tx.set(db.doc(`users/${u}/private/memberIndex`), { friendCount: FieldValue.increment(-1) }, { merge: true });
+    return true;
+  });
+  if (!removed) return;
+  await pruneFeedAfterLosingAccess(ctx.uid, db.collection(`users/${ctx.uid}/feed`).where('authorUid', '==', d.uid));
+  await pruneFeedAfterLosingAccess(d.uid, db.collection(`users/${d.uid}/feed`).where('authorUid', '==', ctx.uid));
+});
+
+// ---------- posts ----------
+
+/** Keeps only the groups the author actually belongs to, and never lets a post target churches directly. */
+export async function cleanAudience(uid: string, a: { groupIds: string[]; friends: boolean }) {
+  const idx = await getMemberIndex(uid);
+  return { groupIds: [...new Set(a.groupIds)].filter((g) => idx.groupIds.includes(g)), churchIds: [] as string[], friends: a.friends };
+}
+
+action(
+  'createPost',
+  z.object({
+    kind: z.enum(['text', 'note', 'milestone']),
+    text: z.string().trim().max(LIMITS.postTextMax),
+    ref: rangeIdSchema.nullish(),
+    milestoneId: z.string().max(60).nullish(),
+    audience: audienceSchema,
+  }),
+  { verified: true, rate: [40, 3600] },
+  async (ctx, d) => {
+    const audience = await cleanAudience(ctx.uid, d.audience);
+    ensure(audience.groupIds.length || audience.friends, 'invalid-argument', 'Choose at least one group, or friends, to share with.');
+    const profile = (await getProfile(ctx.uid))!;
+    let text = d.text;
+    let emoji: string | null = null;
+    if (d.kind === 'milestone') {
+      const m = await db.doc(`users/${ctx.uid}/milestones/${d.milestoneId}`).get();
+      ensure(m.exists, 'not-found', 'That milestone could not be found.');
+      emoji = m.data()!.emoji;
+      text = [m.data()!.title, d.text].filter(Boolean).join(' — ');
+      await m.ref.update({ shared: true });
+    } else if (d.kind === 'note') {
+      ensure(d.ref, 'invalid-argument', 'A note needs a verse reference.');
+    } else ensure(text, 'invalid-argument', 'Write something to share.');
+    const ref = await db.collection('posts').add({ authorUid: ctx.uid, authorName: profile.displayName, authorPhoto: profile.photoURL, kind: d.kind, text, ref: d.ref ?? null, emoji, ...audience, reactionCounts: {}, commentCount: 0, createdAt: now(), updatedAt: now() });
+    return { id: ref.id };
+  },
+);
+
+export async function canModerateGroup(ctx: Ctx, gid: string): Promise<boolean> {
+  if (ctx.admin) return true;
+  const m = await db.doc(`groups/${gid}/members/${ctx.uid}`).get();
+  return m.exists && ['owner', 'leader'].includes(m.data()!.role);
+}
+
+action('deletePost', z.object({ postId: z.string().min(1).max(160), groupId: z.string().max(128).optional() }), {}, async (ctx, d) => {
+  const ref = db.doc(`posts/${d.postId}`);
+  const snap = await ref.get();
+  if (!snap.exists) return;
+  const post = snap.data() as Post;
+  if (post.authorUid === ctx.uid || ctx.admin) {
+    // Deleting a session's post means "stop sharing it", so the session becomes private too.
+    if (post.kind === 'session') await db.doc(`sessions/${d.postId.replace(/^s_/, '')}`).update({ groupIds: [], friends: false }).catch(() => {});
+    return void (await db.recursiveDelete(ref));
+  }
+  // A group leader removes the post from their group only.
+  ensure(d.groupId && post.groupIds.includes(d.groupId) && (await canModerateGroup(ctx, d.groupId)), 'permission-denied', 'You cannot remove this post.');
+  const groupIds = post.groupIds.filter((g) => g !== d.groupId);
+  if (post.kind === 'session') await db.doc(`sessions/${d.postId.replace(/^s_/, '')}`).update({ groupIds }).catch(() => {});
+  if (!groupIds.length && !post.friends) await db.recursiveDelete(ref);
+  else await ref.update({ groupIds, updatedAt: now() });
+});
+
+action('pinPost', z.object({ postId: z.string().min(1).max(160), groupId: z.string().min(1).max(128), pinned: z.boolean() }), {}, async (ctx, d) => {
+  ensure(await canModerateGroup(ctx, d.groupId), 'permission-denied', 'Only group leaders can pin posts.');
+  const entry = db.doc(`groups/${d.groupId}/feed/${d.postId}`);
+  ensure((await entry.get()).exists, 'not-found', 'That post is not in this group.');
+  if (d.pinned) await deleteQueryUpdate(db.collection(`groups/${d.groupId}/feed`).where('pinned', '==', true));
+  await entry.update({ pinned: d.pinned });
+});
+
+async function deleteQueryUpdate(q: FirebaseFirestore.Query) {
+  const snap = await q.get();
+  await commitInChunks(snap.docs.map((doc) => (b) => b.update(doc.ref, { pinned: false })));
+}
+
+const feedEntry = (postId: string, p: Post) => ({ postId, authorUid: p.authorUid, createdAt: p.createdAt ?? now(), groupIds: p.groupIds ?? [], friends: Boolean(p.friends) });
+
+async function audienceUsers(p: Post): Promise<Set<string>> {
+  const users = new Set<string>();
+  if (p.authorUid !== 'system') users.add(p.authorUid);
+  if (p.friends && p.authorUid !== 'system') for (const f of await friendUids(p.authorUid)) users.add(f);
+  for (const g of p.groupIds ?? []) for (const m of (await db.collection(`groups/${g}/members`).select().get()).docs) users.add(m.id);
+  if (p.authorUid !== 'system') {
+    const [a, b] = await Promise.all([db.collection('blocks').where('blocker', '==', p.authorUid).get(), db.collection('blocks').where('blocked', '==', p.authorUid).get()]);
+    for (const d of a.docs) users.delete(d.data().blocked);
+    for (const d of b.docs) users.delete(d.data().blocker);
+  }
+  return users;
+}
+
+/** Firestore trigger body for posts/{id}: keeps the group and home feeds in step with the post's audience. */
+export async function onPostWritten(postId: string, before: Post | undefined, after: Post | undefined) {
+  const same = before && after && JSON.stringify([before.groupIds, before.friends]) === JSON.stringify([after.groupIds, after.friends]);
+  if (same) return;
+  const [was, is] = await Promise.all([before ? audienceUsers(before) : new Set<string>(), after ? audienceUsers(after) : new Set<string>()]);
+  const ops: ((b: FirebaseFirestore.WriteBatch) => void)[] = [];
+  const groupsBefore = new Set(before?.groupIds ?? []);
+  const groupsAfter = new Set(after?.groupIds ?? []);
+  for (const g of groupsBefore) if (!groupsAfter.has(g)) ops.push((b) => b.delete(db.doc(`groups/${g}/feed/${postId}`)));
+  for (const u of was) if (!is.has(u)) ops.push((b) => b.delete(db.doc(`users/${u}/feed/${postId}`)));
+  if (after) {
+    const entry = feedEntry(postId, after);
+    for (const g of groupsAfter) ops.push((b) => b.set(db.doc(`groups/${g}/feed/${postId}`), entry, { merge: true }));
+    for (const u of is) ops.push((b) => b.set(db.doc(`users/${u}/feed/${postId}`), entry, { merge: true }));
+  }
+  await commitInChunks(ops);
+
+  if (!before && after && after.authorUid !== 'system') {
+    // Opt-in "new post in my group" pushes. Off by default to keep things quiet.
+    const what = after.kind === 'session' && after.session?.passages?.length ? `read ${after.session.passages.map((p) => parseRangeId(p)).filter((r) => r !== null).map((r) => formatRange(r, { short: true })).join('; ')}` : 'shared something';
+    const others = [...is].filter((u) => u !== after.authorUid).slice(0, 200);
+    await Promise.all(others.map((u) => notify(u, { type: 'group_post', title: after.authorName, body: `${after.authorName} ${what}.`, link: `/post/${postId}`, pref: 'groupPosts', pushOnly: true, tag: `post_${postId}` })));
+  }
+}
+
+// ---------- comments and reactions ----------
+
+export type Commentable = 'posts' | 'prayerRequests';
+
+/** Recounts comments under a parent and notifies its author about a new one. Counting keeps replays harmless. */
+export async function onCommentWritten(parentPath: string, created: { authorUid: string; authorName: string; text: string } | null) {
+  const parent = db.doc(parentPath);
+  const snap = await parent.get();
+  if (!snap.exists) return;
+  const count = (await parent.collection('comments').count().get()).data().count;
+  const patch: Record<string, unknown> = { commentCount: count };
+  if (parentPath.startsWith('prayerRequests/') && created) patch.lastActivityAt = now();
+  await parent.update(patch);
+  let owner = snap.data()!.authorUid as string | null | undefined;
+  if (!owner && parentPath.startsWith('prayerRequests/')) owner = (await parent.collection('private').doc('author').get()).data()?.uid as string | undefined;
+  if (created && owner && owner !== 'system' && owner !== created.authorUid) {
+    const link = parentPath.startsWith('posts/') ? `/post/${parent.id}` : `/prayer/${parent.id}`;
+    await notify(owner, { type: 'comment', title: `${created.authorName} commented`, body: created.text.slice(0, 140), link, pref: 'reactions', tag: `c_${parent.id}` });
+  }
+}
+
+export async function onReactionWritten(postId: string, created: { uid: string; type: string } | null) {
+  const ref = db.doc(`posts/${postId}`);
+  const snap = await ref.get();
+  if (!snap.exists) return;
+  const all = await ref.collection('reactions').get();
+  const counts: Record<string, number> = {};
+  for (const d of all.docs) {
+    const t = d.data().type as string;
+    if ((REACTIONS as readonly string[]).includes(t)) counts[t] = (counts[t] ?? 0) + 1;
+  }
+  await ref.update({ reactionCounts: counts });
+  const owner = (snap.data() as Post).authorUid;
+  if (created && owner !== 'system' && owner !== created.uid) {
+    const p = await getProfile(created.uid);
+    await notify(owner, { type: 'reaction', title: 'Someone encouraged you', body: `${p?.displayName ?? 'A friend'} reacted to your post.`, link: `/post/${postId}`, pref: 'reactions', tag: `r_${postId}` });
+  }
+}
+
+/** A leader or admin removes someone else's comment. Authors delete their own directly. */
+action('removeComment', z.object({ path: z.string().max(400) }), {}, async (ctx, d) => {
+  const m = /^(posts|prayerRequests)\/([\w-]+)\/comments\/([\w-]+)$/.exec(d.path) ?? /^(churches)\/([\w-]+)\/announcements\/[\w-]+\/comments\/[\w-]+$/.exec(d.path) ?? /^(groups)\/([\w-]+)\/planRuns\/[\w-]+\/days\/\d+\/comments\/[\w-]+$/.exec(d.path);
+  ensure(m, 'invalid-argument', 'Unknown comment.');
+  let allowed = ctx.admin;
+  if (!allowed && m[1] === 'groups') allowed = await canModerateGroup(ctx, m[2]!);
+  if (!allowed && m[1] === 'churches') allowed = (await db.doc(`churches/${m[2]}/members/${ctx.uid}`).get()).data()?.role === 'admin';
+  if (!allowed && (m[1] === 'posts' || m[1] === 'prayerRequests')) {
+    const parent = (await db.doc(`${m[1]}/${m[2]}`).get()).data();
+    for (const g of (parent?.groupIds ?? []) as string[]) if (await canModerateGroup(ctx, g)) allowed = true;
+  }
+  if (!allowed) fail('permission-denied', 'You cannot remove this comment.');
+  await db.doc(d.path).delete();
+});
+
+export { deleteQuery };

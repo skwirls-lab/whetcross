@@ -1,0 +1,178 @@
+/** Churches: organizations that contain groups (§9). */
+import { z } from 'zod';
+import { COLOR_CHOICES, LIMITS, idSchema, type Church, type Group } from '@app/shared';
+import { FieldValue, action, db, ensure, fail, getProfile, now, randomCode, type Ctx } from './core';
+import { notify, notifyMany } from './notify';
+
+const churchFields = z.object({
+  name: z.string().trim().min(2).max(LIMITS.groupNameMax),
+  city: z.string().trim().max(80).default(''),
+  description: z.string().trim().max(LIMITS.descriptionMax).default(''),
+  emoji: z.string().min(1).max(8).default('⛪'),
+  color: z.enum(COLOR_CHOICES).default('stone'),
+  statementOfFaith: z.string().trim().max(8000).default(''),
+});
+
+export async function isChurchAdmin(ctx: Ctx, cid: string): Promise<boolean> {
+  if (ctx.admin) return true;
+  return (await db.doc(`churches/${cid}/members/${ctx.uid}`).get()).data()?.role === 'admin';
+}
+async function requireChurchAdmin(ctx: Ctx, cid: string) {
+  if (!(await isChurchAdmin(ctx, cid))) fail('permission-denied', 'Only church admins can do that.');
+}
+
+export async function joinChurch(cid: string, uid: string, roleName: 'admin' | 'member' = 'member'): Promise<boolean> {
+  const p = await getProfile(uid);
+  ensure(p, 'failed-precondition', 'Finish setting up your account first.');
+  const ref = db.doc(`churches/${cid}`);
+  return db.runTransaction(async (tx) => {
+    const [c, m] = await Promise.all([tx.get(ref), tx.get(ref.collection('members').doc(uid))]);
+    if (!c.exists) fail('not-found', 'That church no longer exists.');
+    if (m.exists) return false;
+    tx.set(ref.collection('members').doc(uid), { role: roleName, displayName: p.displayName, username: p.username, photoURL: p.photoURL, joinedAt: now() });
+    tx.update(ref, { memberCount: FieldValue.increment(1) });
+    tx.set(db.doc(`users/${uid}/private/memberIndex`), { churchIds: FieldValue.arrayUnion(cid) }, { merge: true });
+    return true;
+  });
+}
+
+export async function autoJoinChurch(cid: string, uid: string) {
+  const c = (await db.doc(`churches/${cid}`).get()).data() as Church | undefined;
+  if (c?.autoJoinFromGroups) await joinChurch(cid, uid);
+}
+
+export async function leaveChurchInternal(cid: string, uid: string) {
+  const ref = db.doc(`churches/${cid}`);
+  await db.runTransaction(async (tx) => {
+    const m = await tx.get(ref.collection('members').doc(uid));
+    if (!m.exists) return;
+    tx.delete(m.ref);
+    tx.update(ref, { memberCount: FieldValue.increment(-1) });
+    tx.set(db.doc(`users/${uid}/private/memberIndex`), { churchIds: FieldValue.arrayRemove(cid) }, { merge: true });
+  });
+  const { removePrayerAudience } = await import('./prayer');
+  await removePrayerAudience(uid, { churchId: cid });
+}
+
+action('createChurch', churchFields, { verified: true, rate: [3, 86400] }, async (ctx, d) => {
+  const ref = db.collection('churches').doc();
+  const code = randomCode(10);
+  await db.doc(`invites/${code}`).set({ kind: 'church', id: ref.id, createdAt: now() });
+  const church: Omit<Church, 'createdAt'> = { ...d, verified: false, autoJoinFromGroups: true, inviteCode: code, memberCount: 0, groupCount: 0, totalXp: 0, activeThisWeek: 0, createdBy: ctx.uid };
+  await ref.set({ ...church, createdAt: now() });
+  await joinChurch(ref.id, ctx.uid, 'admin');
+  return { id: ref.id, inviteCode: code };
+});
+
+action('updateChurch', churchFields.partial().extend({ churchId: idSchema, autoJoinFromGroups: z.boolean().optional() }), {}, async (ctx, d) => {
+  await requireChurchAdmin(ctx, d.churchId);
+  const { churchId, ...patch } = d;
+  await db.doc(`churches/${churchId}`).update(patch);
+});
+
+action('setChurchInvite', z.object({ churchId: idSchema, mode: z.enum(['regenerate', 'disable']) }), {}, async (ctx, d) => {
+  await requireChurchAdmin(ctx, d.churchId);
+  const ref = db.doc(`churches/${d.churchId}`);
+  const old = (await ref.get()).data()?.inviteCode as string | null;
+  if (old) await db.doc(`invites/${old}`).delete();
+  let code: string | null = null;
+  if (d.mode === 'regenerate') {
+    code = randomCode(10);
+    await db.doc(`invites/${code}`).set({ kind: 'church', id: d.churchId, createdAt: now() });
+  }
+  await ref.update({ inviteCode: code });
+  return { inviteCode: code };
+});
+
+action('leaveChurch', z.object({ churchId: idSchema }), {}, async (ctx, d) => {
+  const members = db.collection(`churches/${d.churchId}/members`);
+  const me = (await members.doc(ctx.uid).get()).data();
+  if (me?.role === 'admin') {
+    const admins = await members.where('role', '==', 'admin').limit(2).get();
+    ensure(admins.size > 1, 'failed-precondition', 'Make someone else an admin before leaving.');
+  }
+  await leaveChurchInternal(d.churchId, ctx.uid);
+});
+
+action('setChurchRole', z.object({ churchId: idSchema, uid: z.string().min(1).max(128), role: z.enum(['admin', 'member']) }), {}, async (ctx, d) => {
+  await requireChurchAdmin(ctx, d.churchId);
+  const members = db.collection(`churches/${d.churchId}/members`);
+  ensure((await members.doc(d.uid).get()).exists, 'not-found', 'That person is not a member.');
+  if (d.role === 'member') {
+    const admins = await members.where('role', '==', 'admin').limit(2).get();
+    ensure(admins.size > 1 || admins.docs[0]?.id !== d.uid, 'failed-precondition', 'A church needs at least one admin.');
+  }
+  await members.doc(d.uid).update({ role: d.role });
+});
+
+action('removeChurchMember', z.object({ churchId: idSchema, uid: z.string().min(1).max(128) }), {}, async (ctx, d) => {
+  await requireChurchAdmin(ctx, d.churchId);
+  ensure((await db.doc(`churches/${d.churchId}/members/${d.uid}`).get()).data()?.role !== 'admin', 'failed-precondition', 'Remove their admin role first.');
+  await leaveChurchInternal(d.churchId, d.uid);
+});
+
+/** A group leader asks to link the group to a church; a church admin approves. */
+action('requestChurchLink', z.object({ groupId: idSchema, churchId: idSchema.nullable() }), {}, async (ctx, d) => {
+  const g = db.doc(`groups/${d.groupId}`);
+  const group = (await g.get()).data() as Group | undefined;
+  ensure(group, 'not-found', 'Group not found.');
+  const r = (await g.collection('members').doc(ctx.uid).get()).data()?.role;
+  ensure(r === 'owner' || r === 'leader' || ctx.admin, 'permission-denied', 'Only group leaders can do that.');
+  if (d.churchId === null) {
+    if (group.churchId) await db.doc(`churches/${group.churchId}`).update({ groupCount: FieldValue.increment(-1), totalXp: FieldValue.increment(-group.xp) });
+    return void (await g.update({ churchId: null, churchPending: null, listedInChurch: false }));
+  }
+  const church = (await db.doc(`churches/${d.churchId}`).get()).data() as Church | undefined;
+  ensure(church, 'not-found', 'Church not found.');
+  ensure((await db.doc(`churches/${d.churchId}/members/${ctx.uid}`).get()).exists, 'permission-denied', 'Join the church first.');
+  if (await isChurchAdmin(ctx, d.churchId)) return void (await linkGroup(d.groupId, d.churchId));
+  await g.update({ churchPending: d.churchId });
+  const admins = await db.collection(`churches/${d.churchId}/members`).where('role', '==', 'admin').get();
+  await notifyMany(admins.docs.map((a) => a.id), { type: 'church_link', title: church.name, body: `The group “${group.name}” asked to be linked to the church.`, link: `/churches/${d.churchId}?tab=groups`, tag: `link_${d.groupId}` });
+});
+
+async function linkGroup(gid: string, cid: string) {
+  const g = db.doc(`groups/${gid}`);
+  const group = (await g.get()).data() as Group;
+  if (group.churchId === cid) return;
+  await g.update({ churchId: cid, churchPending: null });
+  await db.doc(`churches/${cid}`).update({ groupCount: FieldValue.increment(1), totalXp: FieldValue.increment(group.xp) });
+}
+
+action('respondChurchLink', z.object({ churchId: idSchema, groupId: idSchema, accept: z.boolean() }), {}, async (ctx, d) => {
+  await requireChurchAdmin(ctx, d.churchId);
+  const g = db.doc(`groups/${d.groupId}`);
+  const group = (await g.get()).data() as Group | undefined;
+  ensure(group?.churchPending === d.churchId, 'not-found', 'That request is no longer there.');
+  if (d.accept) await linkGroup(d.groupId, d.churchId);
+  else await g.update({ churchPending: null });
+  await notify(group.ownerUid, { type: 'church_link', title: group.name, body: d.accept ? 'Your group is now linked to the church.' : 'The church did not link your group.', link: `/groups/${d.groupId}` });
+});
+
+action('postAnnouncement', z.object({ churchId: idSchema, text: z.string().trim().min(1).max(LIMITS.postTextMax) }), { rate: [20, 86400] }, async (ctx, d) => {
+  await requireChurchAdmin(ctx, d.churchId);
+  const p = (await getProfile(ctx.uid))!;
+  const church = (await db.doc(`churches/${d.churchId}`).get()).data() as Church;
+  const ref = await db.collection(`churches/${d.churchId}/announcements`).add({ authorUid: ctx.uid, authorName: p.displayName, authorPhoto: p.photoURL, text: d.text, reactionCounts: {}, commentCount: 0, createdAt: now() });
+  const members = await db.collection(`churches/${d.churchId}/members`).select().limit(2000).get();
+  await notifyMany(members.docs.map((m) => m.id).filter((u) => u !== ctx.uid), { type: 'announcement', title: church.name, body: d.text.slice(0, 140), link: `/churches/${d.churchId}`, pref: 'groupProgress', tag: `ann_${ref.id}` });
+  return { id: ref.id };
+});
+
+action('deleteAnnouncement', z.object({ churchId: idSchema, id: idSchema }), {}, async (ctx, d) => {
+  await requireChurchAdmin(ctx, d.churchId);
+  await db.recursiveDelete(db.doc(`churches/${d.churchId}/announcements/${d.id}`));
+});
+
+/** Refreshes a church's collective numbers from its groups. Run by the daily job. */
+export async function refreshChurchStats(cid: string, weekStartDate: string) {
+  const groups = await db.collection('groups').where('churchId', '==', cid).get();
+  let totalXp = 0;
+  const active = new Set<string>();
+  for (const g of groups.docs) {
+    totalXp += (g.data() as Group).xp;
+    const days = await g.ref.collection('internal').where('__name__', '>=', g.ref.collection('internal').doc(weekStartDate)).where('__name__', '<=', g.ref.collection('internal').doc('9999-12-31')).get();
+    for (const d of days.docs) if (/^\d{4}-\d{2}-\d{2}$/.test(d.id)) for (const [uid, c] of Object.entries((d.data().members ?? {}) as Record<string, { active: boolean }>)) if (c.active) active.add(uid);
+  }
+  await db.doc(`churches/${cid}`).update({ groupCount: groups.size, totalXp, activeThisWeek: active.size });
+}
