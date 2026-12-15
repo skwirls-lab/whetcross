@@ -42,7 +42,9 @@ function Segment({ v, text, first, p }: { v: number; text: string; first: boolea
       )}
     >
       {/* The verse's words are its accessible name, so a screen reader reads Scripture, not just a number. */}
-      {first && <span className="sr-only">Verse {v}. </span>}
+      {/* Nudged from the usual -1px margin so the hidden label's 1px box lies on the verse's first line rather than
+          just outside it; pointer tools that aim at an element's first box then land on the verse itself. */}
+      {first && <span className="sr-only !ml-[2px] !mt-[0.5em]">Verse {v}. </span>}
       {first && p.verseNumbers && <sup aria-hidden className="mr-1 select-none font-sans text-[0.6em] font-semibold text-muted">{v}</sup>}
       {first && m?.bookmarked && <span aria-label="Bookmarked" className="mr-0.5 text-[0.7em]">🔖</span>}
       {first && m?.noted && <span aria-label="Has a note" className="mr-0.5 text-[0.7em]">📝</span>}

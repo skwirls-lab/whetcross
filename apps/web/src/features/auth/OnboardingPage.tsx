@@ -6,6 +6,7 @@ import { Button, Chip, Field, Input, Select, Toggle, toastError } from '@/compon
 import { Logo } from '@/components/Layout';
 import { translations } from '@/lib/bible';
 import { auth, call, errorMessage } from '@/lib/firebase';
+import { PUSH_HELP, enablePush, type PushState } from '@/lib/push';
 import { deviceTimeZone, useSession } from '@/lib/session';
 import { InstallGuide } from '@/features/pwa/InstallGuide';
 
@@ -26,6 +27,8 @@ export default function OnboardingPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
+  const [push, setPush] = useState<PushState | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
 
   useEffect(() => {
     if (user && !displayName) {
@@ -41,6 +44,24 @@ export default function OnboardingPage() {
 
   const nameError = displayName && !displayNameSchema.safeParse(displayName).success ? 'Enter a name up to 40 characters.' : '';
   const userError = username && !usernameSchema.safeParse(username).success ? '3–20 letters, numbers, or underscores.' : '';
+
+  /**
+   * Choosing a reminder is the moment to ask for notification permission and register this device. Where that
+   * cannot work (blocked, unsupported, or an iPhone that has not installed the app) the reminder choice is still
+   * kept and the reason is explained.
+   */
+  const chooseReminder = async (on: boolean) => {
+    setReminder(on);
+    if (!on) return setPush(null);
+    setPushBusy(true);
+    try {
+      setPush(await enablePush(user.uid));
+    } catch {
+      setPush('off');
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const finish = async () => {
     setBusy(true);
@@ -146,8 +167,24 @@ export default function OnboardingPage() {
               </div>
             </div>
             <div>
-              <Toggle label="Daily reminder" description="A gentle nudge at the time you choose." checked={reminder} onChange={setReminder} />
+              <Toggle label="Daily reminder" description="A gentle nudge at the time you choose." checked={reminder} disabled={pushBusy} onChange={(on) => void chooseReminder(on)} />
               {reminder && <Input type="time" aria-label="Reminder time" step={900} value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} className="mt-1 !w-40" />}
+              {reminder && push && (
+                <div role="status" data-testid="reminder-push" className="mt-2 text-xs text-muted">
+                  {push === 'on' ? (
+                    <p>Notifications are on for this device, so your reminder can reach you here.</p>
+                  ) : push === 'off' ? (
+                    <p>Notifications were not turned on, so the reminder cannot reach this device yet. Your reminder time is saved; you can allow notifications any time in Settings.</p>
+                  ) : push === 'needs-install' ? (
+                    <>
+                      <p>{PUSH_HELP[push]} Your reminder time is saved. Once the app is on your home screen, open it there and turn on notifications in Settings.</p>
+                      <InstallGuide />
+                    </>
+                  ) : (
+                    <p>{PUSH_HELP[push]} Your reminder time is saved, and you can turn on notifications later in Settings.</p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
           {error && <p role="alert" className="mt-4 text-sm text-danger">{error}</p>}

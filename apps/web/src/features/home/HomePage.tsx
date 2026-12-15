@@ -1,6 +1,6 @@
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { collection, query, where } from 'firebase/firestore';
-import { BRAND, diffDays, formatRange, formatRanges, parseRangeId, verseOfDay, type Enrollment, type VerseRange } from '@app/shared';
+import { collection, limit, orderBy, query, where } from 'firebase/firestore';
+import { BRAND, SESSION_TYPE_LABEL, diffDays, formatDuration, formatRange, formatRanges, parseRangeId, verseOfDay, type Enrollment, type Session, type VerseRange } from '@app/shared';
 import { Button, Card, EmptyState, PageSpinner, SectionTitle, cx } from '@/components/ui';
 import { Icon, ICONS, Logo, Page } from '@/components/Layout';
 import { Passage } from '@/components/Passage';
@@ -142,6 +142,41 @@ function VerseOfDay({ open }: { open: boolean }) {
   );
 }
 
+/**
+ * Someone with no friends or groups yet has nobody's posts to see, so home shows their own latest entries
+ * instead (§7.3). These are private; the list is only ever shown to its owner.
+ */
+function MyActivity({ uid }: { uid: string }) {
+  const sessions = useQuery<Session>(query(collection(db, 'sessions'), where('uid', '==', uid), orderBy('localDate', 'desc'), orderBy('createdAt', 'desc'), limit(5)), `home-activity:${uid}`);
+  if (!sessions) return <Card className="h-20 animate-pulse" aria-hidden />;
+  if (!sessions.length)
+    return (
+      <Card className="text-sm text-muted">
+        Nothing logged yet. Your readings, sermons, and times of prayer will be listed here as you log them.{' '}
+        <button type="button" className="font-medium text-accent hover:underline" onClick={() => openQuickLog()}>
+          Log your first entry
+        </button>
+      </Card>
+    );
+  const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return (
+    <ul aria-label="Your recent entries" className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+      {sessions.map((s) => {
+        const passages = describePassages(s.passages);
+        return (
+          <li key={s.id} className="flex items-baseline gap-3 px-4 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium text-ink">{s.title || SESSION_TYPE_LABEL[s.type]}</span>
+              <span className="block truncate text-sm text-muted">{[passages, day(s.localDate), s.groupIds.length || s.friends ? 'Shared' : 'Private'].filter(Boolean).join(' · ')}</span>
+            </span>
+            <span className="shrink-0 text-sm text-muted">{s.durationSec ? formatDuration(s.durationSec) : ''}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export default function HomePage() {
   const user = useSession((s) => s.user);
   const profile = useSession((s) => s.profile);
@@ -184,31 +219,32 @@ export default function HomePage() {
             </Link>
           ))}
         </nav>
-        <section>
-          <SectionTitle
-            action={
-              !alone && (
+        {alone ? (
+          <section>
+            <SectionTitle action={<Link to="/history" className="text-sm font-medium text-accent">History</Link>}>Your activity</SectionTitle>
+            <div className="space-y-3">
+              <MyActivity uid={user.uid} />
+              {/* Anything of their own that is still shared (for example after leaving a group) shows as well. */}
+              <Feed path={`users/${user.uid}/feed`} empty={null} />
+            </div>
+            <EmptyState emoji="🤝" title="Better together" action={<Link to="/groups" className="inline-flex h-10 items-center rounded-full bg-accent px-4 font-medium text-accent-ink">Find or start a group</Link>}>
+              Join a small group or add a friend, and what they choose to share will show up here. <Link to="/friends" className="font-medium text-accent">Add a friend</Link>
+            </EmptyState>
+          </section>
+        ) : (
+          <section>
+            <SectionTitle
+              action={
                 <button type="button" className="text-sm font-medium text-accent" onClick={() => openShare({ kind: 'text', text: '' })}>
                   Share something
                 </button>
-              )
-            }
-          >
-            From your people
-          </SectionTitle>
-          <Feed
-            path={`users/${user.uid}/feed`}
-            empty={
-              alone ? (
-                <EmptyState emoji="🤝" title="Better together" action={<Link to="/groups" className="inline-flex h-10 items-center rounded-full bg-accent px-4 font-medium text-accent-ink">Find or start a group</Link>}>
-                  Join a small group or add a friend, and what they choose to share will show up here. <Link to="/friends" className="font-medium text-accent">Add a friend</Link>
-                </EmptyState>
-              ) : (
-                <EmptyState emoji="🌱" title="Quiet so far">When you or the people you walk with share a reading or an encouragement, it appears here.</EmptyState>
-              )
-            }
-          />
-        </section>
+              }
+            >
+              From your people
+            </SectionTitle>
+            <Feed path={`users/${user.uid}/feed`} empty={<EmptyState emoji="🌱" title="Quiet so far">When you or the people you walk with share a reading or an encouragement, it appears here.</EmptyState>} />
+          </section>
+        )}
       </Page>
     </>
   );

@@ -41,6 +41,14 @@ export async function toggleBookmark(uid: string, book: BookId, chapter: number,
   return setDoc(ref, { type: 'bookmark', ref: id, ord: verseOrdinal(book, chapter, verse), color: null, text: label, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
 }
 
+export const BOOKMARK_LABEL_MAX = 120;
+export const bookmarkId = (book: BookId, chapter: number, verse: number) => `b_${verseId(book, chapter, verse)}`;
+
+/** Changes the label of a bookmark that already exists (its id is the annotation id, `b_<verse id>`). */
+export async function setBookmarkLabel(uid: string, annotationId: string, label: string) {
+  return updateDoc(doc(col(uid), annotationId), { text: label.trim().slice(0, BOOKMARK_LABEL_MAX), updatedAt: serverTimestamp() });
+}
+
 export async function saveNote(uid: string, range: string, text: string, existingId?: string) {
   const r = parseRangeId(range);
   if (!r) throw new Error('Invalid reference');

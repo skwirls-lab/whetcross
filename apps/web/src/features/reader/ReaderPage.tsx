@@ -5,24 +5,28 @@ import { Button, PageSpinner, cx, toast } from '@/components/ui';
 import { Icon } from '@/components/Layout';
 import { getBook, resolveTranslation, translationMeta } from '@/lib/bible';
 import { useSession } from '@/lib/session';
-import { noteCoversVerse, selectionToRanges, setHighlight, toggleBookmark, useChapterAnnotations } from './annotations';
+import { bookmarkId, noteCoversVerse, selectionToRanges, setBookmarkLabel, setHighlight, toggleBookmark, useChapterAnnotations } from './annotations';
 import { BookPicker } from './BookPicker';
 import { ChapterView, marksFor } from './ChapterView';
 import { ReaderSettings, TranslationSheet } from './ReaderSettings';
 import { tracker, useTracker } from './trackerStore';
-import { CompareSheet, NoteSheet, VerseImageSheet, copyOrShare } from './verseTools';
+import { BookmarkSheet, CompareSheet, NoteSheet, VerseImageSheet, copyOrShare } from './verseTools';
 
 const POS_KEY = 'app.reader.pos';
 const HIST_KEY = 'app.reader.history';
 
-export function lastPosition(): { book: BookId; chapter: number } {
+/** The chapter last opened in the reader on this device, or null if the reader has not been used here. */
+export function storedPosition(): { book: BookId; chapter: number } | null {
   try {
     const p = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
     if (p && isBookId(p.book) && versesIn(p.book, p.chapter) > 0) return p;
   } catch {
     /* fall through */
   }
-  return { book: 'JHN', chapter: 1 };
+  return null;
+}
+export function lastPosition(): { book: BookId; chapter: number } {
+  return storedPosition() ?? { book: 'JHN', chapter: 1 };
 }
 export function readingHistory(): string[] {
   try {
@@ -60,7 +64,7 @@ export default function ReaderPage() {
   const [content, setContent] = useState<BookContent | null>(null);
   const [error, setError] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [sheet, setSheet] = useState<'books' | 'settings' | 'translation' | 'note' | 'compare' | 'image' | null>(null);
+  const [sheet, setSheet] = useState<'books' | 'settings' | 'translation' | 'note' | 'bookmark' | 'compare' | 'image' | null>(null);
   const articleRef = useRef<HTMLElement>(null);
   const target = useMemo(() => parseTarget(search.get('v')), [search]);
   const anns = useChapterAnnotations(book, chapter);
@@ -129,6 +133,11 @@ export default function ReaderPage() {
     return true;
   };
   const allBookmarked = selected.size > 0 && [...selected].every((v) => marks[v]?.bookmarked);
+  const anyBookmarked = [...selected].some((v) => marks[v]?.bookmarked);
+  const bookmarkLabel = anns.find((a) => a.type === 'bookmark' && [...selected].some((v) => a.id === bookmarkId(book, chapter, v)))?.text ?? '';
+  /** Bookmarks every selected verse with this label; verses already bookmarked only have their label changed. */
+  const saveBookmarks = (label: string) =>
+    Promise.all([...selected].map((v) => (marks[v]?.bookmarked ? setBookmarkLabel(user!.uid, bookmarkId(book, chapter, v), label) : toggleBookmark(user!.uid, book, chapter, v, true, label))));
   const meta = translationMeta(translation);
 
   // Swipe left/right between chapters.
@@ -252,11 +261,15 @@ export default function ReaderPage() {
             <div className="flex gap-1.5 overflow-x-auto">
               {[
                 ['Note', () => !needAccount() && setSheet('note')],
-                [allBookmarked ? 'Remove bookmark' : 'Bookmark', () => {
-                  if (needAccount()) return;
-                  for (const v of selected) void toggleBookmark(user!.uid, book, chapter, v, !allBookmarked);
-                  setSelected(new Set());
-                }],
+                // Bookmarking asks for an optional label; a bookmarked verse can have its label changed or be unmarked.
+                [allBookmarked ? 'Bookmark label' : 'Bookmark', () => !needAccount() && setSheet('bookmark')],
+                ...(anyBookmarked
+                  ? [['Remove bookmark', () => {
+                      if (needAccount()) return;
+                      for (const v of selected) if (marks[v]?.bookmarked) void toggleBookmark(user!.uid, book, chapter, v, false);
+                      setSelected(new Set());
+                    }]]
+                  : []),
                 ['Copy', () => void copyOrShare(translation, ranges, false)],
                 ['Share', () => void copyOrShare(translation, ranges, true)],
                 ['Image', () => setSheet('image')],
@@ -277,6 +290,7 @@ export default function ReaderPage() {
       <ReaderSettings open={sheet === 'settings'} onClose={() => setSheet(null)} />
       <TranslationSheet open={sheet === 'translation'} onClose={() => setSheet(null)} />
       <NoteSheet open={sheet === 'note'} onClose={() => { setSheet(null); setSelected(new Set()); }} range={ranges[0] ?? null} />
+      <BookmarkSheet open={sheet === 'bookmark'} onClose={() => { setSheet(null); setSelected(new Set()); }} what={formatRanges(ranges)} initial={bookmarkLabel} editing={allBookmarked} onSave={saveBookmarks} />
       <CompareSheet open={sheet === 'compare'} onClose={() => setSheet(null)} range={ranges[0] ?? null} />
       <VerseImageSheet open={sheet === 'image'} onClose={() => setSheet(null)} range={ranges[0] ?? null} />
     </div>

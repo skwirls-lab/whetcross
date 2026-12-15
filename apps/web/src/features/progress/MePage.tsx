@@ -10,6 +10,9 @@ import { useMyCoverage, useMyDays, useMyMilestones, useMyStats } from './useProg
 
 type Scope = 'all' | 'year' | 'current';
 
+/** A stored calendar date (YYYY-MM-DD) in words. */
+const longDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+
 /** Which chapters count as read under a filter. `lastRead` holds the most recent date for each chapter. */
 function readSet(cov: UserCoverage, scope: Scope, today: string): Set<string> {
   const ids = Object.keys(cov.chapters);
@@ -64,6 +67,7 @@ export default function MePage() {
     .filter((r) => r.value > 0)
     .sort((a, b) => b.value - a.value)
     .slice(0, 6);
+  const finishedBooks = BOOKS.filter((b) => coverage.booksCompleted[b.id]).sort((a, b) => (coverage.booksCompleted[b.id]! < coverage.booksCompleted[a.id]! ? -1 : 1));
   const testamentCount = (t: 'OT' | 'NT') => BOOKS.filter((b) => b.testament === t).reduce((n, b) => n + Array.from({ length: b.chapters }, (_, i) => read.has(`${b.id}.${i + 1}`)).filter(Boolean).length, 0);
   const testamentTotal = (t: 'OT' | 'NT') => BOOKS.filter((b) => b.testament === t).reduce((n, b) => n + b.chapters, 0);
 
@@ -88,6 +92,7 @@ export default function MePage() {
             ['/library', 'Library'],
             ['/assistant', 'Ask'],
             ['/churches', 'Church'],
+            ['/support', 'Support'],
             ...(admin ? [['/admin', 'Admin']] : []),
           ].map(([to, label]) => (
             <Link key={to} to={to!} className="inline-flex h-9 items-center rounded-full border border-line bg-surface px-3 text-sm text-ink hover:bg-accent-soft">{label}</Link>
@@ -134,6 +139,36 @@ export default function MePage() {
               ))}
             </ul>
           </Card>
+          {(coverage.bibleCompletions.length > 0 || finishedBooks.length > 0) && (
+            <Card className="mt-2">
+              <p className="text-sm font-medium text-ink">Finished</p>
+              {coverage.bibleCompletions.length > 0 && (
+                <ul className="mt-1 space-y-0.5 text-sm text-ink" aria-label="Times through the whole Bible">
+                  {coverage.bibleCompletions.map((d, i) => (
+                    <li key={`${d}:${i}`}>
+                      <span aria-hidden>🎉</span> The whole Bible{coverage.bibleCompletions.length > 1 ? `, time ${i + 1}` : ''} · <span className="text-muted">{longDate(d)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {finishedBooks.length > 0 && (
+                <details className="mt-1" open={finishedBooks.length <= 5}>
+                  <summary className="flex min-h-9 cursor-pointer items-center text-sm text-accent">
+                    {finishedBooks.length} {finishedBooks.length === 1 ? 'book' : 'books'} finished
+                  </summary>
+                  <ul className="divide-y divide-line text-sm" aria-label="Books finished">
+                    {finishedBooks.map((b) => (
+                      <li key={b.id} className="flex items-baseline justify-between gap-3 py-1.5">
+                        <span className="text-ink">{b.name}</span>
+                        <span className="shrink-0 text-muted">{longDate(coverage.booksCompleted[b.id]!)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              <p className="mt-1 text-xs text-muted">Dates show when you first finished each one.</p>
+            </Card>
+          )}
         </section>
 
         <section>
@@ -184,6 +219,11 @@ export default function MePage() {
       <Sheet open={Boolean(openBook)} onClose={() => setOpenBook(null)} title={openBook?.name ?? ''}>
         {openBook && (
           <>
+            {coverage.booksCompleted[openBook.id] && (
+              <p className="mb-2 rounded-xl bg-accent-soft px-3 py-2 text-sm font-medium text-ink">
+                <span aria-hidden>✓</span> You finished {openBook.name} on {longDate(coverage.booksCompleted[openBook.id]!)}.
+              </p>
+            )}
             <p className="mb-3 text-sm text-muted">Tap a chapter to read it. Filled chapters are ones you have read{scope === 'all' ? '' : ' in this view'}.</p>
             <div className="grid grid-cols-6 gap-2 sm:grid-cols-8">
               {Array.from({ length: openBook.chapters }, (_, i) => {

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { BRAND, formatRange, rangeId, type VerseRange } from '@app/shared';
-import { Button, Chip, Sheet, Textarea, toast, toastError } from '@/components/ui';
+import { Button, Chip, Field, Input, Sheet, Textarea, toast, toastError } from '@/components/ui';
 import { getVerses, translations } from '@/lib/bible';
 import { useSession } from '@/lib/session';
-import { saveNote } from './annotations';
+import { BOOKMARK_LABEL_MAX, saveNote } from './annotations';
 
 export async function rangesText(translation: string, ranges: VerseRange[]): Promise<string> {
   const parts: string[] = [];
@@ -56,6 +56,37 @@ export function NoteSheet({ open, onClose, range, initial, noteId }: { open: boo
     >
       <Textarea autoFocus rows={6} maxLength={10000} value={text} onChange={(e) => setText(e.target.value)} placeholder="What stands out to you?" aria-label="Note" />
       <p className="mt-2 text-xs text-muted">Notes are private. You can share one to a group later from My Library.</p>
+    </Sheet>
+  );
+}
+
+/**
+ * Adds or edits the optional label of a bookmark. `what` names the verses ("John 3:16"); the caller does the
+ * saving, because the reader bookmarks a selection and the library edits one stored bookmark.
+ */
+export function BookmarkSheet({ open, onClose, what, initial, editing, onSave }: { open: boolean; onClose: () => void; what: string; initial?: string; editing?: boolean; onSave: (label: string) => Promise<unknown> | void }) {
+  const [label, setLabel] = useState(initial ?? '');
+  useEffect(() => {
+    setLabel(initial ?? '');
+  }, [open, initial]);
+  const save = () => {
+    // Not awaited: the write is applied locally at once and syncs when there is a connection.
+    void Promise.resolve(onSave(label.trim())).catch(() => toastError('Could not save the bookmark.'));
+    toast(editing ? 'Bookmark updated' : 'Bookmarked');
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={editing ? `Bookmark label for ${what}` : `Bookmark ${what}`} footer={<Button block onClick={save}>{editing ? 'Save label' : 'Save bookmark'}</Button>}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <Field label="Label" hint="Optional. A few words to remember why you marked this.">
+          {(id) => <Input id={id} autoFocus value={label} maxLength={BOOKMARK_LABEL_MAX} placeholder="For example: Dad’s favorite" enterKeyHint="done" onChange={(e) => setLabel(e.target.value)} />}
+        </Field>
+      </form>
     </Sheet>
   );
 }

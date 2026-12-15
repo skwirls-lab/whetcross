@@ -6,6 +6,8 @@ import { useSession } from './lib/session';
 import { useTheme } from './lib/theme';
 import { UpdateBanner } from './features/pwa/InstallGuide';
 import { QuickLogSheet } from './features/sessions/QuickLogSheet';
+import { openQuickLog } from './features/sessions/quickLogStore';
+import { tracker } from './features/reader/trackerStore';
 import { StopwatchChip } from './features/sessions/StopwatchChip';
 import { ShareSheet } from './features/social/ShareSheet';
 import { ReportSheet } from './features/social/reportStore';
@@ -21,6 +23,7 @@ const LibraryPage = lazy(() => import('./features/reader/LibraryPage'));
 const MePage = lazy(() => import('./features/progress/MePage'));
 const HistoryPage = lazy(() => import('./features/sessions/HistoryPage'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
+const SupportPage = lazy(() => import('./features/settings/SupportPage'));
 const NotificationsPage = lazy(() => import('./features/notifications/NotificationsPage'));
 const FriendsPage = lazy(() => import('./features/friends/FriendsPage'));
 const ProfilePage = lazy(() => import('./features/friends/ProfilePage'));
@@ -56,6 +59,14 @@ function Private({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/** `/log` is the installed app's "Log reading" shortcut: it opens the quick log over the home screen. */
+function LogShortcut() {
+  useEffect(() => {
+    openQuickLog();
+  }, []);
+  return <Navigate to="/" replace />;
+}
+
 function ScrollToTop() {
   const { pathname } = useLocation();
   // Braces matter: scrollTo returns a promise in newer browsers, and an effect may only return a cleanup.
@@ -79,6 +90,11 @@ export default function App() {
     if (profile) sessionStorage.removeItem(PENDING_INVITE);
     else sessionStorage.setItem(PENDING_INVITE, m[1]!);
   }, [loc.pathname, profile]);
+  // A reading that was still being tracked when the app was last closed is offered for logging now.
+  const ready = Boolean(user && profile);
+  useEffect(() => {
+    if (ready) tracker.resumeOnStart();
+  }, [ready]);
   if (signedInNoProfile && !open) return <Navigate to="/welcome" replace />;
 
   const p = (el: React.ReactNode) => <Private>{el}</Private>;
@@ -106,7 +122,9 @@ export default function App() {
             <Route path="/join/:code" element={<JoinPage />} />
             <Route path="/me" element={p(<MePage />)} />
             <Route path="/history" element={p(<HistoryPage />)} />
+            <Route path="/log" element={p(<LogShortcut />)} />
             <Route path="/settings" element={p(<SettingsPage />)} />
+            <Route path="/support" element={p(<SupportPage />)} />
             <Route path="/notifications" element={p(<NotificationsPage />)} />
             <Route path="/friends" element={p(<FriendsPage />)} />
             <Route path="/u/:uid" element={p(<ProfilePage />)} />

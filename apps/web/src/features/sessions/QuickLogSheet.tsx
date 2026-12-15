@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
-import { LIMITS, SESSION_SOURCES, SESSION_SOURCE_LABEL, SESSION_TYPES, SESSION_TYPE_LABEL, addDays, formatRange, isQualifying, normalizeRanges, parseRangeId, parseReferences, rangeId, type Session, type SessionSource, type SessionType, type VerseRange } from '@app/shared';
+import { useNavigate } from 'react-router-dom';
+import { collection, doc, getDoc, limit, orderBy, query, where } from 'firebase/firestore';
+import { LIMITS, SESSION_SOURCES, SESSION_SOURCE_LABEL, SESSION_TYPES, SESSION_TYPE_LABEL, addDays, formatRange, isQualifying, nextChapter, normalizeRanges, parseRangeId, parseReferences, rangeId, wholeChapters, type Session, type SessionSource, type SessionType, type VerseRange } from '@app/shared';
 import { Button, Chip, Field, Input, Select, Sheet, Textarea, Toggle, toast, toastError } from '@/components/ui';
 import { db, errorMessage } from '@/lib/firebase';
+import { useQuery } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
+import { BookGrid } from '@/features/reader/BookPicker';
+import { storedPosition } from '@/features/reader/ReaderPage';
 import { AudiencePicker, type AudienceValue } from '@/features/social/AudiencePicker';
 import { deleteSession, loadNote, saveSession, todayLocal } from './api';
 import { closeQuickLog, useQuickLog } from './quickLogStore';
@@ -24,13 +28,46 @@ interface Form {
   note: string;
   audience: AudienceValue;
   shareDuration: boolean;
+  sharePassages: boolean;
   shareTakeaway: boolean;
+}
+
+/** The assistant's reflection questions for a passage; the same link the reader's "Questions" button uses. */
+export const reflectLink = (passage: string) => `/assistant?mode=questions&ref=${passage}`;
+
+const RECENT_CHIPS = 4;
+
+/**
+ * Passages from my latest entries (newest first, no repeats), and where to carry on: the chapter after my most
+ * recent logged passage, or else the chapter last open in the reader on this device.
+ */
+function useSuggestions(uid: string | undefined, open: boolean) {
+  const recent = useQuery<Session>(uid && open ? query(collection(db, 'sessions'), where('uid', '==', uid), orderBy('localDate', 'desc'), orderBy('createdAt', 'desc'), limit(12)) : null, `quicklog-recent:${uid}:${open}`);
+  return useMemo(() => {
+    const seen = new Set<string>();
+    const passages: string[] = [];
+    for (const s of recent ?? []) {
+      for (const p of s.passages ?? []) {
+        if (seen.has(p) || !parseRangeId(p)) continue;
+        seen.add(p);
+        passages.push(p);
+      }
+    }
+    const last = passages[0] ? parseRangeId(passages[0]) : null;
+    const after = last ? nextChapter(last.book, last.c2) : null;
+    const pos = after ?? (last ? null : storedPosition());
+    return { recent: passages, next: pos ? rangeId(wholeChapters(pos.book, pos.chapter)) : null };
+  }, [recent]);
 }
 
 /** The one place time is logged or edited: manual entry, the stopwatch's result, or a reader sitting. */
 export function QuickLogSheet() {
   const { open, draft } = useQuickLog();
   const settings = useSession((s) => s.settings);
+  const uid = useSession((s) => s.user?.uid);
+  const suggestions = useSuggestions(uid, open);
+  const [picking, setPicking] = useState(false);
+  const nav = useNavigate();
   const swIdle = useStopwatch((s) => s.startedAt === null);
   const [f, setF] = useState<Form | null>(null);
   const [refError, setRefError] = useState<string | null>(null);
@@ -43,6 +80,7 @@ export function QuickLogSheet() {
   useEffect(() => {
     if (!open) return setF(null);
     setRefError(null);
+    setPicking(false);
     setConfirmDelete(false);
     const base: Form = {
       type: draft.type ?? 'bible',
@@ -56,6 +94,7 @@ export function QuickLogSheet() {
       note: draft.note ?? '',
       audience: { groupIds: draft.groupIds ?? settings.defaultGroupIds, friends: draft.friends ?? settings.defaultShareFriends },
       shareDuration: settings.shareDuration,
+      sharePassages: true,
       shareTakeaway: settings.shareTakeaway,
     };
     setMore(Boolean(draft.title || draft.takeaway || draft.editId));
@@ -68,7 +107,7 @@ export function QuickLogSheet() {
       const note = await loadNote(draft.editId!);
       if (!live || !snap.exists()) return;
       const s = snap.data() as Session;
-      setF({ ...base, type: s.type, source: s.source, passages: s.passages, minutes: s.durationSec ? String(Math.max(1, Math.round(s.durationSec / 60))) : '', localDate: s.localDate, title: s.title, takeaway: s.takeaway, note, audience: { groupIds: s.groupIds, friends: s.friends }, shareDuration: s.share.duration, shareTakeaway: s.share.takeaway });
+      setF({ ...base, type: s.type, source: s.source, passages: s.passages, minutes: s.durationSec ? String(Math.max(1, Math.round(s.durationSec / 60))) : '', localDate: s.localDate, title: s.title, takeaway: s.takeaway, note, audience: { groupIds: s.groupIds, friends: s.friends }, shareDuration: s.share.duration, sharePassages: s.share.passages !== false, shareTakeaway: s.share.takeaway });
     })();
     return () => {
       live = false;
@@ -97,6 +136,26 @@ export function QuickLogSheet() {
     return all;
   };
 
+  /** Adds passages chosen from the grid or a chip. Returns false when the entry already has as many as it can hold. */
+  const addRanges = (ranges: VerseRange[]): boolean => {
+    const all = normalizeRanges([...f.passages.map((p) => parseRangeId(p)).filter((r): r is VerseRange => r !== null), ...ranges]).map(rangeId);
+    if (all.length > LIMITS.passagesPerSessionMax) {
+      setRefError('That is too many passages for one entry.');
+      return false;
+    }
+    setRefError(null);
+    set({ passages: all });
+    return true;
+  };
+  const addPassageId = (id: string) => {
+    const r = parseRangeId(id);
+    if (r) addRanges([r]);
+  };
+  const covered = (id: string) => f.passages.includes(id);
+  const chipLabel = (id: string, short = true) => formatRange(parseRangeId(id)!, { short });
+  const continueId = !editing && !draft.auto && suggestions.next && !covered(suggestions.next) ? suggestions.next : null;
+  const recentIds = suggestions.recent.filter((p) => !covered(p) && p !== continueId).slice(0, RECENT_CHIPS);
+
   const close = (saved: boolean) => {
     draft.onDone?.(saved);
     closeQuickLog();
@@ -114,10 +173,12 @@ export function QuickLogSheet() {
     const shared = f.audience.groupIds.length > 0 || f.audience.friends;
     setBusy(true);
     try {
-      const input = { type: f.type, source: f.source, passages, durationSec: exact, localDate: f.localDate, title, takeaway: f.takeaway.trim(), groupIds: f.audience.groupIds, friends: f.audience.friends, share: { duration: f.shareDuration, passages: true, takeaway: f.shareTakeaway }, auto: Boolean(draft.auto) };
+      const input = { type: f.type, source: f.source, passages, durationSec: exact, localDate: f.localDate, title, takeaway: f.takeaway.trim(), groupIds: f.audience.groupIds, friends: f.audience.friends, share: { duration: f.shareDuration, passages: f.sharePassages, takeaway: f.shareTakeaway }, auto: Boolean(draft.auto) };
       await saveSession({ id: draft.editId ?? draft.autoId, input, note: f.note, startedAt: draft.startedAt, endedAt: draft.endedAt, planRef: draft.planRef, isEdit: editing });
       const counts = isQualifying(input);
-      toast(editing ? 'Saved.' : shared ? 'Logged and shared.' : counts ? 'Logged. Well done.' : 'Logged.');
+      // A new entry with passages comes with an offer of reflection questions on what was just read.
+      const first = passages[0];
+      toast(editing ? 'Saved.' : shared ? 'Logged and shared.' : counts ? 'Logged. Well done.' : 'Logged.', !editing && first ? { action: { label: 'Reflect on this', run: () => nav(reflectLink(first)) } } : {});
       close(true);
     } catch (e) {
       toastError(errorMessage(e));
@@ -207,6 +268,30 @@ export function QuickLogSheet() {
                     Add
                   </Button>
                 </div>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Quick picks">
+                  {continueId && (
+                    <Chip onClick={() => addPassageId(continueId)} aria-label={`Continue where I left off: ${chipLabel(continueId, false)}`}>
+                      <span aria-hidden>▶</span> Continue: {chipLabel(continueId)}
+                    </Chip>
+                  )}
+                  {recentIds.map((p) => (
+                    <Chip key={p} onClick={() => addPassageId(p)} aria-label={`Add ${chipLabel(p, false)}, read recently`}>
+                      {chipLabel(p)}
+                    </Chip>
+                  ))}
+                  <Chip onClick={() => setPicking(!picking)} aria-expanded={picking}>
+                    <span aria-hidden>▦</span> {picking ? 'Hide the book list' : 'Pick from a list'}
+                  </Chip>
+                </div>
+                {picking && (
+                  <div className="rounded-2xl border border-line bg-raised p-3" role="group" aria-label="Pick a book and chapter">
+                    <BookGrid
+                      onPick={(b, c) => {
+                        if (addRanges([wholeChapters(b, c)])) setPicking(false);
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             )}
           </Field>
@@ -260,6 +345,7 @@ export function QuickLogSheet() {
           {shared && (
             <div className="mt-2 rounded-xl bg-raised px-3">
               <Toggle label="Show how long" checked={f.shareDuration} onChange={(shareDuration) => set({ shareDuration })} />
+              {f.type !== 'prayer' && <Toggle label="Show what I read" description="Off shares that you read, without the passage." checked={f.sharePassages} onChange={(sharePassages) => set({ sharePassages })} />}
               <Toggle label="Show my takeaway" checked={f.shareTakeaway} onChange={(shareTakeaway) => set({ shareTakeaway })} />
             </div>
           )}

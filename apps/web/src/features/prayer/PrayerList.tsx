@@ -114,13 +114,16 @@ interface CardProps {
   mine?: boolean;
   /** Set when shown inside a group, to enable leader tools for that group. */
   groupId?: string;
+  /** Set when shown inside a church's prayer list, to enable admin tools for that church. */
+  churchId?: string;
+  /** I lead the group, or am an admin of the church, this card is shown in. */
   canModerate?: boolean;
   /** Full view (the request page): whole text, no link to itself. */
   full?: boolean;
 }
 
 /** One prayer request, as shown in every list and at the top of its own page. */
-export function PrayerCard({ request, mine: mineHint, groupId, canModerate, full }: CardProps) {
+export function PrayerCard({ request, mine: mineHint, groupId, churchId, canModerate, full }: CardProps) {
   const mine = useIsMine(request, mineHint);
   const { prayedToday, loading, busy, pray } = usePray(request.id);
   const [removing, setRemoving] = useState(false);
@@ -129,11 +132,15 @@ export function PrayerCard({ request, mine: mineHint, groupId, canModerate, full
   const showAuthorLink = !request.anonymous && Boolean(request.authorUid);
   const name = request.anonymous ? 'Someone in this group' : request.authorName;
 
+  const inGroup = Boolean(groupId && request.groupIds.includes(groupId));
+  const inChurch = !inGroup && Boolean(churchId && request.churchIds.includes(churchId));
+
   const remove = async () => {
     setRemoveBusy(true);
     try {
-      await call('deletePrayer', { id: request.id, groupId });
-      toast('Removed from the group.');
+      // A church admin removes it from the church; a group leader from the group.
+      await call('deletePrayer', inChurch ? { id: request.id, churchId } : { id: request.id, groupId });
+      toast(inChurch ? 'Removed from the church.' : 'Removed from the group.');
       setRemoving(false);
     } catch (e) {
       toastError(errorMessage(e));
@@ -143,7 +150,8 @@ export function PrayerCard({ request, mine: mineHint, groupId, canModerate, full
   };
 
   const items = [
-    ...(!mine && canModerate && groupId && request.groupIds.includes(groupId) ? [{ label: 'Remove from group', danger: true, onSelect: () => setRemoving(true) }] : []),
+    ...(!mine && canModerate && inGroup ? [{ label: 'Remove from group', danger: true, onSelect: () => setRemoving(true) }] : []),
+    ...(!mine && canModerate && inChurch ? [{ label: 'Remove', danger: true, onSelect: () => setRemoving(true) }] : []),
     ...(!mine ? [{ label: 'Report', onSelect: () => openReport({ targetType: 'prayer', targetPath: `prayerRequests/${request.id}`, groupId }) }] : []),
   ];
 
@@ -214,7 +222,7 @@ export function PrayerCard({ request, mine: mineHint, groupId, canModerate, full
           </div>
         }
       >
-        <p className="text-[15px] text-ink">This takes the request out of the group. If it was not shared anywhere else, it is deleted. The person who asked is not notified.</p>
+        <p className="text-[15px] text-ink">This takes the request out of the {inChurch ? 'church' : 'group'}. If it was not shared anywhere else, it is deleted. The person who asked is not notified.</p>
       </Sheet>
     </Card>
   );
@@ -384,13 +392,14 @@ export function PrayerRequestList({ source, canModerate }: { source: { kind: 'gr
   const entries = usePrayerIndexes([path]);
   const { cards, loading } = usePrayerCards(entries);
   const groupId = source.kind === 'group' ? source.id : undefined;
+  const churchId = source.kind === 'church' ? source.id : undefined;
   const active = cards.filter((c) => c.request.status === 'active');
   const answered = cards.filter((c) => c.request.status === 'answered');
 
   if (loading && !cards.length) return <PageSpinner />;
   if (!active.length && !answered.length) {
     return (
-      <EmptyState emoji="🙏" title="No prayer requests yet" action={<NewPrayerButton groupId={groupId} churchId={source.kind === 'church' ? source.id : undefined} />}>
+      <EmptyState emoji="🙏" title="No prayer requests yet" action={<NewPrayerButton groupId={groupId} churchId={churchId} />}>
         {source.kind === 'group' ? 'Ask your group to pray with you. Requests shared here are seen only by its members.' : 'Ask your church family to pray with you. Requests shared here are seen only by its members.'}
       </EmptyState>
     );
@@ -399,14 +408,14 @@ export function PrayerRequestList({ source, canModerate }: { source: { kind: 'gr
     <div className="space-y-3">
       {!active.length && <p className="py-4 text-center text-sm text-muted">No open requests right now.</p>}
       {active.map(({ request }) => (
-        <PrayerCard key={request.id} request={request} groupId={groupId} canModerate={canModerate} />
+        <PrayerCard key={request.id} request={request} groupId={groupId} churchId={churchId} canModerate={canModerate} />
       ))}
       {answered.length > 0 && (
         <details className="pt-2">
           <summary className="flex min-h-9 cursor-pointer items-center text-xs font-semibold uppercase tracking-wider text-muted">Answered ({answered.length})</summary>
           <div className="mt-2 space-y-3">
             {answered.map(({ request }) => (
-              <PrayerCard key={request.id} request={request} groupId={groupId} canModerate={canModerate} />
+              <PrayerCard key={request.id} request={request} groupId={groupId} churchId={churchId} canModerate={canModerate} />
             ))}
           </div>
         </details>

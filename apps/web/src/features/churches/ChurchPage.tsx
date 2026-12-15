@@ -13,7 +13,7 @@ import { LinkedText, Reactions } from '@/features/social/PostCard';
 import { openReport } from '@/features/social/reportStore';
 import { PrayerRequestList, NewPrayerButton } from '@/features/prayer/PrayerList';
 import { ChurchPlans } from '@/features/plans/GroupPlans';
-import { ColorPicker, ConfirmSheet, EmojiPicker, InviteCard, ReportsPanel, StatTile, act, useTabParam } from '@/features/groups/GroupPage';
+import { ColorPicker, ConfirmSheet, EmojiPicker, InviteCard, ReportsPanel, StatTile, act, useInviteCode, useTabParam } from '@/features/groups/GroupPage';
 
 type Tab = 'home' | 'groups' | 'prayer' | 'plans' | 'members' | 'settings' | 'reports';
 const TABS: readonly Tab[] = ['home', 'groups', 'prayer', 'plans', 'members', 'settings', 'reports'];
@@ -382,6 +382,7 @@ function MembersTab({ church, isAdmin }: { church: WithId<Church>; isAdmin: bool
 function SettingsTab({ church, isAdmin, isMember }: { church: WithId<Church>; isAdmin: boolean; isMember: boolean }) {
   const nav = useNavigate();
   const cid = church.id;
+  const inviteCode = useInviteCode('churches', cid, church, isAdmin);
   const [leaving, setLeaving] = useState(false);
   const leave = async () => {
     try {
@@ -409,7 +410,7 @@ function SettingsTab({ church, isAdmin, isMember }: { church: WithId<Church>; is
       {isAdmin && (
         <>
           <SectionTitle>Invite people</SectionTitle>
-          <InviteCard code={church.inviteCode} name={church.name} onSet={(mode) => act('setChurchInvite', { churchId: cid, mode }, mode === 'disable' ? 'Invite link turned off.' : 'New invite link ready.')} />
+          <InviteCard code={inviteCode} name={church.name} onSet={(mode) => act('setChurchInvite', { churchId: cid, mode }, mode === 'disable' ? 'Invite link turned off.' : 'New invite link ready.')} />
           <Card className="mt-2">
             <Toggle
               checked={church.autoJoinFromGroups}

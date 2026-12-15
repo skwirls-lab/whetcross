@@ -145,6 +145,17 @@ async function copyText(text: string) {
   }
 }
 
+/**
+ * The invite code of a group or church, for its leaders. The code is kept off the group/church document (which
+ * every member can read) in `private/invite`, readable by leaders and admins only. `legacy` is the document
+ * itself, for one created before the code moved.
+ */
+export function useInviteCode(kind: 'groups' | 'churches', id: string, legacy: unknown, canRead: boolean): string | null {
+  const invite = useDoc<{ code?: string }>(canRead ? doc(db, kind, id, 'private', 'invite') : null);
+  const old = (legacy as { inviteCode?: unknown } | null)?.inviteCode;
+  return invite?.code ?? (typeof old === 'string' && old ? old : null);
+}
+
 /** Shows an invite link with copy, share, regenerate, and disable. `onSet` calls the right backend action. */
 export function InviteCard({ code, name, onSet }: { code: string | null; name: string; onSet: (mode: 'regenerate' | 'disable') => Promise<boolean> }) {
   const [confirm, setConfirm] = useState<'regenerate' | 'disable' | null>(null);
@@ -638,6 +649,7 @@ function SettingsTab({ group, canLead, isOwner, isMember }: { group: WithId<Grou
   const [confirm, setConfirm] = useState<'leave' | 'delete' | 'unlink' | null>(null);
   const user = useSession((s) => s.user);
   const soleOwnerWithOthers = group.ownerUid === user?.uid && group.memberCount > 1;
+  const inviteCode = useInviteCode('groups', gid, group, canLead);
 
   const leave = async () => {
     try {
@@ -675,7 +687,7 @@ function SettingsTab({ group, canLead, isOwner, isMember }: { group: WithId<Grou
         <>
           <SectionTitle>Invite people</SectionTitle>
           <InviteCard
-            code={group.inviteCode}
+            code={inviteCode}
             name={group.name}
             onSet={(mode) => act('setInvite', { groupId: gid, mode }, mode === 'disable' ? 'Invite link turned off.' : 'New invite link ready.')}
           />

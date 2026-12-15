@@ -1,11 +1,13 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { collection, limit, orderBy, query, where } from 'firebase/firestore';
-import { SESSION_TYPE_LABEL, formatDuration, formatRanges, parseRangeId, type Session, type VerseRange } from '@app/shared';
+import { SESSION_TYPE_LABEL, formatDuration, formatRange, formatRanges, parseRangeId, type Session, type VerseRange } from '@app/shared';
 import { Button, EmptyState, PageSpinner } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { db } from '@/lib/firebase';
 import { useQuery } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
+import { reflectLink } from './QuickLogSheet';
 import { openQuickLog } from './quickLogStore';
 
 const PAGE = 40;
@@ -44,6 +46,11 @@ export default function HistoryPage() {
                         {s.takeaway && <span className="mt-0.5 block text-sm text-muted">{s.takeaway}</span>}
                         <span className="mt-0.5 block text-xs text-muted">{s.groupIds.length || s.friends ? 'Shared' : 'Private'}{s.auto ? ' · logged from the reader' : ''}</span>
                       </button>
+                      {s.passages[0] && parseRangeId(s.passages[0]) && (
+                        <Link to={reflectLink(s.passages[0])} aria-label={`Reflect on ${formatRange(parseRangeId(s.passages[0])!)}`} className="-mt-1 flex min-h-9 items-center px-4 pb-2 text-sm font-medium text-accent hover:underline">
+                          Reflect on this
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>

@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app';
+import { ReCaptchaEnterpriseProvider, initializeAppCheck } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
@@ -17,6 +18,25 @@ const config = readConfig();
 export const firebaseConfigured = Boolean(config.projectId);
 
 export const app = initializeApp(firebaseConfigured ? config : { projectId: 'demo-app', apiKey: 'demo-key', appId: 'demo' });
+
+/**
+ * App Check (§15.2): on only when the build was given a reCAPTCHA Enterprise site key, so a build without one
+ * behaves exactly as before. It is set up before any other service so their first requests carry a token.
+ * Against the emulators (which do not verify tokens) the SDK's debug provider is used instead of reCAPTCHA; the
+ * same applies to `vite dev`, where the debug token printed in the console can be registered in the console.
+ */
+const appCheckSiteKey = (import.meta.env.VITE_APPCHECK_SITE_KEY ?? '').trim();
+export const appCheckEnabled = Boolean(appCheckSiteKey) && firebaseConfigured;
+if (appCheckEnabled) {
+  try {
+    if (useEmulators || import.meta.env.DEV) (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string | boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = import.meta.env.VITE_APPCHECK_DEBUG_TOKEN || true;
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+  } catch (e) {
+    // The app must still open if App Check cannot start (for example a blocked script).
+    console.error('App Check could not start', e);
+  }
+}
+
 export const auth = getAuth(app);
 
 function makeDb() {

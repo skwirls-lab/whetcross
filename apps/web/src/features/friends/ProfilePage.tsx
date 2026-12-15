@@ -1,18 +1,79 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { doc } from 'firebase/firestore';
-import { computeStreak, formatDuration, type UserStats } from '@app/shared';
-import { Avatar, Button, Card, EmptyState, Menu, PageSpinner, Sheet, toast, toastError } from '@/components/ui';
+import { Link, useParams } from 'react-router-dom';
+import { collection, doc, limit, query, where } from 'firebase/firestore';
+import { computeStreak, formatDuration, type GroupMember, type Post, type UserStats } from '@app/shared';
+import { Avatar, Button, Card, EmojiBadge, EmptyState, Menu, PageSpinner, SectionTitle, Sheet, timeAgo, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { call, db, errorMessage } from '@/lib/firebase';
-import { useProfile } from '@/lib/data';
-import { useDoc } from '@/lib/hooks';
+import { tsMillis, useDocs, useMyGroups, useProfile } from '@/lib/data';
+import { useDoc, useQuery } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { StatTile } from '@/features/progress/charts';
 import { todayLocal } from '@/features/sessions/api';
 import { openReport } from '@/features/social/reportStore';
 
 const friendshipId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+
+/**
+ * Groups both of us belong to. A member document is readable only by that group's members, so asking each of
+ * my groups whether this person is in it reveals nothing I could not already see on the group's own screen.
+ */
+function GroupsInCommon({ uid, firstName }: { uid: string; firstName: string }) {
+  const mine = useMyGroups();
+  const members = useDocs<GroupMember>(mine.map((g) => `groups/${g.id}/members/${uid}`));
+  const common = mine.filter((g) => members[`groups/${g.id}/members/${uid}`]);
+  if (!common.length) return null;
+  return (
+    <section>
+      <SectionTitle>Groups in common</SectionTitle>
+      <ul className="space-y-2" aria-label={`Groups you and ${firstName} are both in`}>
+        {common.map((g) => (
+          <li key={g.id}>
+            <Link to={`/groups/${g.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 hover:bg-raised">
+              <EmojiBadge emoji={g.emoji} color={g.color} size={36} />
+              <span className="min-w-0 flex-1 truncate font-medium text-ink">{g.name}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Milestones this person chose to share with me. They arrive in my own home feed like any other post, so that
+ * is where they are read from; nothing they kept private can show up here.
+ */
+function SharedMilestones({ uid, me, firstName, isMe, friends }: { uid: string; me: string; firstName: string; isMe: boolean; friends: boolean }) {
+  const entries = useQuery<{ authorUid: string }>(query(collection(db, 'users', me, 'feed'), where('authorUid', '==', uid), limit(100)), `profile-feed:${me}:${uid}`);
+  const posts = useDocs<Post>((entries ?? []).map((e) => `posts/${e.id}`));
+  const milestones = (entries ?? [])
+    .map((e) => posts[`posts/${e.id}`])
+    .filter((p): p is NonNullable<typeof p> => Boolean(p) && p!.kind === 'milestone' && p!.authorUid === uid)
+    .sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
+  if (!milestones.length) {
+    if (!entries || !friends || isMe) return null;
+    return <p className="text-sm text-muted">{firstName} has not shared any milestones with you yet.</p>;
+  }
+  return (
+    <section>
+      <SectionTitle>{isMe ? 'Milestones you shared' : 'Shared milestones'}</SectionTitle>
+      <ul className="space-y-2" aria-label={isMe ? 'Milestones you shared' : `Milestones ${firstName} shared`}>
+        {milestones.map((m) => (
+          <li key={m.id}>
+            <Link to={`/post/${m.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 hover:bg-raised">
+              <span aria-hidden className="text-2xl">{m.emoji || '🏅'}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words font-medium text-ink">{m.text}</span>
+                <span className="block text-xs text-muted">{timeAgo(tsMillis(m.createdAt))}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export default function ProfilePage() {
   const { uid = '' } = useParams();
@@ -97,6 +158,9 @@ export default function ProfilePage() {
           </div>
         )}
         {blocked && <Card className="text-sm text-muted">You have blocked this person. They cannot see what you share, and you will not see theirs.</Card>}
+
+        {!isMe && !blocked && <GroupsInCommon uid={uid} firstName={p.displayName.split(' ')[0] ?? p.displayName} />}
+        {!blocked && <SharedMilestones uid={uid} me={me.uid} firstName={p.displayName.split(' ')[0] ?? p.displayName} isMe={isMe} friends={friends} />}
 
         {stats && streak && (
           <section>

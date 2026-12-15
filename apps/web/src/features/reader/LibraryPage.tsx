@@ -5,9 +5,9 @@ import { EmptyState, Input, Menu, PageSpinner, Tabs, cx, timeAgo, toast } from '
 import { Page, PageHeader } from '@/components/Layout';
 import { Passage, readerLink } from '@/components/Passage';
 import { useSession } from '@/lib/session';
-import { deleteAnnotation, useAllAnnotations } from './annotations';
+import { deleteAnnotation, setBookmarkLabel, useAllAnnotations } from './annotations';
 import { readingHistory } from './ReaderPage';
-import { NoteSheet } from './verseTools';
+import { BookmarkSheet, NoteSheet } from './verseTools';
 import { openShare } from '@/features/social/shareStore';
 
 type Tab = 'highlight' | 'note' | 'bookmark' | 'history';
@@ -17,6 +17,7 @@ export default function LibraryPage() {
   const [tab, setTab] = useState<Tab>('highlight');
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<{ id: string; ref: string; text: string } | null>(null);
+  const [labeling, setLabeling] = useState<{ id: string; ref: string; text: string } | null>(null);
   const all = useAllAnnotations();
   const items = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -79,6 +80,7 @@ export default function LibraryPage() {
                           label="Actions"
                           items={[
                             ...(a.type === 'note' ? [{ label: 'Edit', onSelect: () => setEditing({ id: a.id, ref: a.ref, text: a.text }) }, { label: 'Share to a group or friends', onSelect: () => openShare({ kind: 'note', text: a.text, ref: a.ref }) }] : []),
+                            ...(a.type === 'bookmark' ? [{ label: a.text ? 'Edit label' : 'Add a label', onSelect: () => setLabeling({ id: a.id, ref: a.ref, text: a.text }) }] : []),
                             ...(a.type === 'highlight' ? [{ label: 'Share to a group or friends', onSelect: () => openShare({ kind: 'note', text: '', ref: a.ref }) }] : []),
                             { label: 'Delete', danger: true, onSelect: () => { void deleteAnnotation(user.uid, a.id); toast('Deleted'); } },
                           ]}
@@ -86,7 +88,7 @@ export default function LibraryPage() {
                       </div>
                     </div>
                     {a.type === 'note' && <p className="mt-1 whitespace-pre-wrap text-[15px] text-ink">{a.text}</p>}
-                    {a.type === 'bookmark' && a.text && <p className="mt-1 text-sm text-muted">{a.text}</p>}
+                    {a.type === 'bookmark' && a.text && <p data-testid="bookmark-label" className="mt-1 break-words text-[15px] font-medium text-ink"><span aria-hidden>🔖 </span>{a.text}</p>}
                     <div className={cx('mt-2 rounded-xl', a.color && `hl-${a.color}`)}>
                       <Passage refId={a.ref} compact showLink={false} className="!border-0 !bg-transparent !p-2" />
                     </div>
@@ -97,6 +99,14 @@ export default function LibraryPage() {
           </>
         )}
       </Page>
+      <BookmarkSheet
+        open={Boolean(labeling)}
+        onClose={() => setLabeling(null)}
+        what={labeling ? formatRange(parseRangeId(labeling.ref)!) : ''}
+        initial={labeling?.text}
+        editing
+        onSave={(label) => (user && labeling ? setBookmarkLabel(user.uid, labeling.id, label) : undefined)}
+      />
       <NoteSheet open={Boolean(editing)} onClose={() => setEditing(null)} range={editing ? parseRangeId(editing.ref) : null} initial={editing?.text} noteId={editing?.id} />
     </>
   );

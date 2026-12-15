@@ -137,6 +137,23 @@ function AccountSection() {
   const [deleting, setDeleting] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [keep, setKeep] = useState(false);
+  const [everywhere, setEverywhere] = useState(false);
+
+  const signOutEverywhere = async () => {
+    setBusy(true);
+    try {
+      // The backend ends every session for this account; then this device signs out too.
+      await call('signOutEverywhere');
+      await signOut(auth).catch(() => {});
+      setEverywhere(false);
+      nav('/', { replace: true });
+      toast('You are signed out on every device.');
+    } catch (e) {
+      toastError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const exportData = async () => {
     setBusy(true);
@@ -187,6 +204,15 @@ function AccountSection() {
           <Button variant="secondary" busy={busy} onClick={exportData}>Download my data</Button>
           <Button variant="secondary" onClick={() => signOut(auth).then(() => nav('/'))}>Sign out</Button>
         </div>
+        <div className="border-t border-line pt-3">
+          <p className="text-sm font-medium text-ink">Other devices</p>
+          <p className="text-xs text-muted">Lost a phone, or used a shared computer? You can end your sign-in on every device at once.</p>
+          <Button className="mt-2" size="sm" variant="secondary" onClick={() => setEverywhere(true)}>End sign-in everywhere</Button>
+        </div>
+        <p className="text-sm">
+          <Link to="/support" className="font-medium text-accent hover:underline">Support {BRAND.name}</Link>
+          <span className="text-muted"> · You are on the {ent?.tier === 'supporter' ? 'Supporter' : 'Free'} plan.</span>
+        </p>
         {(blocks?.length ?? 0) > 0 && (
           <div className="border-t border-line pt-2">
             <p className="text-sm font-medium text-ink">Blocked people</p>
@@ -197,6 +223,22 @@ function AccountSection() {
           <button type="button" className="text-sm font-medium text-danger hover:underline" onClick={() => setDeleting(true)}>Delete my account</button>
         </div>
       </Card>
+      <Sheet
+        open={everywhere}
+        onClose={() => setEverywhere(false)}
+        title="Sign out everywhere?"
+        footer={
+          <div className="flex gap-2">
+            <Button variant="secondary" block onClick={() => setEverywhere(false)}>Cancel</Button>
+            <Button block busy={busy} onClick={signOutEverywhere}>Sign out everywhere</Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-[15px] text-muted">
+          <p>This signs your account out on every phone, tablet, and computer, including this one. Use it if you lost a device or signed in somewhere you no longer trust.</p>
+          <p>Nothing is deleted. You can sign in again straight away. Other devices may take up to an hour to notice.</p>
+        </div>
+      </Sheet>
       <Sheet open={deleting} onClose={() => setDeleting(false)} title="Delete your account?" footer={<Button variant="danger" block busy={busy} disabled={confirmText !== 'DELETE'} onClick={remove}>Delete everything</Button>}>
         <div className="space-y-4 text-[15px] text-muted">
           <p>This permanently deletes your profile, everything you have logged, your notes and highlights, your posts and comments, your prayer requests, and your memberships. It cannot be undone.</p>
@@ -290,7 +332,7 @@ export default function SettingsPage() {
           <SectionTitle>Bible assistant</SectionTitle>
           <Card>
             <Toggle label="Personalize suggestions with my reading history" description="Off by default. Lets the assistant know which chapters you read recently. Your notes are never used." checked={settings.aiUseHistory} onChange={(aiUseHistory) => save({ aiUseHistory })} />
-            <p className="text-xs text-muted">You can ask {AI.dailyLimit[tier] ?? AI.dailyLimit.free} questions a day.</p>
+            <p className="text-xs text-muted">You can ask {AI.dailyLimit[tier] ?? AI.dailyLimit.free} questions a day. <Link to="/support" className="font-medium text-accent hover:underline">About the supporter plan</Link></p>
           </Card>
         </section>
 

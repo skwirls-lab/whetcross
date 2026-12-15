@@ -143,9 +143,9 @@ export async function expectToast(page: Page, text: string | RegExp) {
 
 /** Makes a group owned by `owner` through the backend and returns its id and invite code. */
 export async function createGroup(owner: TestUser, name: string): Promise<{ id: string; code: string }> {
-  const g = await api<{ id: string }>(owner, 'createGroup', { name, description: 'An e2e test group.', emoji: '📖', color: 'amber', timeZone: TZ });
-  const code = (await adminDb.doc(`groups/${g.id}`).get()).data()?.inviteCode as string;
-  return { id: g.id, code };
+  // The action returns the invite code; it is not on the group document (leaders read it from private/invite).
+  const g = await api<{ id: string; inviteCode: string }>(owner, 'createGroup', { name, description: 'An e2e test group.', emoji: '📖', color: 'amber', timeZone: TZ });
+  return { id: g.id, code: g.inviteCode };
 }
 
 export async function joinGroup(user: TestUser, code: string) {

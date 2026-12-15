@@ -8,6 +8,10 @@ import { openQuickLog } from '@/features/sessions/quickLogStore';
 import { TrackerCore, type Sitting, type SittingSummary } from './tracker';
 
 const KEY = 'app.tracker.v1';
+/** A sitting that ended while the reader stayed open (hidden or idle too long) and still waits to be logged. */
+const PENDING_KEY = 'app.tracker.pending.v1';
+/** A leftover sitting older than this is dropped rather than offered. */
+const STALE_MS = 12 * 3600_000;
 const now = () => Date.now();
 
 function restore(): Sitting | null {
@@ -35,10 +39,11 @@ let bound = false;
 function bind() {
   if (bound) return;
   bound = true;
-  const onActivity = () => core.interaction(now());
+  const onActivity = () => ended(core.interaction(now()));
   for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchmove']) window.addEventListener(ev, onActivity, { passive: true });
   document.addEventListener('visibilitychange', () => {
-    core.setVisible(document.visibilityState === 'visible', now());
+    // Back after more than five minutes away: the earlier sitting is over, even on the same chapter.
+    ended(core.setVisible(document.visibilityState === 'visible', now()));
     persist();
   });
   window.addEventListener('pagehide', () => {
@@ -51,15 +56,16 @@ export const tracker = {
   enter(chapter: ChapterId) {
     if (useSession.getState().settings.autoLog === 'never' || !useSession.getState().profile) return;
     bind();
-    core.enter(chapter, now());
+    ended(core.enter(chapter, now()));
     timer ??= setInterval(() => {
-      core.tick(now());
+      // Left open and untouched (or hidden) for five minutes: the sitting ends here.
+      ended(core.expire(now()));
       persist();
     }, 5000);
     persist();
   },
   scroll(progress: number) {
-    if (core.sitting) core.scroll(progress, now());
+    ended(core.scroll(progress, now()));
   },
   setPaused(paused: boolean) {
     core.setPaused(paused, now());
@@ -80,7 +86,9 @@ export const tracker = {
   },
   /** On app start: a sitting left over from a closed tab is finished now. */
   resumeOnStart() {
-    if (core.sitting && core.isFinished(now())) void finish(true);
+    const pending = readPending();
+    if (pending) void offer(pending, true);
+    else if (core.sitting && core.isFinished(now())) void finish(true);
   },
 };
 
@@ -129,22 +137,51 @@ function planDayFor(read: string[]): PlanRef | null {
   return null;
 }
 
+function readPending(): SittingSummary | null {
+  try {
+    return JSON.parse(localStorage.getItem(PENDING_KEY) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+/** A sitting ended by itself (hidden or idle for five minutes) while the reader stayed open. */
+function ended(sum: SittingSummary | null) {
+  if (!sum) return;
+  persist();
+  void offer(sum, true);
+}
+
 async function finish(fromStart: boolean) {
-  const { settings, profile } = useSession.getState();
   const sum = core.summary();
-  if (!sum || !profile) return;
-  if (settings.autoLog === 'never' || sum.durationSec < settings.minAutoLogSeconds) {
-    // Too short to log. Keep it around briefly in case the user comes straight back.
-    if (fromStart || core.isFinished(now())) tracker.discard();
+  if (sum) await offer(sum, false, fromStart);
+}
+
+/**
+ * Logs a finished sitting, or asks to, according to the user's setting. `detached` means the sitting is no
+ * longer the tracker's current one, so a new sitting may already be running and must be left alone.
+ */
+async function offer(sum: SittingSummary, detached: boolean, fromStart = false) {
+  const { settings, profile } = useSession.getState();
+  if (!profile) return;
+  const forget = () => {
+    if (readPending()?.id === sum.id) localStorage.removeItem(PENDING_KEY);
+    if (core.sitting?.id === sum.id) tracker.discard();
+  };
+  if (settings.autoLog === 'never' || sum.durationSec < settings.minAutoLogSeconds || now() - sum.endedAt > STALE_MS) {
+    // Too short to log. An undetached one is kept briefly in case the user comes straight back.
+    if (detached || fromStart || core.isFinished(now())) forget();
     return;
   }
+  // Remembered until it is saved or discarded, so closing the app with the question open loses nothing.
+  if (detached) localStorage.setItem(PENDING_KEY, JSON.stringify(sum));
   const what = sum.passages.length ? formatRanges(sum.passages.map((p) => parseRangeId(p)!)) : 'the Bible';
   const planRef = planDayFor(sum.passages);
   const clearPlan = () => planRef && sessionStorage.removeItem(PLAN_KEY);
   if (settings.autoLog === 'always') {
     const id = await saveSession({ id: sum.id, input: toInput(sum), startedAt: sum.startedAt, endedAt: sum.endedAt, planRef });
     clearPlan();
-    tracker.discard();
+    forget();
     toast(`Logged ${Math.max(1, Math.round(sum.durationSec / 60))} min in ${what}`, { action: { label: 'Undo', run: () => void deleteSession(id) } });
     return;
   }
@@ -156,7 +193,7 @@ async function finish(fromStart: boolean) {
     planRef,
     onDone: (saved) => {
       if (saved) clearPlan();
-      tracker.discard();
+      forget();
     },
   });
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { BRAND } from '@app/shared';
 import { Button, Field, Input, toast } from '@/components/ui';
 import { Logo } from '@/components/Layout';
@@ -14,10 +14,13 @@ export default function SignInPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
   if (user) {
-    // Someone who followed an invite link while signed out goes back to it.
+    // Someone who followed an invite link while signed out goes back to it; otherwise back to the screen
+    // that asked them to sign in (for example the "Log reading" shortcut).
     const invite = sessionStorage.getItem('app.pendingInvite');
-    return <Navigate to={invite ? `/join/${invite}` : '/'} replace />;
+    const back = typeof from === 'string' && /^\/(?!\/)/.test(from) ? from : '/';
+    return <Navigate to={invite ? `/join/${invite}` : back} replace />;
   }
 
   const run = async (fn: () => Promise<unknown>) => {
