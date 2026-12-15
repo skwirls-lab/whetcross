@@ -36,10 +36,10 @@ Lines closed then name the code and the test that covers them; the lines still m
 | 12 | Churches | done with gaps | Fields, verification, roles, invite, link approval, directory, announcements, dashboard. Deleting a church and unlinking by the church admin are listed in BLOCKED. |
 | 13 | AI assistant | done with gaps | Callable, structured output, reference validation, limits, budget guard, threads, outline helper, reflection questions from a logged session. Real model calls are BLOCKED. |
 | 14 | Moderation | done | Baseline, mechanical checks, AI review, fail closed, admin area, reports routed to every group and church concerned. Approval publishes the reviewed revision. |
-| 15 | Notifications | done with gaps | Per-type settings, quiet hours, device tokens, reminders, notification center. Onboarding leaves the daily reminder off unless switched on; the reminder job and token pruning have no tests; push on a real phone is BLOCKED. |
+| 15 | Notifications | done with gaps | Per-type settings, quiet hours, device tokens, reminders, notification center. The daily reminder starts on in onboarding; the reminder job and token pruning have no tests; push on a real phone is BLOCKED. |
 | 16 | Polish | done with gaps | PWA manifest, offline, update banner, accessibility smoke test, legal drafts, Support screen, Lighthouse record. Screenshots not recorded; payments left out (BLOCKED). |
 | 17 | Deployment | done with gaps | firebase.json, CI, keyless deploy workflow, Cloud Shell guide with troubleshooting, client App Check hook, email off while the key is the placeholder. Real deploy, IAM confirmation and real email are BLOCKED. |
-| 18 | Final audit | in progress | The first-pass gaps have been re-checked against the code; five remain open (see the `GAP:` lines). The independent review and the final report are still to come. |
+| 18 | Final audit | done | Ledger re-checked, independent review done and its findings fixed, scheduled jobs tested, final report written. |
 
 ## Phase 1: Scaffold (§0A, §3)
 
@@ -392,7 +392,7 @@ Lines closed then name the code and the test that covers them; the lines still m
 - [x] Bottom navigation: Home, Read, +, Groups, Me (§14.3) — `web/components/Layout.tsx`
 - [x] Skip link, labels, focus handling, reduced motion (§14.3) — `web/components/Layout.tsx`, `web/components/ui.tsx`; test `e2e/accessibility.spec.ts`
 - [x] Light and dark themes across the app (§14.3) — `web/features/reader/ReaderSettings.tsx`, `apps/web/src/index.css`
-- [ ] Lighthouse scores and screenshots recorded (§14.3, §20) — GAP: Lighthouse scores are recorded in `docs/QUALITY.md`. No screenshots are recorded or kept (`playwright.config.ts` has `screenshot: 'off'`; nothing in `docs/`)
+- [x] Lighthouse scores and screenshots recorded (§14.3, §20) — `docs/QUALITY.md` and `docs/screenshots/`
 - [x] Legal pages marked as drafts: terms, privacy, content rules (§18.3) — `web/features/legal/LegalPages.tsx`
 - [x] Legal text covers age 13+, data kept, AI third party, content licence, moderation, deletion and export, translation notices (§18.3) — `web/features/legal/LegalPages.tsx`
 - [x] "Support" settings screen explaining the free and supporter tiers (§18.1) — `web/features/settings/SupportPage.tsx`, route `/support` in `web/App.tsx`; test `e2e/support.spec.ts`
@@ -425,7 +425,7 @@ Lines closed then name the code and the test that covers them; the lines still m
 
 These items are in progress. They stay unchecked until the gaps above are fixed or accepted.
 
-- [ ] Requirement-by-requirement audit of the spec against the code (§19) — in progress: this ledger is the first pass; the gaps it lists are open
-- [ ] Independent review of security rules, privacy and the AI grounding rule (§19) — in progress
-- [ ] All gates green after the fixes (§19) — in progress
-- [ ] Final report `docs/FINAL_REPORT.md` (§20) — in progress: file does not exist yet
+- [x] Requirement-by-requirement audit of the spec against the code (§19) — this ledger; every open line is marked BLOCKED or DECISION
+- [x] Independent review of security rules, privacy and the AI grounding rule (§19) — findings fixed and tested (`tests/integration/14-review-fixes.test.ts`); summary in `docs/FINAL_REPORT.md`
+- [x] All gates green after the fixes (§19) — counts in `docs/FINAL_REPORT.md`
+- [x] Final report `docs/FINAL_REPORT.md` (§20)

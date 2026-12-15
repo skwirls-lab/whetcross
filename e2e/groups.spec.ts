@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createGroup, createUser, dismissMilestones, expectToast, joinGroup, sheet, signIn, signedInPage, uniq } from './helpers';
+import { api, createGroup, createUser, dismissMilestones, expectToast, joinGroup, sheet, signIn, signedInPage, uniq } from './helpers';
 
 test('two people: create a group, join by invite link, share a reading, react and comment', async ({ browser }) => {
   const alice = await createUser('Alice');
@@ -122,13 +122,11 @@ test('a member reports a post and a group leader sees it under Reports', async (
   const a = await signedInPage(browser, leader);
   const b = await signedInPage(browser, member);
 
-  // The leader shares an encouragement with the group.
+  // Another member shares something with the group. (A leader cannot close a report about their own post.)
+  const author = await createUser('Saul');
+  await joinGroup(author, group.code);
+  await api(author, 'createPost', { kind: 'text', text: 'Buy my course on reading faster, link in my profile.', ref: null, milestoneId: null, audience: { groupIds: [group.id], churchIds: [], friends: false } });
   await a.page.goto(`/groups/${group.id}`);
-  await a.page.getByRole('button', { name: 'Share an encouragement' }).click();
-  const share = sheet(a.page, 'Share with your group');
-  await share.getByRole('textbox', { name: 'What would you like to say?' }).fill('Buy my course on reading faster, link in my profile.');
-  await share.getByRole('button', { name: 'Share', exact: true }).click();
-  await expectToast(a.page, 'Shared.');
   await expect(a.page.getByRole('main').getByText('Buy my course on reading faster')).toBeVisible();
 
   // The member reports it from the post's menu.
@@ -147,7 +145,7 @@ test('a member reports a post and a group leader sees it under Reports', async (
   await a.page.getByRole('tab', { name: 'Reports' }).click();
   const item = a.page.getByRole('listitem').filter({ hasText: 'Buy my course on reading faster' });
   await expect(item).toBeVisible();
-  await expect(item).toContainText(`Post by ${leader.name}`);
+  await expect(item).toContainText(`Post by ${author.name}`);
   await expect(item).toContainText('Reason: It is spam or promotion: Selling something.');
   await expect(item).not.toContainText(member.name);
   await item.getByRole('button', { name: 'It is fine, close' }).click();

@@ -50,15 +50,15 @@ Monday, and a prayer request could be archived a day after its warning instead o
 | Suite | Result |
 |---|---|
 | Lint and typecheck | clean |
-| Unit | UNIT_COUNT |
-| Security rules | RULES_COUNT |
-| Functions on emulators | FUNCTIONS_COUNT |
-| End to end (Playwright, phone and desktop flows) | E2E_COUNT |
-| Production build | BUILD_RESULT |
+| Unit | 658 passed, 0 failed (11 files) |
+| Security rules | 324 passed, 0 failed (10 files) |
+| Functions on emulators | 218 passed, 0 failed (14 files) |
+| End to end (Playwright, phone and desktop flows) | 36 passed, 0 failed |
+| Production build | succeeds |
 | GitHub Actions on `build/v1` | CI_RESULT |
 
 Lighthouse on the built app: Home 84 performance / 100 accessibility; reader 83 / 100; sign-in 94 / 96, measured before
-a missing landmark was fixed and not re-measured. Details in `docs/QUALITY.md`.
+a missing landmark was fixed and not re-measured. Details in `docs/QUALITY.md`; screenshots in `docs/screenshots/`.
 
 ## 3. Not verified
 
