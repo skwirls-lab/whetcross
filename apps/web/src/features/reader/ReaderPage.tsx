@@ -138,10 +138,10 @@ export default function ReaderPage() {
     <div>
       <header className="safe-top sticky top-0 z-30 border-b border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-1 px-3">
-          <button onClick={() => setSheet('books')} className="flex h-10 items-center gap-1 rounded-full bg-raised px-4 text-[15px] font-semibold text-ink hover:bg-accent-soft" aria-label={`${bookInfo(book).name} ${chapter}. Choose a book and chapter`}>
+          <button onClick={() => setSheet('books')} className="flex h-10 items-center gap-1 rounded-full bg-raised px-4 text-[15px] font-semibold text-ink hover:bg-accent-soft" aria-label={`${bookInfo(book).name} ${chapter} ▾. Choose a book and chapter`}>
             {bookInfo(book).name} {chapter} <span aria-hidden className="text-muted">▾</span>
           </button>
-          <button onClick={() => setSheet('translation')} className="flex h-10 items-center rounded-full px-3 text-sm font-semibold text-accent hover:bg-accent-soft" aria-label={`Translation: ${meta.name}. Change translation`}>
+          <button onClick={() => setSheet('translation')} className="flex h-10 items-center rounded-full px-3 text-sm font-semibold text-accent hover:bg-accent-soft" aria-label={`${translation}, ${meta.name}. Change translation`}>
             {meta.id}
           </button>
           <div className="flex-1" />

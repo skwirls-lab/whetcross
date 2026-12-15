@@ -132,7 +132,7 @@ test.describe('accessibility smoke, signed in, on a 360px-wide phone', () => {
     await page.goto('/read/PSA/119');
     await expect(page.getByRole('article', { name: 'Psalms chapter 119' })).toContainText('Blessed are the undefiled');
     await expectAccessible(page, 'Reader');
-    await page.getByRole('button', { name: 'Verse 1', exact: true }).click();
+    await page.getByRole('button', { name: /^Verse 1\. / }).click();
     await expect(page.getByRole('toolbar', { name: 'Verse actions' })).toBeVisible();
     await expectAccessible(page, 'Reader with a verse selected');
   });

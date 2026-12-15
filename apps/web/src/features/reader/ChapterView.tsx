@@ -27,7 +27,6 @@ function Segment({ v, text, first, p }: { v: number; text: string; first: boolea
       role="button"
       tabIndex={first ? 0 : -1}
       aria-pressed={sel}
-      aria-label={first ? `Verse ${v}` : undefined}
       onClick={() => p.onToggle(v)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -42,7 +41,9 @@ function Segment({ v, text, first, p }: { v: number; text: string; first: boolea
         p.target.has(v) && !sel && 'bg-accent-soft',
       )}
     >
-      {first && p.verseNumbers && <sup className="mr-1 select-none font-sans text-[0.6em] font-semibold text-muted">{v}</sup>}
+      {/* The verse's words are its accessible name, so a screen reader reads Scripture, not just a number. */}
+      {first && <span className="sr-only">Verse {v}. </span>}
+      {first && p.verseNumbers && <sup aria-hidden className="mr-1 select-none font-sans text-[0.6em] font-semibold text-muted">{v}</sup>}
       {first && m?.bookmarked && <span aria-label="Bookmarked" className="mr-0.5 text-[0.7em]">🔖</span>}
       {first && m?.noted && <span aria-label="Has a note" className="mr-0.5 text-[0.7em]">📝</span>}
       {text || <em className="text-muted">[omitted in this translation]</em>}{' '}
