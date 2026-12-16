@@ -13,11 +13,13 @@ After this setup, every push to `main` runs the tests and deploys the website, s
 
 - You need the **Owner** role on the project `whetcrossbible` (number `318974846505`).
 - The project must be on the **Blaze** plan (Cloud Functions requires it). Block 2 shows how to check.
-- **Organization policies that can block this design.** Check them first; fixing them needs an organization admin.
+- **Organization policies that can block this design.** Block 0 checks them. It is optional: if it gives trouble, skip it and go to Block 1; a policy problem would show up as a clear error in the first deploy instead.
 
 ```bash
-# ---- Block 0: organization policy check (read-only) ----
+# ---- Block 0: organization policy check (read-only, optional) ----
 export PROJECT_ID="whetcrossbible"
+export CLOUDSDK_CORE_DISABLE_PROMPTS=1   # never stop to ask a question; fail with a message instead
+gcloud services enable orgpolicy.googleapis.com --project="$PROJECT_ID"
 for C in iam.allowedPolicyMemberDomains iam.managed.allowedPolicyMembers iam.workloadIdentityPoolProviders \
          gcp.resourceLocations iam.automaticIamGrantsForDefaultServiceAccounts \
          cloudbuild.useComputeServiceAccount cloudbuild.useBuildServiceAccount; do
@@ -44,6 +46,7 @@ export PROJECT_ID="whetcrossbible"
 export GH_REPO="skwirls-lab/whetcross"        # GitHub owner/repo, exact case
 export REGION="us-central1"
 export FIRESTORE_LOCATION="nam5"
+export CLOUDSDK_CORE_DISABLE_PROMPTS=1         # never stop to ask a question; fail with a message instead
 gcloud config set project "$PROJECT_ID"
 export PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
 export DEPLOY_SA="github-deployer@$PROJECT_ID.iam.gserviceaccount.com"
