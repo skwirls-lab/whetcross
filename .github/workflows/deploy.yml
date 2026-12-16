@@ -26,26 +26,16 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    env:
-      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
     steps:
-      - name: Check that setup is finished
-        env:
-          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
-          DEPLOY_SA_EMAIL: ${{ vars.DEPLOY_SA_EMAIL }}
-          RUNTIME_SA_EMAIL: ${{ vars.RUNTIME_SA_EMAIL }}
-          FIREBASE_WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
-        run: |
-          missing=""
-          for v in GCP_PROJECT_ID WIF_PROVIDER DEPLOY_SA_EMAIL RUNTIME_SA_EMAIL FIREBASE_WEB_CONFIG; do
-            if [ -z "${!v}" ]; then missing="$missing $v"; fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Missing repository variables:$missing. Follow docs/SETUP_CLOUD_SHELL.md, then re-run this workflow."
-            exit 1
-          fi
-
       - uses: actions/checkout@v7
+
+      - name: Load deploy settings
+        id: cfg
+        run: |
+          # deploy.config.env holds only non-secret values; each becomes an environment variable for later steps.
+          grep -E '^[A-Z_]+=' deploy.config.env >> "$GITHUB_ENV"
+          grep -E '^(WIF_PROVIDER|DEPLOY_SA_EMAIL)=' deploy.config.env >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -55,30 +45,38 @@ jobs:
       - name: Authenticate to Google Cloud (keyless)
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.DEPLOY_SA_EMAIL }}
+          workload_identity_provider: ${{ steps.cfg.outputs.WIF_PROVIDER }}
+          service_account: ${{ steps.cfg.outputs.DEPLOY_SA_EMAIL }}
+
+      - name: Read settings from the project
+        run: |
+          # If this step fails with a permission error, the Cloud Shell setup (docs/SETUP_CLOUD_SHELL.md) is not finished.
+          TOKEN="$(gcloud auth print-access-token)"
+          api() { curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: $GCP_PROJECT_ID" "$@"; }
+
+          # The web app's public configuration, straight from Firebase.
+          APP_ID="$(api "https://firebase.googleapis.com/v1beta1/projects/$GCP_PROJECT_ID/webApps" | jq -r '.apps[0].appId // empty')"
+          if [ -z "$APP_ID" ]; then echo "::error::No Firebase web app found. Run Block 3 of docs/SETUP_CLOUD_SHELL.md."; exit 1; fi
+          echo "VITE_FIREBASE_CONFIG=$(api "https://firebase.googleapis.com/v1beta1/projects/$GCP_PROJECT_ID/webApps/$APP_ID/config" | jq -c .)" >> "$GITHUB_ENV"
+
+          # Private settings typed in Cloud Shell (Block 6): ADMIN_EMAILS and SUPPORT_EMAIL, one per line.
+          if ! gcloud secrets versions access latest --secret=DEPLOY_SETTINGS --project "$GCP_PROJECT_ID" > "$RUNNER_TEMP/settings.env"; then
+            echo "::error::Could not read the DEPLOY_SETTINGS secret. Run Block 6 of docs/SETUP_CLOUD_SHELL.md."; exit 1
+          fi
+          # Keep the addresses out of the workflow log.
+          grep -E '^(ADMIN_EMAILS|SUPPORT_EMAIL)=' "$RUNNER_TEMP/settings.env" | cut -d= -f2- | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep . | sed 's/^/::add-mask::/' || true
+          grep -E '^(ADMIN_EMAILS|SUPPORT_EMAIL)=' "$RUNNER_TEMP/settings.env" >> "$GITHUB_ENV" || true
+          rm -f "$RUNNER_TEMP/settings.env"
 
       - name: Build the web app
-        env:
-          VITE_FIREBASE_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
-          VITE_FCM_VAPID_KEY: ${{ vars.FCM_VAPID_KEY }}
-          VITE_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
-          VITE_APPCHECK_SITE_KEY: ${{ vars.APPCHECK_SITE_KEY }}
-        run: npm run build -w apps/web
+        run: |
+          export VITE_SUPPORT_EMAIL="$SUPPORT_EMAIL" VITE_APPCHECK_SITE_KEY="$APPCHECK_SITE_KEY" VITE_PUSH=1
+          npm run build -w apps/web
 
       - name: Build the functions
         run: npm run build -w functions
 
       - name: Write function settings
-        env:
-          ADMIN_EMAILS: ${{ vars.ADMIN_EMAILS }}
-          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
-          AI_MODEL: ${{ vars.AI_MODEL }}
-          AI_REVIEW_MODEL: ${{ vars.AI_REVIEW_MODEL }}
-          AI_MONTHLY_BUDGET_USD: ${{ vars.AI_MONTHLY_BUDGET_USD }}
-          RUNTIME_SA_EMAIL: ${{ vars.RUNTIME_SA_EMAIL }}
-          APP_URL: ${{ vars.APP_URL }}
-          ENFORCE_APP_CHECK: ${{ vars.ENFORCE_APP_CHECK }}
         run: |
           # Local-only files must never reach production.
           rm -f functions/.env.local functions/.secret.local
@@ -86,8 +84,8 @@ jobs:
             echo "ADMIN_EMAILS=${ADMIN_EMAILS}"
             echo "SUPPORT_EMAIL=${SUPPORT_EMAIL}"
             echo "APP_URL=${APP_URL:-https://${GCP_PROJECT_ID}.web.app}"
-            echo "AI_MODEL=${AI_MODEL:-anthropic/claude-sonnet-4.5}"
-            echo "AI_REVIEW_MODEL=${AI_REVIEW_MODEL:-anthropic/claude-sonnet-4.5}"
+            echo "AI_MODEL=${AI_MODEL}"
+            echo "AI_REVIEW_MODEL=${AI_REVIEW_MODEL}"
             echo "AI_MONTHLY_BUDGET_USD=${AI_MONTHLY_BUDGET_USD:-25}"
             echo "RUNTIME_SA_EMAIL=${RUNTIME_SA_EMAIL}"
             echo "ENFORCE_APP_CHECK=${ENFORCE_APP_CHECK:-false}"

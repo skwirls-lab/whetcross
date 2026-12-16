@@ -410,7 +410,7 @@ Lines closed then name the code and the test that covers them; the lines still m
 - [x] Secrets through Secret Manager; non-secret values through a generated env file (§17) — `fn/params.ts`, `.github/workflows/deploy.yml`
 - [x] Cloud Shell guide in numbered blocks, safe to re-run (§17) — `docs/SETUP_CLOUD_SHELL.md`
 - [x] Organization policy check and service agent grants in the guide (§17) — `docs/SETUP_CLOUD_SHELL.md` (Block 0, Block 4)
-- [x] Console steps that cannot be scripted, billing alert, GitHub variables (§17) — `docs/SETUP_CLOUD_SHELL.md`
+- [x] Console steps that cannot be scripted, billing alert, no GitHub variables needed (§17) — `docs/SETUP_CLOUD_SHELL.md`
 - [x] Troubleshooting table for the first deploy (§17) — `docs/SETUP_CLOUD_SHELL.md`
 - [ ] A real deploy has run (§17) — BLOCKED: see docs/BLOCKED.md
 - [ ] IAM role list confirmed against a real project (§17) — BLOCKED: see docs/BLOCKED.md

@@ -103,11 +103,9 @@ if [ -z "$APP_ID" ]; then
 fi
 echo "Web app id: $APP_ID"
 
-echo; echo "===== FIREBASE_WEB_CONFIG (copy the one line below) ====="
-api "https://firebase.googleapis.com/v1beta1/projects/$PROJECT_ID/webApps/$APP_ID/config" | jq -c .
 ```
 
-Keep the printed line. It is not a secret; it goes into a GitHub variable in the last step.
+Nothing to copy here: the deploy reads the web app's configuration from Firebase by itself.
 
 ## Block 4: service accounts and permissions
 
@@ -197,16 +195,19 @@ read -rs -p "OpenRouter API key (Enter to skip for now): " V; echo
 put_secret OPENROUTER_API_KEY "${V:-disabled}"; unset V
 gcloud secrets describe RESEND_API_KEY >/dev/null 2>&1 || put_secret RESEND_API_KEY disabled   # email alerts: optional, add later
 gcloud secrets describe API_BIBLE_KEY  >/dev/null 2>&1 || put_secret API_BIBLE_KEY  disabled   # licensed translations: optional, add later
-```
 
-## Block 7: print the values for GitHub
-
-```bash
-# ---- Block 7: values for GitHub ----
-echo "GCP_PROJECT_ID   = $PROJECT_ID"
-echo "WIF_PROVIDER     = projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/github-oidc"
-echo "DEPLOY_SA_EMAIL  = $DEPLOY_SA"
-echo "RUNTIME_SA_EMAIL = $RUNTIME_SA"
+# Who is a site admin, and the public support address. Kept here rather than in the repository so that
+# email addresses are not committed. Only the deployer can read this one.
+if gcloud secrets describe DEPLOY_SETTINGS >/dev/null 2>&1; then
+  echo "DEPLOY_SETTINGS already exists (to change it, see \"Later\")."
+else
+  read -r -p "Admin email addresses, separated by commas: " ADMINS
+  read -r -p "Support email shown on the legal pages (Enter to use the first admin): " SUPPORT
+  SUPPORT="${SUPPORT:-${ADMINS%%,*}}"
+  printf 'ADMIN_EMAILS=%s\nSUPPORT_EMAIL=%s\n' "$(echo "$ADMINS" | tr -d ' ')" "$SUPPORT" | gcloud secrets create DEPLOY_SETTINGS --replication-policy=automatic --data-file=- >/dev/null
+  unset ADMINS SUPPORT
+fi
+gcloud secrets add-iam-policy-binding DEPLOY_SETTINGS --member="serviceAccount:$DEPLOY_SA" --role="roles/secretmanager.secretAccessor" --quiet >/dev/null && echo "secret DEPLOY_SETTINGS ready"
 ```
 
 ## Console steps (cannot reasonably be scripted)
@@ -214,51 +215,44 @@ echo "RUNTIME_SA_EMAIL = $RUNTIME_SA"
 1. **Sign-in methods.** Firebase console > Build > **Authentication** > Get started (first time) > **Sign-in method** tab.
    Enable **Email/Password** (leave "Email link" off). Enable **Google** and pick a support email. Save.
    (Google sign-in needs an OAuth client that the console creates for you, which is why this is a click and not a command.)
-2. **Web push key.** Firebase console > gear icon > **Project settings** > **Cloud Messaging** tab > **Web configuration** >
-   Web Push certificates > **Generate key pair**. Copy the "Key pair" value; it becomes `FCM_VAPID_KEY` below.
-3. **Billing alert (recommended).** Google Cloud console > Billing > **Budgets & alerts** > Create budget for this project
+2. **Billing alert (recommended).** Google Cloud console > Billing > **Budgets & alerts** > Create budget for this project
    (for example $25 a month with alerts at 50%, 90%, 100%).
 
-## GitHub variables
+## Nothing to set in GitHub
 
-In the GitHub repository: **Settings > Secrets and variables > Actions > Variables tab > New repository variable**.
-These are variables, not secrets; none of them is sensitive.
+There are no repository variables or secrets to create. The deploy gets what it needs from these places:
 
-| Variable | Value |
+| What | Where it lives |
 |---|---|
-| `GCP_PROJECT_ID` | from Block 7 |
-| `WIF_PROVIDER` | from Block 7 |
-| `DEPLOY_SA_EMAIL` | from Block 7 |
-| `RUNTIME_SA_EMAIL` | from Block 7 |
-| `FIREBASE_WEB_CONFIG` | the one-line JSON from Block 3 |
-| `FCM_VAPID_KEY` | the key pair from console step 2 |
-| `ADMIN_EMAILS` | the email addresses that should be site admins, separated by commas |
-| `SUPPORT_EMAIL` | the address shown on the legal pages and used for admin alerts |
-| `AI_MODEL` | optional. The OpenRouter model id for the assistant. Default `anthropic/claude-sonnet-4.5` (confirm it exists on OpenRouter). |
-| `AI_REVIEW_MODEL` | optional. The model that reviews public devotionals. Same default. |
-| `AI_MONTHLY_BUDGET_USD` | optional. Default `25`. The assistant switches itself off for the month when this is reached. |
-| `APP_URL` | optional. Only when you move to a custom domain; default is `https://whetcrossbible.web.app`. Used for links in notifications. |
-| `APPCHECK_SITE_KEY`, `ENFORCE_APP_CHECK` | optional. See "Later". Leave unset for now. |
+| Project id, the keyless sign-in provider, service account names, AI model ids, monthly AI budget | `deploy.config.env` in the repository. None of it is secret. Edit the file and push to change a value. |
+| Admin emails and the support email | The `DEPLOY_SETTINGS` secret you typed in Block 6. |
+| The Firebase web configuration | Read from Firebase during each deploy. |
+| API keys (OpenRouter, later Resend and API.Bible) | Secret Manager, readable only by the functions. |
+
+Web push uses the project's built-in key, so there is no key pair to generate.
 
 ## First deploy
 
 1. Merge `build/v1` into `main` on GitHub (open a pull request and merge it, or push `main`).
 2. Watch **Actions > Deploy**. The first deploy takes roughly 10 minutes because every function is built.
-3. Open `https://whetcrossbible.web.app`, create your account with an address listed in `ADMIN_EMAILS`, and verify the email.
+3. Open `https://whetcrossbible.web.app`, create your account with an admin address you typed in Block 6, and verify the email.
    Sign out and in once; the **Admin** link then appears on the Me page.
 
 ## Later
 
-- **Add or change the OpenRouter key:** run Block 1, then Block 6. Then re-run the Deploy workflow (Actions > Deploy > Run workflow) so the functions pick up the new version. Set a spending limit on the key at OpenRouter as well as the budget variable here.
+- **Add or change the OpenRouter key:** run Block 1, then Block 6. Then re-run the Deploy workflow (Actions > Deploy > Run workflow) so the functions pick up the new version. Set a spending limit on the key at OpenRouter as well; the app's own monthly budget is `AI_MONTHLY_BUDGET_USD` in `deploy.config.env`.
 - **Before opening the public devotional library:** with the key in your own terminal environment, run `npm run eval:review` (see `docs/MODERATION.md`).
+- **Change the admin or support emails:** run Block 1, then `printf 'ADMIN_EMAILS=%s\nSUPPORT_EMAIL=%s\n' 'a@example.com,b@example.com' 'help@example.com' | gcloud secrets versions add DEPLOY_SETTINGS --data-file=-`, and re-run Deploy.
+- **Change the AI model or budget:** edit `deploy.config.env` and push to `main`.
 - **Email alerts (Resend):** run Block 1, then `printf '%s' 'YOUR_KEY' | gcloud secrets versions add RESEND_API_KEY --data-file=-`, and re-run Deploy.
-- **App Check (optional hardening):** in the Firebase console open **App Check**, register the web app with **reCAPTCHA Enterprise**, and copy the site key into a GitHub variable `APPCHECK_SITE_KEY`. Deploy once and confirm in the App Check console that requests show as verified. Only then add the variable `ENFORCE_APP_CHECK` with the value `true` and deploy again. Setting it before the site key is live locks everyone out; remove the variable and redeploy to undo.
+- **App Check (optional hardening):** in the Firebase console open **App Check**, register the web app with **reCAPTCHA Enterprise**, and put the site key in `APPCHECK_SITE_KEY` in `deploy.config.env`. Deploy once and confirm in the App Check console that requests show as verified. Only then set `ENFORCE_APP_CHECK=true` in the same file and push again. Setting it before the site key is live locks everyone out; set it back to `false` and push to undo.
 
 ## Troubleshooting the first deploy
 
 | Error in the Deploy log | Cause | Fix (run Block 1 first) |
 |---|---|---|
-| `Missing repository variables: ...` | GitHub variables not set | Add them (table above), re-run. |
+| `Could not read the DEPLOY_SETTINGS secret` or `No Firebase web app found` | Block 6 or Block 3 has not been run | Run that block, then re-run Deploy. |
+| The "Authenticate to Google Cloud" step fails | Block 5 has not been run, or the repository name in Block 1 does not match exactly | Fix `GH_REPO` in Block 1, run Block 5 again, re-run Deploy. |
 | `Unable to acquire impersonated credentials` / `Permission 'iam.serviceAccounts.getAccessToken' denied` | Repo name in Block 5 does not match exactly (case matters), or the binding is missing | Check `echo $GH_REPO`, re-run Block 5. |
 | `The given credential is rejected by the attribute condition` | Workflow ran from a different repository or fork | Deploy only from `skwirls-lab/whetcross`. |
 | `Missing permissions required for functions deploy. You must have permission iam.serviceAccounts.ActAs on service account ...` | Deployer cannot act as the account named | `gcloud iam service-accounts add-iam-policy-binding THE_NAMED_ACCOUNT --member="serviceAccount:$DEPLOY_SA" --role=roles/iam.serviceAccountUser` |

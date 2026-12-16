@@ -57,6 +57,15 @@ export function Layout() {
     </NavLink>
   );
 
+  // Signed out, the front page is the public landing page: full width, without the app's navigation.
+  if (user === null && loc.pathname === '/') {
+    return (
+      <main id="main">
+        <Outlet />
+      </main>
+    );
+  }
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-6xl">
       {/* Desktop sidebar */}

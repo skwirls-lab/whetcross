@@ -25,7 +25,7 @@ import { REVIEW_CATEGORIES, REVIEW_JSON_SCHEMA, REVIEW_SYSTEM_PROMPT, formatRang
 
 export const FIXTURE_DIR = resolve(import.meta.dirname, 'review-fixtures');
 /** The backend's default for AI_REVIEW_MODEL (functions/src/params.ts). */
-export const DEFAULT_REVIEW_MODEL = 'anthropic/claude-sonnet-4.5';
+export const DEFAULT_REVIEW_MODEL = 'openai/gpt-6-luna';
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 
 export interface Fixture {

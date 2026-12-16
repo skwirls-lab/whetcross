@@ -66,8 +66,8 @@ These cannot be proven without the real project. Treat each as untested until yo
 
 - **Deployment.** The GitHub Actions deploy and the IAM role list. The first deploy may name a missing permission; the
   troubleshooting table in `docs/SETUP_CLOUD_SHELL.md` maps the likely errors to fixes.
-- **Real AI calls.** OpenRouter was unreachable from the build machine. The default model id
-  `anthropic/claude-sonnet-4.5` is a guess; confirm it on OpenRouter.
+- **Real AI calls.** OpenRouter was unreachable from the build machine. The model is `openai/gpt-6-luna`; the id is
+  listed on OpenRouter but no call has been made with it.
 - **Push on a real phone**, especially iPhone, which needs the app added to the Home Screen first.
 - **Google sign-in**, email through Resend, and licensed translations through API.Bible.
 - **Sign-out cleanup** is covered by the end-to-end run only as far as landing signed out; clearing the offline cache has
@@ -75,17 +75,15 @@ These cannot be proven without the real project. Treat each as untested until yo
 
 ## 4. Your checklist, in order
 
-1. Open `docs/SETUP_CLOUD_SHELL.md` and paste Blocks 1 to 7 into Google Cloud Shell. They create the keyless service
-   accounts and the GitHub trust; no key file is made and no `git clone` is needed.
-2. Do the console clicks listed there (turn on Google and email sign-in, and so on).
-3. Paste the values Block 7 prints into the GitHub repository variables. Set `AI_MODEL` and `AI_REVIEW_MODEL` to model ids
-   you have confirmed.
-4. Put the OpenRouter key in Secret Manager (Block 6) with a spending cap on the OpenRouter side.
-5. Merge `build/v1` into `main`. That triggers the deploy.
-6. Sign in with the admin email you set, and check the admin area opens.
-7. Set a billing budget alert on the Firebase project.
-8. Before opening public devotional submissions, run `npm run eval:review` with the real key and read the result.
-9. Later, if wanted: API.Bible and Resend keys, a support email address, App Check enforcement.
+1. Open `docs/SETUP_CLOUD_SHELL.md` and paste Blocks 0 to 6 into Google Cloud Shell. They create the keyless service
+   accounts and the GitHub trust, and ask you for the OpenRouter key and the admin email. No key file is made, no
+   `git clone` is needed, and there is nothing to set in GitHub.
+2. In the Firebase console, turn on Email/Password and Google sign-in (the one step that cannot be scripted).
+3. Merge `build/v1` into `main`. That triggers the deploy.
+4. Sign in with the admin email you typed, and check the admin area opens.
+5. Set a billing budget alert on the Firebase project, and a spending cap on the OpenRouter key.
+6. Before opening public devotional submissions, run `npm run eval:review` with the real key and read the result.
+7. Later, if wanted: API.Bible and Resend keys, App Check enforcement.
 
 ## 5. Decisions waiting for you
 

@@ -7,6 +7,7 @@ import { Passage } from '@/components/Passage';
 import { db } from '@/lib/firebase';
 import { useQuery } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
+import LandingPage from './LandingPage';
 import { InstallGuide } from '@/features/pwa/InstallGuide';
 import { useMyStats } from '@/features/progress/useProgress';
 import { openQuickLog } from '@/features/sessions/quickLogStore';
@@ -15,45 +16,6 @@ import { openShare } from '@/features/social/shareStore';
 import { useUnreadCount } from '@/features/notifications/useUnread';
 import { lastPosition } from '@/features/reader/ReaderPage';
 import { book } from '@app/shared';
-
-function Landing() {
-  return (
-    <div className="mx-auto flex min-h-[80dvh] max-w-xl flex-col justify-center px-6 py-10">
-      <div className="flex items-center gap-3">
-        <Logo size={48} />
-        <h1 className="text-3xl font-semibold tracking-tight text-ink">{BRAND.name}</h1>
-      </div>
-      <p className="mt-5 font-serif text-2xl leading-snug text-ink">
-        “{BRAND.tagline}.” <span className="text-base text-muted">{BRAND.taglineRef}</span>
-      </p>
-      <p className="mt-4 text-[17px] leading-relaxed text-muted">{BRAND.description}</p>
-      <ul className="mt-6 space-y-3 text-[15px] text-ink">
-        {[
-          ['📖', 'Log any time in the Word: a paper Bible, a sermon, a devotional, or reading right here.'],
-          ['🌿', 'See your own progress privately: streaks with grace days, and a map of what you have read.'],
-          ['🤝', 'Walk with a small group. The group grows together; nobody is ranked.'],
-          ['🙏', 'Share prayer requests and know when someone has prayed.'],
-        ].map(([e, t]) => (
-          <li key={t} className="flex gap-3">
-            <span aria-hidden>{e}</span>
-            <span>{t}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-8 flex flex-wrap gap-3">
-        <Link to="/signin" className="inline-flex h-12 items-center rounded-full bg-accent px-6 font-medium text-accent-ink hover:opacity-90">
-          Get started
-        </Link>
-        <Link to="/read" className="inline-flex h-12 items-center rounded-full border border-line bg-surface px-6 font-medium text-ink hover:bg-raised">
-          Just read the Bible
-        </Link>
-      </div>
-      <p className="mt-8 text-xs text-muted">
-        Free, with no ads. <Link to="/about" className="underline">About</Link> · <Link to="/privacy" className="underline">Privacy</Link> · <Link to="/terms" className="underline">Terms</Link>
-      </p>
-    </div>
-  );
-}
 
 function TodayCard() {
   const { stats, streak, activeToday, loading } = useMyStats();
@@ -184,7 +146,7 @@ export default function HomePage() {
   const unread = useUnreadCount();
   const [params] = useSearchParams();
   if (user === undefined || (user && profile === undefined)) return <PageSpinner />;
-  if (!user) return <Landing />;
+  if (!user) return <LandingPage />;
   if (!profile) return <Navigate to="/welcome" replace />;
   const alone = idx.groupIds.length === 0 && idx.friendCount === 0;
 

@@ -53,7 +53,7 @@ Anyone with a verified email can report a post, comment, prayer request, announc
 
 ## What admins can do
 
-Open `/admin` (visible only to accounts whose email is in the `ADMIN_EMAILS` repository variable).
+Open `/admin` (visible only to accounts whose email was entered as an admin during setup).
 
 | Tab | Use |
 |---|---|
