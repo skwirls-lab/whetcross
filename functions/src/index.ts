@@ -8,7 +8,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import type { Post, Session } from '@app/shared';
 import { assertActiveAccount, checkRate, fail, runAction } from './core';
-import { API_BIBLE_KEY, OPENROUTER_API_KEY, RESEND_API_KEY } from './params';
+import { API_BIBLE_KEY, OPENROUTER_API_KEY, RESEND_API_KEY, RUNTIME_SA_EMAIL } from './params';
 
 // Registering handlers is a side effect of importing these modules.
 import './users';
@@ -26,7 +26,9 @@ import { onSessionWritten } from './sessions';
 import { onCommentWritten, onPostWritten, onReactionWritten } from './social';
 
 // Every function runs as the dedicated, keyless runtime service account, with a low instance cap to bound cost.
-setGlobalOptions({ region: 'us-central1', maxInstances: 10, serviceAccount: 'app-functions@', memory: '512MiB', timeoutSeconds: 120 });
+// The full account email, from the deploy settings. (A short form like 'name@' is not understood when the deploy
+// checks who may read each secret.)
+setGlobalOptions({ region: 'us-central1', maxInstances: 10, serviceAccount: RUNTIME_SA_EMAIL, memory: '512MiB', timeoutSeconds: 120 });
 
 /** Turn on after App Check is registered in the console (see docs/SETUP_CLOUD_SHELL.md). */
 const enforceAppCheck = process.env.ENFORCE_APP_CHECK === 'true';
