@@ -234,6 +234,15 @@ export default function ReaderPage() {
         {!error && !ch && <PageSpinner />}
         {ch && <ChapterView chapter={ch} marks={marks} selected={selected} target={target} onToggle={toggle} verseNumbers={settings.reader.verseNumbers} versePerLine={settings.reader.versePerLine} />}
         {ch && <p className="mt-8 border-t border-line pt-4 text-center font-sans text-xs text-muted">{meta.copyright}</p>}
+        {ch && remote && (
+          <p className="mt-2 text-center font-sans text-xs text-muted">
+            Scripture text provided by{' '}
+            <a className="underline" href="https://api.bible" target="_blank" rel="noopener noreferrer">
+              API.Bible
+            </a>
+            .
+          </p>
+        )}
       </article>
 
       <nav aria-label="Chapters" className="mx-auto flex max-w-2xl items-center justify-between px-5 pb-6">

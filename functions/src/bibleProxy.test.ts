@@ -18,7 +18,7 @@ vi.mock('./core', () => ({
   },
 }));
 
-import { BIBLE_RATE, CHAPTER_CACHE, bibleProxySchema, clearChapterCache, fetchRemoteBook, fetchRemoteChapter, splitVerses, usingFakeBible, validChapter } from './bibleProxy';
+import { BIBLE_RATE, CHAPTER_CACHE, bibleProxySchema, clearChapterCache, fetchRemoteBook, fetchRemoteChapter, matchBible, splitVerses, usingFakeBible, validChapter } from './bibleProxy';
 
 const NIV = { id: 'NIV', name: 'New International Version', copyright: '© Biblica', apiBibleId: 'bible-id-1', offlineAllowed: false };
 
@@ -93,12 +93,61 @@ describe('splitVerses', () => {
   });
 });
 
+describe('finding the right Bible and address', () => {
+  /** Answers by address and Bible id, so a test can say which combinations work. */
+  function world(opts: { goodHost?: string; goodId: string; list?: object[] }) {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request) => {
+      const u = String(url);
+      calls.push(u);
+      if (opts.goodHost && !u.startsWith(opts.goodHost)) return new Response('{}', { status: 401 });
+      if (/\/v1\/bibles$/.test(u)) return new Response(JSON.stringify({ data: opts.list ?? [] }));
+      if (!u.includes(`/bibles/${opts.goodId}/`)) return new Response('{}', { status: 404 });
+      return new Response(JSON.stringify({ data: { content: '[1] One. [2] Two.' } }));
+    }));
+    return calls;
+  }
+
+  it('matches by abbreviation, then a longer abbreviation, then name', () => {
+    const list = [{ id: 'a', abbreviation: 'NLT', name: 'New Living Translation' }, { id: 'b', abbreviation: 'NIV11', name: 'New International Version 2011' }, { id: 'c', abbreviation: 'engNKJV', abbreviationLocal: 'NKJV', name: 'New King James Version' }];
+    expect(matchBible(list, 'NLT', '')).toBe('a');
+    expect(matchBible(list, 'NIV', '')).toBe('b');
+    expect(matchBible(list, 'NKJV', '')).toBe('c');
+    expect(matchBible(list, 'XYZ', 'new living')).toBe('a');
+    expect(matchBible(list, 'XYZ', 'Nothing Like It')).toBeNull();
+    expect(matchBible([], 'NIV', 'New International Version')).toBeNull();
+  });
+
+  it('falls back to the older address only when the key is refused at the current one', async () => {
+    const calls = world({ goodHost: 'https://api.scripture.api.bible/', goodId: 'bible-id-1' });
+    expect((await fetchRemoteChapter('NIV', 'GEN', 1)).verses.slice(0, 2)).toEqual(['One.', 'Two.']);
+    expect(calls.map((u) => new URL(u).host)).toEqual(['rest.api.bible', 'api.scripture.api.bible']);
+  });
+
+  it('looks the Bible up by abbreviation when the configured id is not one the key can read, and remembers it', async () => {
+    const calls = world({ goodId: 'real-niv', list: [{ id: 'real-nlt', abbreviation: 'NLT' }, { id: 'real-niv', abbreviation: 'NIV' }] });
+    expect((await fetchRemoteChapter('NIV', 'GEN', 1)).verses[0]).toBe('One.');
+    expect(calls).toHaveLength(3);
+    expect(calls[2]).toContain('/bibles/real-niv/chapters/GEN.1?');
+    await fetchRemoteChapter('NIV', 'GEN', 2);
+    expect(calls).toHaveLength(4);
+    expect(calls[3]).toContain('/bibles/real-niv/chapters/GEN.2?');
+  });
+
+  it('says the set-up is wrong when the key is refused everywhere or no Bible matches', async () => {
+    world({ goodHost: 'https://nowhere/', goodId: 'x' });
+    expect(await code(fetchRemoteChapter('NIV', 'GEN', 1))).toBe('failed-precondition');
+    world({ goodId: 'real-niv', list: [{ id: 'real-nlt', abbreviation: 'NLT' }] });
+    expect(await code(fetchRemoteChapter('NIV', 'GEN', 2))).toBe('failed-precondition');
+  });
+});
+
 describe('fetching one chapter', () => {
   it('makes exactly one upstream request, for that chapter, with the key in a header', async () => {
     const calls = upstream();
     const res = await fetchRemoteChapter('NIV', 'PSA', 23);
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toContain('/v1/bibles/bible-id-1/chapters/PSA.23?');
+    expect(calls[0]!.url).toContain('https://rest.api.bible/v1/bibles/bible-id-1/chapters/PSA.23?');
     expect(calls[0]!.url).toContain('content-type=text');
     expect(calls[0]!.url).not.toContain('test-key');
     expect(calls[0]!.key).toBe('test-key');

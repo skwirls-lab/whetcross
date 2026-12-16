@@ -40,7 +40,7 @@ export function splitVerses(text: string, count: number): string[] {
   const parts = text.split(/\[(\d+)\]/);
   for (let i = 1; i < parts.length; i += 2) {
     const n = Number(parts[i]);
-    if (n >= 1 && n <= count) verses[n - 1] = (parts[i + 1] ?? '').replace(/\s+/g, ' ').trim();
+    if (n >= 1 && n <= count) verses[n - 1] = (parts[i + 1] ?? '').replace(/¶/g, ' ').replace(/\s+/g, ' ').trim();
   }
   return verses;
 }
@@ -53,6 +53,7 @@ const recent = new Map<string, { at: number; verses: Promise<string[]> }>();
 /** For tests. */
 export function clearChapterCache() {
   recent.clear();
+  resolvedIds.clear();
 }
 
 function remembered(key: string, load: () => Promise<string[]>): Promise<string[]> {
@@ -79,19 +80,78 @@ export const usingFakeBible = () => process.env.BIBLE_FAKE === '1' && isEmulator
 const fakeChapter = (translation: string, b: BookId, c: number) =>
   Array.from({ length: versesIn(b, c) }, (_, i) => `[${i + 1}] ${translation} stand-in text for ${b} ${c}:${i + 1}.`).join(' ');
 
-/** One upstream request. */
-async function fetchChapterText(apiBibleId: string, key: string, b: BookId, c: number): Promise<string> {
-  const url = `https://api.scripture.api.bible/v1/bibles/${encodeURIComponent(apiBibleId)}/chapters/${b}.${c}?content-type=text&include-notes=false&include-titles=false&include-chapter-numbers=false&include-verse-numbers=true`;
-  let res: Response;
-  try {
-    res = await fetch(url, { headers: { 'api-key': key }, signal: AbortSignal.timeout(20_000) });
-  } catch {
-    fail('internal', 'That translation could not be loaded just now. Please try again.');
+/** API.Bible's current address first; the older one is tried only when the key is refused, for keys issued before the move. */
+const HOSTS = ['https://rest.api.bible/v1', 'https://api.scripture.api.bible/v1'];
+const UNAVAILABLE = 'That translation could not be loaded just now. Please try again.';
+
+/** One request, trying the older address when the key is refused at the current one. Null when nothing answered. */
+async function upstreamGet(path: string, key: string): Promise<Response | null> {
+  let last: Response | null = null;
+  for (const host of HOSTS) {
+    try {
+      last = await fetch(`${host}${path}`, { headers: { 'api-key': key, accept: 'application/json' }, signal: AbortSignal.timeout(20_000) });
+    } catch {
+      continue;
+    }
+    if (last.status !== 401) return last;
   }
+  return last;
+}
+
+interface ListedBible {
+  id?: string;
+  abbreviation?: string;
+  abbreviationLocal?: string;
+  name?: string;
+  nameLocal?: string;
+}
+
+/**
+ * Picks the Bible this key can read that matches a translation: by abbreviation first ("NIV", then "NIV11"), then by
+ * name. Lets a translation work when the id typed in the admin area was the abbreviation, or is not the one the key has.
+ */
+export function matchBible(list: ListedBible[], translation: string, name: string): string | null {
+  const t = translation.toUpperCase();
+  const abbrs = (x: ListedBible) => [x.abbreviation, x.abbreviationLocal].map((v) => (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+  const n = name.trim().toLowerCase();
+  const hit =
+    list.find((x) => abbrs(x).includes(t)) ??
+    list.find((x) => abbrs(x).some((v) => v.startsWith(t))) ??
+    (n ? list.find((x) => [x.name, x.nameLocal].some((v) => (v ?? '').toLowerCase().includes(n))) : undefined);
+  return hit?.id ?? null;
+}
+
+const resolvedIds = new Map<string, string>();
+
+async function lookUpBibleId(s: Source): Promise<string | null> {
+  const res = await upstreamGet('/bibles', s.key);
+  if (!res?.ok) return null;
+  const list = ((await res.json()) as { data?: ListedBible[] }).data ?? [];
+  const id = matchBible(list, s.translation, s.name);
+  console.log(JSON.stringify({ event: 'bible_proxy_lookup', translation: s.translation, available: list.map((x) => x.abbreviation ?? x.id), found: Boolean(id) }));
+  return id;
+}
+
+/** One upstream request, or three the first time an id turns out not to be the one this key can read. */
+async function fetchChapterText(s: Source, b: BookId, c: number): Promise<string> {
+  const path = (id: string) =>
+    `/bibles/${encodeURIComponent(id)}/chapters/${b}.${c}?content-type=text&include-notes=false&include-titles=false&include-chapter-numbers=false&include-verse-numbers=true`;
+  const first = resolvedIds.get(s.translation) ?? s.apiBibleId;
+  let res = await upstreamGet(path(first), s.key);
+  if (res && [400, 403, 404].includes(res.status)) {
+    const id = await lookUpBibleId(s);
+    if (id && id !== first) {
+      res = await upstreamGet(path(id), s.key);
+      if (res?.ok) resolvedIds.set(s.translation, id);
+    }
+  }
+  if (!res) fail('internal', UNAVAILABLE);
   if (!res.ok) {
-    console.log(JSON.stringify({ event: 'bible_proxy_upstream_error', status: res.status, book: b, chapter: c }));
-    if (res.status === 429) fail('resource-exhausted', 'This translation has reached its limit for today. Please read another translation until tomorrow.');
-    fail('internal', 'That translation could not be loaded just now. Please try again.');
+    console.log(JSON.stringify({ event: 'bible_proxy_upstream_error', status: res.status, translation: s.translation, book: b, chapter: c }));
+    if (res.status === 429) fail('resource-exhausted', 'This translation has reached its limit for now. Please read another translation and try this one again later.');
+    if (res.status === 401) fail('failed-precondition', 'This translation is not set up correctly yet: the API.Bible key was not accepted.');
+    if (res.status === 403 || res.status === 404) fail('failed-precondition', 'This translation is not set up correctly yet: API.Bible has no Bible for this key under that id.');
+    fail('internal', UNAVAILABLE);
   }
   const body = (await res.json()) as { data?: { content?: string } };
   return body.data?.content ?? '';
@@ -99,6 +159,7 @@ async function fetchChapterText(apiBibleId: string, key: string, b: BookId, c: n
 
 interface Source {
   translation: string;
+  name: string;
   apiBibleId: string;
   key: string;
 }
@@ -106,18 +167,18 @@ interface Source {
 async function source(translation: string): Promise<Source> {
   const cfg = ((await db.doc('config/translations').get()).data()?.remote as RemoteTranslationConfig[] | undefined)?.find((t) => t.id === translation);
   if (!cfg) fail('not-found', 'That translation is not available.');
-  if (usingFakeBible()) return { translation, apiBibleId: cfg.apiBibleId, key: '' };
+  if (usingFakeBible()) return { translation, name: cfg.name, apiBibleId: cfg.apiBibleId, key: '' };
   const key = secretValue(API_BIBLE_KEY, 'API_BIBLE_KEY');
   if (!key) {
     console.log(JSON.stringify({ event: 'bible_proxy_skipped', reason: 'API key unset or disabled', translation }));
     fail('failed-precondition', 'Licensed translations are not set up yet.');
   }
-  return { translation, apiBibleId: cfg.apiBibleId, key };
+  return { translation, name: cfg.name, apiBibleId: cfg.apiBibleId, key };
 }
 
 function chapterVerses(s: Source, b: BookId, c: number): Promise<string[]> {
   return remembered(`${s.apiBibleId}|${s.translation}|${b}.${c}`, async () => {
-    const text = usingFakeBible() ? fakeChapter(s.translation, b, c) : await fetchChapterText(s.apiBibleId, s.key, b, c);
+    const text = usingFakeBible() ? fakeChapter(s.translation, b, c) : await fetchChapterText(s, b, c);
     return splitVerses(text, versesIn(b, c));
   });
 }

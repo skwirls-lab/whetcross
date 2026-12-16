@@ -87,7 +87,12 @@ function TranslationCredits() {
       <P>
         The King James Version, American Standard Version, World English Bible, and Berean Standard Bible are in the public domain. The Berean Standard Bible was dedicated to the public domain by its publisher in 2023. “World English Bible” is a trademark of eBible.org. In the United Kingdom, rights in the King James Version are held by the Crown under letters patent. The text of each translation is shown as published, apart from tidying of spacing.
       </P>
-      <P>Any other translation offered in the reader is used under licence from its publisher, and its copyright notice is shown above and in the reader.</P>
+      <P>Any other translation offered in the reader is used under licence from its publisher, and its copyright notice is shown above and in the reader. The text of those translations is provided by{' '}
+        <a className="underline" href="https://api.bible" target="_blank" rel="noopener noreferrer">
+          API.Bible
+        </a>
+        .
+      </P>
     </>
   );
 }
