@@ -160,7 +160,11 @@ grant "$COMPUTE_SA" roles/eventarc.eventReceiver
 gcloud beta services identity create --service=pubsub.googleapis.com   --project="$PROJECT_ID" >/dev/null 2>&1
 gcloud beta services identity create --service=eventarc.googleapis.com --project="$PROJECT_ID" >/dev/null 2>&1
 grant "service-$PROJECT_NUMBER@gcp-sa-pubsub.iam.gserviceaccount.com"   roles/iam.serviceAccountTokenCreator
-grant "service-$PROJECT_NUMBER@gcp-sa-eventarc.iam.gserviceaccount.com" roles/eventarc.serviceAgent
+# The Eventarc agent can take a minute to exist after it is created, so this one retries.
+for i in 1 2 3 4 5 6; do
+  grant "service-$PROJECT_NUMBER@gcp-sa-eventarc.iam.gserviceaccount.com" roles/eventarc.serviceAgent 2>/dev/null && break
+  echo "waiting for the Eventarc service account..."; sleep 30
+done
 ```
 
 ## Block 5: keyless sign-in for GitHub
