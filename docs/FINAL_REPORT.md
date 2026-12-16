@@ -51,9 +51,9 @@ Monday, and a prayer request could be archived a day after its warning instead o
 |---|---|
 | Lint and typecheck | clean |
 | Unit | 658 passed, 0 failed (11 files) |
-| Security rules | 324 passed, 0 failed (10 files) |
+| Security rules | 325 passed, 0 failed (10 files) |
 | Functions on emulators | 218 passed, 0 failed (14 files) |
-| End to end (Playwright, phone and desktop flows) | 36 passed, 0 failed |
+| End to end (Playwright, phone and desktop flows) | 35 passed, 0 failed |
 | Production build | succeeds |
 | GitHub Actions on `build/v1` | passing on the final commit (lint, typecheck, unit, rules, functions, build, end to end) |
 
