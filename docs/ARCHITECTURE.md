@@ -28,7 +28,7 @@ Firestore (nam5)   Secret Manager   Firebase Auth   FCM   OpenRouter (AI)   Rese
 | Path | Written by | Notes |
 |---|---|---|
 | `users/{uid}` and `usernames/{name}` | Functions | Public profile card. |
-| `users/{uid}/private/{settings,memberIndex,entitlement,publishing}` | settings: client (limited keys); others: Functions | `memberIndex` lists group and church ids and backs the rules. |
+| `users/{uid}/private/{settings,memberIndex,standing,publishing}` | settings: client (limited keys); others: Functions | `memberIndex` lists group and church ids and backs the rules. |
 | `users/{uid}/{days,milestones,feed,notifications,devices,annotations,prayerList,prayerFeed,enrollments,aiThreads,aiUsage}` | mixed | Per-user data, readable only by the user. |
 | `sessions/{id}` (+ `private/note`) | client | Validated by rules; the note is never shared. |
 | `posts/{id}` (+ `comments`, `reactions`) | Functions; comments and reactions by clients | Audience is `friends` flag plus `groupIds`. |
@@ -44,7 +44,7 @@ Index definitions and the query each one serves are in `docs/INDEXES.md`.
 ## AI
 
 - The assistant asks the model for structured JSON made of prose blocks and passage references. `validateAnswer` removes references that do not exist and prose that quotes Scripture at length; the client renders passages from local Bible data. See `docs/AI_PROMPTS.md`.
-- Spend is tracked in `config/ai`; when the monthly budget is reached the assistant is switched off until the next month and admins are told. Each user has a daily allowance by tier.
+- Spend is tracked in `config/ai`; when the monthly budget is reached the assistant is switched off until the next month and admins are told. Every account has the same daily allowance (`AI.dailyLimit`); there are no account levels and nothing to buy.
 - Public devotionals are reviewed as described in `docs/MODERATION.md`.
 
 ## Offline

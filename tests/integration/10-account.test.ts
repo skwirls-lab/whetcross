@@ -42,7 +42,7 @@ describe('exportMyData', () => {
     expect(out.profile).toMatchObject({ displayName: 'Exa Exporter', username: u.username });
     expect(typeof out.profile.createdAt).toBe('string'); // timestamps are ISO strings
     expect(new Date(out.exportedAt).getTime()).toBeGreaterThan(Date.now() - 60_000);
-    expect(Object.keys(out.private).sort()).toEqual(expect.arrayContaining(['coverage', 'entitlement', 'memberIndex', 'settings', 'stats']));
+    expect(Object.keys(out.private).sort()).toEqual(expect.arrayContaining(['coverage', 'memberIndex', 'settings', 'stats']));
     expect(out.private.stats).toMatchObject({ totalSessions: 1, totalSeconds: 700 });
     expect(out.private.settings).toMatchObject({ timeZone: 'UTC' });
     expect(out.sessions).toEqual([expect.objectContaining({ id: sid, takeaway: 'In the beginning', durationSec: 700, privateNote: 'My private note.', localDate: today() })]);

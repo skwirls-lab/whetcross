@@ -3,7 +3,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, getFirestore, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { z } from 'zod';
-import type { Entitlement, MemberIndex, UserProfile, UserSettings } from '@app/shared';
+import type { AccountStanding, MemberIndex, UserProfile, UserSettings } from '@app/shared';
 import { withSettingsDefaults } from '@app/shared';
 
 if (!getApps().length) initializeApp();
@@ -61,9 +61,9 @@ export async function checkRate(uid: string, name: string, [max, seconds]: [numb
 
 /** Requires a completed profile and an account that is not suspended. Shared by every callable that needs one. */
 export async function assertActiveAccount(uid: string, admin = false): Promise<void> {
-  const [p, e] = await Promise.all([db.doc(`users/${uid}`).get(), db.doc(`users/${uid}/private/entitlement`).get()]);
+  const [p, e] = await Promise.all([db.doc(`users/${uid}`).get(), db.doc(`users/${uid}/private/standing`).get()]);
   if (!p.exists) fail('failed-precondition', 'Finish setting up your account first.');
-  if ((e.data() as Entitlement | undefined)?.suspended && !admin) fail('permission-denied', 'This account has been suspended. Contact support if you think this is a mistake.');
+  if ((e.data() as AccountStanding | undefined)?.suspended && !admin) fail('permission-denied', 'This account has been suspended. Contact support if you think this is a mistake.');
 }
 
 export async function runAction(name: string, data: unknown, authCtx: { uid: string; token: Record<string, any> } | undefined): Promise<unknown> {

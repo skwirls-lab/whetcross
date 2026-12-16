@@ -2,7 +2,7 @@
 import { onIdTokenChanged, type User } from 'firebase/auth';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { create } from 'zustand';
-import { withSettingsDefaults, type Entitlement, type MemberIndex, type UserProfile, type UserSettings } from '@app/shared';
+import { withSettingsDefaults, type MemberIndex, type UserProfile, type UserSettings } from '@app/shared';
 import { auth, call, db } from './firebase';
 import { SETTINGS_KEY } from './localData';
 
@@ -23,7 +23,6 @@ interface SessionState {
   profile: UserProfile | null | undefined;
   settings: UserSettings;
   memberIndex: MemberIndex;
-  entitlement: Entitlement | null;
   admin: boolean;
 }
 
@@ -34,7 +33,6 @@ export const useSession = create<SessionState>(() => ({
   profile: undefined,
   settings: withSettingsDefaults(readLocal(), deviceTimeZone()),
   memberIndex: emptyIndex,
-  entitlement: null,
   admin: false,
 }));
 
@@ -46,7 +44,7 @@ export function startSession() {
     unsub.forEach((u) => u());
     unsub = [];
     if (!user) {
-      useSession.setState({ user: null, profile: null, memberIndex: emptyIndex, entitlement: null, admin: false, settings: withSettingsDefaults(readLocal(), deviceTimeZone()) });
+      useSession.setState({ user: null, profile: null, memberIndex: emptyIndex, admin: false, settings: withSettingsDefaults(readLocal(), deviceTimeZone()) });
       return;
     }
     // A different account: its profile is unknown until the first snapshot arrives.
@@ -64,7 +62,6 @@ export function startSession() {
         }
       }, () => {}),
       onSnapshot(priv('memberIndex'), (s) => useSession.setState({ memberIndex: { ...emptyIndex, ...(s.data() as MemberIndex | undefined) } }), () => {}),
-      onSnapshot(priv('entitlement'), (s) => useSession.setState({ entitlement: (s.data() as Entitlement) ?? null }), () => {}),
     );
     // Keep this device's push token fresh if notifications were turned on here.
     void import('./push').then((m) => m.refreshPush(user.uid)).catch(() => {});

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Link, useSearchParams } from 'react-router-dom';
 import { collection, doc, getDoc, getDocs, limit as qLimit, orderBy, query, where } from 'firebase/firestore';
 import type { AdminQueueItem, AiConfig, Church, Plan, PlanBlock, PlanDay, RemoteTranslationConfig, ReportTargetType, ReviewFinding } from '@app/shared';
-import { Button, Card, EmojiBadge, EmptyState, Field, Input, PageSpinner, SectionTitle, Select, Sheet, Tabs, Textarea, Toggle, cx, timeAgo, toast, toastError } from '@/components/ui';
+import { Button, Card, EmojiBadge, EmptyState, Field, Input, PageSpinner, SectionTitle, Sheet, Tabs, Textarea, Toggle, cx, timeAgo, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { Passage, RefChip } from '@/components/Passage';
 import { call, db, errorMessage } from '@/lib/firebase';
@@ -554,7 +554,7 @@ interface LookedUpUser {
   email: string | null;
   createdAt: string | null;
   lastSignIn: string | null;
-  entitlement: { tier?: 'free' | 'supporter'; source?: string; suspended?: boolean; suspendedFromPublishing?: boolean } | null;
+  standing: { suspended?: boolean; suspendedFromPublishing?: boolean } | null;
   groups: number;
   totalSessions: number;
 }
@@ -575,13 +575,13 @@ function UsersTab() {
       setSearched(term);
     });
   };
-  const change = async (key: string, patch: { tier?: 'free' | 'supporter'; suspended?: boolean; suspendedFromPublishing?: boolean }, done: string) => {
+  const change = async (key: string, patch: { suspended?: boolean; suspendedFromPublishing?: boolean }, done: string) => {
     if (!user) return false;
     const ok = await run(key, () => call('adminSetUser', { uid: user.uid, ...patch }), done);
-    if (ok) setUser((u) => (u ? { ...u, entitlement: { ...(u.entitlement ?? {}), ...patch, ...(patch.tier ? { source: patch.tier === 'supporter' ? 'admin' : 'default' } : {}) } } : u));
+    if (ok) setUser((u) => (u ? { ...u, standing: { ...(u.standing ?? {}), ...patch } } : u));
     return ok;
   };
-  const ent = user?.entitlement ?? {};
+  const ent = user?.standing ?? {};
   const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'never');
 
   return (
@@ -605,7 +605,7 @@ function UsersTab() {
 
       {searched === null ? (
         <EmptyState emoji="🔎" title="Look someone up">
-          Grant or remove supporter access, suspend an account, stop someone publishing to the library, or rebuild their progress totals.
+          Suspend an account, stop someone publishing to the library, or rebuild their progress totals.
         </EmptyState>
       ) : !user ? (
         <EmptyState emoji="🤷" title="No one found">
@@ -625,7 +625,6 @@ function UsersTab() {
             </p>
             <p className="break-all text-xs text-muted">User id: {user.uid}</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <Badge tone={ent.tier === 'supporter' ? 'gold' : 'muted'}>{ent.tier === 'supporter' ? 'Supporter' : 'Free'}</Badge>
               {ent.suspended && <Badge tone="danger">Suspended</Badge>}
               {ent.suspendedFromPublishing && <Badge tone="danger">Cannot publish</Badge>}
             </div>
@@ -647,14 +646,6 @@ function UsersTab() {
           </dl>
 
           <div className="border-t border-line pt-3">
-            <Field label="Tier" hint="Supporter raises the daily assistant allowance. Nothing else depends on it.">
-              {(id) => (
-                <Select id={id} value={ent.tier === 'supporter' ? 'supporter' : 'free'} disabled={busy !== null} onChange={(e) => void change('tier', { tier: e.target.value === 'supporter' ? 'supporter' : 'free' }, 'Tier updated')}>
-                  <option value="free">Free</option>
-                  <option value="supporter">Supporter</option>
-                </Select>
-              )}
-            </Field>
             <Toggle
               label="Suspend from publishing"
               description="They can still read, log, and take part in groups, but cannot submit to the public library."

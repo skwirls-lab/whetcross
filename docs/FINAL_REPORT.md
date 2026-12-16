@@ -22,7 +22,7 @@ deployed: the app has only ever run on the local emulators. The requirement-by-r
 | 13 | AI assistant | done | Tested only against a stand-in model. No real model call has been made. |
 | 14 | Moderation | done | Same: the reviewer has not been run against a real model. |
 | 15 | Notifications | done | Push delivery to a real phone is untested. |
-| 16 | Polish (PWA, offline, accessibility, legal drafts) | done | No payments, by agreement. The supporter tier is a flag an admin sets by hand. |
+| 16 | Polish (PWA, offline, accessibility, legal drafts) | done | The app is free for everyone by the owner's decision: nothing to buy, no account levels, one daily assistant allowance for every account. |
 | 17 | Deployment | done | The workflow and the Cloud Shell guide are written but have never run. |
 | 18 | Final audit | done | See below. |
 
@@ -89,6 +89,9 @@ These cannot be proven without the real project. Treat each as untested until yo
 
 - The final name and a logo. The name is one value in `packages/shared/src/brand.ts`.
 - The AI model, and what you are willing to spend per request and per month (the default budget is $25 a month).
+- Already decided: the app is free for everyone, with nothing to buy and no account levels. Every account may ask the
+  assistant 100 questions a day, so the monthly budget above is the only cap on AI spend; set it to what you are willing
+  to pay.
 - The group XP numbers, after a few weeks of real use.
 - A read of the privacy policy and terms by someone qualified; they are drafts.
 - Whether the WEB and BSB sources need replacing with the official downloads.

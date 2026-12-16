@@ -57,7 +57,6 @@ action(
       tx.set(userRef, { ...profile, createdAt: now() });
       tx.set(nameRef, { uid: ctx.uid });
       tx.set(db.doc(`users/${ctx.uid}/private/settings`), { ...settings, ageConfirmedAt: now(), termsAcceptedAt: now() });
-      tx.set(db.doc(`users/${ctx.uid}/private/entitlement`), { tier: 'free', source: 'default', expiresAt: null });
       tx.set(db.doc(`users/${ctx.uid}/private/memberIndex`), { groupIds: [], churchIds: [], friendCount: 0 });
       tx.set(db.doc('adminData/counters'), { users: FieldValue.increment(1) }, { merge: true });
     });

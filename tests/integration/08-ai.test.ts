@@ -35,8 +35,8 @@ describe('aiAssistant', () => {
   it('answers with references only, saves the thread privately, and counts the request', async () => {
     const u = await createUser();
     const a = await u.ai<Answer>({ mode: 'verses', text: 'What does the Bible say about worry?' });
-    expect(a.limit).toBe(AI.dailyLimit.free);
-    expect(a.remaining).toBe(AI.dailyLimit.free! - 1);
+    expect(a.limit).toBe(AI.dailyLimit);
+    expect(a.remaining).toBe(AI.dailyLimit - 1);
     expect(a.blocks).toEqual([
       { type: 'text', markdown: 'Here are passages that speak to this. God invites his people to bring their cares to him {{1PE.5.7}}.' },
       { type: 'passage', ref: 'PHP.4.6-PHP.4.7', why: 'Paul tells believers to pray about everything, with a promise of peace.' },
@@ -56,7 +56,7 @@ describe('aiAssistant', () => {
     // A follow-up continues the same thread; an unsaved request leaves nothing behind.
     const b = await u.ai<Answer>({ mode: 'chat', text: 'Tell me more.', threadId: a.threadId });
     expect(b.threadId).toBe(a.threadId);
-    expect(b.remaining).toBe(AI.dailyLimit.free! - 2);
+    expect(b.remaining).toBe(AI.dailyLimit - 2);
     expect(await ids(`users/${u.uid}/aiThreads/${a.threadId}/messages`)).toHaveLength(4);
     const c = await u.ai<Answer>({ mode: 'explain', refs: ['JHN.3.16'], save: false });
     expect(c.threadId).toBeNull();
@@ -101,22 +101,26 @@ describe('aiAssistant', () => {
     expect(await ids(`users/${u.uid}/aiThreads`)).toEqual([]);
   });
 
-  it('enforces the daily limit per tier', async () => {
+  it('enforces one daily limit, the same for every account', async () => {
     const u = await createUser();
-    const limit = AI.dailyLimit.free!;
+    const limit = AI.dailyLimit;
     for (let i = 1; i <= limit; i++) expect((await u.ai<Answer>({ mode: 'chat', text: `Question ${i}`, save: false })).remaining).toBe(limit - i);
     const e = await expectFail(u.ai({ mode: 'chat', text: 'One more' }), 'resource-exhausted');
     expect(e.message).toContain(String(limit));
     expect(await usage(u)).toBe(limit);
     expect(await ids(`users/${u.uid}/aiThreads`)).toEqual([]);
 
-    // Yesterday's count does not carry over, and a supporter has the larger allowance.
+    // Yesterday's count does not carry over.
     const v = await createUser();
     await db.doc(`users/${v.uid}/aiUsage/2020-01-01`).set({ count: 500 });
-    expect((await v.ai<Answer>({ mode: 'chat', text: 'New day', save: false })).remaining).toBe(limit - 1);
-    await admin.call('adminSetUser', { uid: u.uid, tier: 'supporter' });
-    const more = await u.ai<Answer>({ mode: 'chat', text: 'As a supporter', save: false });
-    expect(more).toMatchObject({ limit: AI.dailyLimit.supporter, remaining: AI.dailyLimit.supporter! - limit - 1 });
+    expect(await v.ai<Answer>({ mode: 'chat', text: 'New day', save: false })).toMatchObject({ limit, remaining: limit - 1 });
+    // Nobody has a larger allowance: an administrator is refused at the same count, and no action can raise it.
+    await db.doc(`users/${admin.uid}/aiUsage/${today()}`).set({ count: limit });
+    await expectFail(admin.ai({ mode: 'chat', text: 'One more' }), 'resource-exhausted');
+    await db.doc(`users/${admin.uid}/aiUsage/${today()}`).delete();
+    await admin.call('adminSetUser', { uid: u.uid, dailyLimit: 100000 });
+    await expectFail(u.ai({ mode: 'chat', text: 'Still one more' }), 'resource-exhausted');
+    expect(await usage(u)).toBe(limit);
   });
 
   it('budget guard: refuses everyone once the month\'s spend reaches the budget', async () => {
@@ -165,7 +169,7 @@ describe('aiAssistant', () => {
     const unverified = await createUser({ verified: false });
     await expectFail(unverified.ai(draft()), 'failed-precondition');
     const u = await createUser();
-    expect(await u.ai(draft())).toMatchObject({ ok: true, stage: 'ai', findings: [], remaining: AI.dailyLimit.free! - 1 });
+    expect(await u.ai(draft())).toMatchObject({ ok: true, stage: 'ai', findings: [], remaining: AI.dailyLimit - 1 });
     expect(await u.ai(draft('FLAGME'))).toMatchObject({ ok: false, stage: 'ai', findings: [{ day: 1, excerpt: 'FLAGME', severity: 'high' }] });
     const mech = await u.ai<{ ok: boolean; stage: string; findings: { excerpt: string }[] }>(draft('Write to me at pastor@example.com'));
     expect(mech).toMatchObject({ ok: false, stage: 'mechanical' });

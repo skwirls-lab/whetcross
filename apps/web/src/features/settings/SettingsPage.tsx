@@ -130,7 +130,6 @@ function BlockedRow({ uid, name }: { uid: string; name?: string | null }) {
 
 function AccountSection() {
   const user = useSession((s) => s.user)!;
-  const ent = useSession((s) => s.entitlement);
   const blocks = useQuery<{ blocked: string; blockedName?: string | null }>(query(collection(db, 'blocks'), where('blocker', '==', user.uid)), `blocks:${user.uid}`);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -195,7 +194,7 @@ function AccountSection() {
     <section>
       <SectionTitle>Account</SectionTitle>
       <Card className="space-y-3">
-        <p className="text-sm text-muted [overflow-wrap:anywhere]">Signed in as <span className="font-medium text-ink">{user.email}</span>{ent?.tier === 'supporter' ? ' · Supporter 💛' : ''}</p>
+        <p className="text-sm text-muted [overflow-wrap:anywhere]">Signed in as <span className="font-medium text-ink">{user.email}</span></p>
         {!user.emailVerified && (
           <div className="rounded-xl bg-accent-soft p-3 text-sm text-ink">
             Verify your email to share, join groups, and write plans.
@@ -214,10 +213,6 @@ function AccountSection() {
           <p className="text-xs text-muted">Lost a phone, or used a shared computer? You can end your sign-in on every device at once.</p>
           <Button className="mt-2" size="sm" variant="secondary" onClick={() => setEverywhere(true)}>End sign-in everywhere</Button>
         </div>
-        <p className="text-sm">
-          <Link to="/support" className="font-medium text-accent hover:underline">Support {BRAND.name}</Link>
-          <span className="text-muted"> · You are on the {ent?.tier === 'supporter' ? 'Supporter' : 'Free'} plan.</span>
-        </p>
         {(blocks?.length ?? 0) > 0 && (
           <div className="border-t border-line pt-2">
             <p className="text-sm font-medium text-ink">Blocked people</p>
@@ -258,7 +253,6 @@ function AccountSection() {
 
 export default function SettingsPage() {
   const settings = useSession((s) => s.settings);
-  const tier = useSession((s) => s.entitlement?.tier ?? 'free');
   const save = (patch: Parameters<typeof updateSettings>[0]) => void updateSettings(patch).catch((e) => toastError(errorMessage(e)));
   useEffect(() => {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -337,7 +331,7 @@ export default function SettingsPage() {
           <SectionTitle>Bible assistant</SectionTitle>
           <Card>
             <Toggle label="Personalize suggestions with my reading history" description="Off by default. Lets the assistant know which chapters you read recently. Your notes are never used." checked={settings.aiUseHistory} onChange={(aiUseHistory) => save({ aiUseHistory })} />
-            <p className="text-xs text-muted">You can ask {AI.dailyLimit[tier] ?? AI.dailyLimit.free} questions a day. <Link to="/support" className="font-medium text-accent hover:underline">About the supporter plan</Link></p>
+            <p className="text-xs text-muted">You can ask {AI.dailyLimit} questions a day.</p>
           </Card>
         </section>
 

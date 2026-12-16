@@ -73,7 +73,7 @@ describe('users/{uid}/private/settings', () => {
     await assertFails(updateDoc(ref(db), { ageConfirmedAt: null }));
     await assertFails(updateDoc(ref(db), { termsAcceptedAt: now() }));
     await assertFails(updateDoc(ref(db), { ageConfirmedAt: deleteField() }));
-    await assertFails(updateDoc(ref(db), { tier: 'supporter' }));
+    await assertFails(updateDoc(ref(db), { dailyLimit: 100000 }));
     await assertFails(updateDoc(ref(db), { admin: true, translation: 'KJV' }));
     await assertFails(setDoc(ref(db), settings({ suspended: false })));
   });
@@ -145,15 +145,23 @@ describe('users/{uid}/private/stats', () => {
   });
 });
 
-describe('users/{uid}/private/{entitlement|coverage|memberIndex|other}', () => {
-  it('owner reads entitlement, coverage, and memberIndex', async () => {
-    for (const d of ['entitlement', 'coverage', 'memberIndex']) await assertSucceeds(getDoc(doc(as('alice'), `users/alice/private/${d}`)));
+describe('users/{uid}/private/{coverage|memberIndex|standing|other}', () => {
+  it('owner reads coverage and memberIndex', async () => {
+    for (const d of ['coverage', 'memberIndex']) await assertSucceeds(getDoc(doc(as('alice'), `users/alice/private/${d}`)));
   });
   it('nobody else reads them', async () => {
-    for (const d of ['entitlement', 'coverage', 'memberIndex']) {
+    for (const d of ['coverage', 'memberIndex']) {
       await assertFails(getDoc(doc(as('bob'), `users/alice/private/${d}`)));
       await assertFails(getDoc(doc(asAdmin(), `users/alice/private/${d}`)));
       await assertFails(getDoc(doc(anon(), `users/alice/private/${d}`)));
+    }
+  });
+  it('account standing is for Functions alone: nobody reads or writes it', async () => {
+    for (const db of [as('alice'), as('bob'), asAdmin(), anon()]) {
+      await assertFails(getDoc(doc(db, 'users/alice/private/standing')));
+      await assertFails(setDoc(doc(db, 'users/alice/private/standing'), { suspended: false, suspendedFromPublishing: false }));
+      await assertFails(updateDoc(doc(db, 'users/alice/private/standing'), { suspended: false }));
+      await assertFails(deleteDoc(doc(db, 'users/alice/private/standing')));
     }
   });
   it('unknown private documents are closed, and the collection cannot be listed', async () => {
@@ -162,14 +170,12 @@ describe('users/{uid}/private/{entitlement|coverage|memberIndex|other}', () => {
     await assertFails(getDocs(collection(as('alice'), 'users/alice/private')));
     await assertFails(getDocs(collection(as('bob'), 'users/alice/private')));
   });
-  it('the owner cannot grant themselves a tier, group membership, or coverage', async () => {
+  it('the owner cannot grant themselves group membership or coverage', async () => {
     const db = as('alice');
-    await assertFails(updateDoc(doc(db, 'users/alice/private/entitlement'), { tier: 'supporter' }));
-    await assertFails(setDoc(doc(db, 'users/alice/private/entitlement'), { tier: 'supporter', source: 'admin', expiresAt: null }));
     await assertFails(updateDoc(doc(db, 'users/alice/private/memberIndex'), { groupIds: ['g1', 'g2'] }));
     await assertFails(updateDoc(doc(db, 'users/alice/private/memberIndex'), { churchIds: ['c1', 'c2'] }));
     await assertFails(updateDoc(doc(db, 'users/alice/private/coverage'), { bibleCompletions: ['2026-01-01'] }));
-    await assertFails(deleteDoc(doc(db, 'users/alice/private/entitlement')));
+    await assertFails(deleteDoc(doc(db, 'users/alice/private/coverage')));
     await assertFails(setDoc(doc(db, 'users/alice/private/anything'), { x: 1 }));
   });
 });

@@ -59,7 +59,6 @@ export default function LandingPage() {
         </div>
         <nav aria-label="Site" className="flex items-center gap-1 text-sm">
           <a href="#features" className="hidden rounded-full px-3 py-2 text-muted hover:text-ink sm:block">Features</a>
-          <a href="#pricing" className="hidden rounded-full px-3 py-2 text-muted hover:text-ink sm:block">Pricing</a>
           <Link to="/signin" className="rounded-full border border-line bg-surface px-4 py-2 font-medium text-ink hover:bg-raised">Sign in</Link>
         </nav>
       </header>
@@ -139,39 +138,20 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Pricing */}
-      <section id="pricing" className="mx-auto max-w-4xl scroll-mt-6 px-5 py-16">
-        <Heading kicker="Pricing">Free for everyone</Heading>
-        <p className="mx-auto mt-3 max-w-xl text-center text-muted">Everything you need is free and stays free. A small supporter plan is coming later for people who want to help cover the costs.</p>
-        <div className="mt-10 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-2xl border-2 border-accent bg-surface p-6">
-            <p className="text-sm font-semibold uppercase tracking-wide text-accent">Free</p>
-            <p className="mt-1 text-3xl font-semibold text-ink">$0</p>
-            <ul className="mt-5 space-y-2 text-[15px] text-ink">
-              {['The whole Bible reader, in four translations', 'Logging, streaks, and your Bible map', 'Groups, churches, friends, and prayer', 'Reading plans and devotionals', `${AI.dailyLimit.free} Bible assistant questions a day`, 'No ads'].map((t) => (
-                <li key={t} className="flex gap-2">
-                  <span aria-hidden className="text-accent">✓</span>
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
-            <Link to="/signin" className={`${primary} mt-6 w-full`}>Open the app</Link>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-6">
-            <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted">
-              Supporter <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] normal-case tracking-normal text-accent">Coming soon</span>
-            </p>
-            <p className="mt-1 text-3xl font-semibold text-ink">A few dollars a month</p>
-            <ul className="mt-5 space-y-2 text-[15px] text-ink">
-              {['Everything in Free', `${AI.dailyLimit.supporter} Bible assistant questions a day`, 'Helps keep the app free for others'].map((t) => (
-                <li key={t} className="flex gap-2">
-                  <span aria-hidden className="text-accent">✓</span>
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-6 text-sm text-muted">Not available yet. Nothing in the app asks for payment today.</p>
-          </div>
+      {/* Free */}
+      <section id="free" className="mx-auto max-w-4xl scroll-mt-6 px-5 py-16">
+        <Heading kicker="Free">Free, with no ads, for everyone</Heading>
+        <p className="mx-auto mt-3 max-w-xl text-center text-muted">Every account gets all of it. There is nothing to buy and nothing to upgrade.</p>
+        <ul className="mx-auto mt-8 grid max-w-2xl gap-2 text-[15px] text-ink sm:grid-cols-2">
+          {['The whole Bible reader, in four translations', 'Logging, streaks, and your Bible map', 'Groups, churches, friends, and prayer', 'Reading plans and devotionals', `${AI.dailyLimit} Bible assistant questions a day`, 'No ads, and your data is not sold'].map((t) => (
+            <li key={t} className="flex gap-2">
+              <span aria-hidden className="text-accent">✓</span>
+              <span>{t}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-8 text-center">
+          <Link to="/signin" className={primary}>Open the app</Link>
         </div>
       </section>
 

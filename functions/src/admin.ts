@@ -276,7 +276,7 @@ action('adminLookupUser', z.object({ query: z.string().trim().min(1).max(200) })
   if (!uid) uid = ((await db.doc(`usernames/${d.query.toLowerCase().replace(/^@/, '')}`).get()).data()?.uid as string | undefined) ?? null;
   if (!uid && (await db.doc(`users/${d.query}`).get()).exists) uid = d.query;
   if (!uid) return { user: null };
-  const [p, ent, idx, stats, a] = await Promise.all([getProfile(uid), db.doc(`users/${uid}/private/entitlement`).get(), db.doc(`users/${uid}/private/memberIndex`).get(), db.doc(`users/${uid}/private/stats`).get(), auth.getUser(uid).catch(() => null)]);
+  const [p, standing, idx, stats, a] = await Promise.all([getProfile(uid), db.doc(`users/${uid}/private/standing`).get(), db.doc(`users/${uid}/private/memberIndex`).get(), db.doc(`users/${uid}/private/stats`).get(), auth.getUser(uid).catch(() => null)]);
   return {
     user: {
       uid,
@@ -285,19 +285,18 @@ action('adminLookupUser', z.object({ query: z.string().trim().min(1).max(200) })
       email: a?.email ?? null,
       createdAt: a?.metadata.creationTime ?? null,
       lastSignIn: a?.metadata.lastSignInTime ?? null,
-      entitlement: ent.data() ?? null,
+      standing: standing.data() ?? null,
       groups: (idx.data()?.groupIds ?? []).length,
       totalSessions: stats.data()?.totalSessions ?? 0,
     },
   };
 });
 
-action('adminSetUser', z.object({ uid: idSchema, tier: z.enum(['free', 'supporter']).optional(), suspended: z.boolean().optional(), suspendedFromPublishing: z.boolean().optional() }), { admin: true }, async (ctx, d) => {
+action('adminSetUser', z.object({ uid: idSchema, suspended: z.boolean().optional(), suspendedFromPublishing: z.boolean().optional() }), { admin: true }, async (ctx, d) => {
   const patch: Record<string, unknown> = {};
-  if (d.tier) Object.assign(patch, { tier: d.tier, source: d.tier === 'supporter' ? 'admin' : 'default', expiresAt: null });
   if (d.suspended !== undefined) patch.suspended = d.suspended;
   if (d.suspendedFromPublishing !== undefined) patch.suspendedFromPublishing = d.suspendedFromPublishing;
-  await db.doc(`users/${d.uid}/private/entitlement`).set(patch, { merge: true });
+  if (Object.keys(patch).length > 0) await db.doc(`users/${d.uid}/private/standing`).set(patch, { merge: true });
   if (d.suspended !== undefined) await auth.updateUser(d.uid, { disabled: d.suspended }).catch(() => {});
   console.log(JSON.stringify({ event: 'admin_set_user', by: ctx.uid, target: d.uid, patch }));
 });

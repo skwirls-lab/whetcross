@@ -1,6 +1,6 @@
 /** The AI Bible assistant (§12B). The model gives references; the app renders the text. */
 import { z } from 'zod';
-import { AI, AI_ANSWER_JSON_SCHEMA, AI_MODES, AI_QUOTE_CORRECTION, AI_SYSTEM_PROMPT, aiModeInstruction, formatRange, hasContent, idSchema, mechanicalCheck, parseRangeId, planDaySchema, rangeIdSchema, utcDate, validateAnswer, type AiAnswer, type Entitlement } from '@app/shared';
+import { AI, AI_ANSWER_JSON_SCHEMA, AI_MODES, AI_QUOTE_CORRECTION, AI_SYSTEM_PROMPT, aiModeInstruction, formatRange, hasContent, idSchema, mechanicalCheck, parseRangeId, planDaySchema, rangeIdSchema, utcDate, validateAnswer, type AiAnswer } from '@app/shared';
 import { FieldValue, db, ensure, fail, getSettings, now } from './core';
 import { passageText } from './bibleText';
 import { ModelError, assertAiAvailable, chatJson, type ChatMessage } from './openrouter';
@@ -24,14 +24,9 @@ const FRIENDLY_FAILURE = 'The assistant could not give a reliable answer just no
  */
 const usageRef = (uid: string) => db.doc(`users/${uid}/aiUsage/${utcDate()}`);
 
-async function dailyLimit(uid: string): Promise<number> {
-  const ent = (await db.doc(`users/${uid}/private/entitlement`).get()).data() as Entitlement | undefined;
-  return AI.dailyLimit[ent?.tier ?? 'free'] ?? AI.dailyLimit.free!;
-}
-
 /** Counts `units` requests against today's allowance and returns what is left. */
 async function takeAllowance(uid: string, units = 1): Promise<{ remaining: number; limit: number }> {
-  const limit = await dailyLimit(uid);
+  const limit = AI.dailyLimit;
   const ref = usageRef(uid);
   const used = await db.runTransaction(async (tx) => {
     const n = ((await tx.get(ref)).data()?.count as number | undefined) ?? 0;

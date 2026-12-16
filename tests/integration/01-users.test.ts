@@ -21,7 +21,7 @@ describe('onboarding', () => {
     expect(await exists(`users/${u.uid}`)).toBe(false);
   });
 
-  it('creates the profile, username, settings, entitlement, and member index', async () => {
+  it('creates the profile, username, settings, and member index', async () => {
     const before = ((await get('adminData/counters'))?.users as number | undefined) ?? 0;
     const u = await createUser({ onboard: false });
     expect(await u.call('completeOnboarding', onboarding())).toEqual({ ok: true });
@@ -36,7 +36,8 @@ describe('onboarding', () => {
     expect(settings!.notifications).toMatchObject({ dailyReminder: true, reminderMinutes: 437, nudges: true, groupPosts: false });
     expect(settings!.ageConfirmedAt).toBeTruthy();
     expect(settings!.termsAcceptedAt).toBeTruthy();
-    expect(await get(`users/${u.uid}/private/entitlement`)).toEqual({ tier: 'free', source: 'default', expiresAt: null });
+    // Nothing about standing is written until an administrator acts: absent means in good standing.
+    expect(await exists(`users/${u.uid}/private/standing`)).toBe(false);
     expect(await get(`users/${u.uid}/private/memberIndex`)).toEqual({ groupIds: [], churchIds: [], friendCount: 0 });
     expect((await get('adminData/counters'))!.users).toBe(before + 1);
 

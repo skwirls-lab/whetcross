@@ -30,7 +30,7 @@ export default function ThingPage() {
 
 ## Data
 
-- Who is signed in: `useSession((s) => s.user | s.profile | s.settings | s.memberIndex | s.entitlement | s.admin)`.
+- Who is signed in: `useSession((s) => s.user | s.profile | s.settings | s.memberIndex | s.admin)`.
 - Live reads: `useDoc(ref)`, `useQuery(query, key)` from `@/lib/hooks` (`undefined` = loading, `null`/`[]` = nothing
   or not allowed); `useDocs(paths)`, `useMyGroups()`, `useProfile(uid)`, `useFeedEntries(path)`, `tsMillis(ts)` from
   `@/lib/data`.

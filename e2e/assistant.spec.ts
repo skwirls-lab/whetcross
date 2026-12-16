@@ -7,7 +7,7 @@ test('assistant: a question gets an answer with Scripture from the app\'s own te
   await page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('link', { name: 'Ask' }).click();
   await expect(page.getByRole('heading', { name: 'Bible assistant' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'What would you like to look into?' })).toBeVisible();
-  await expect(page.getByText(/^(10 of 10 left today|Up to 10 requests a day)$/)).toBeVisible();
+  await expect(page.getByText(/^(100 of 100 left today|Up to 100 requests a day)$/)).toBeVisible();
 
   await page.getByRole('textbox', { name: 'Your question' }).fill('What does the Bible say about worry?');
   await page.getByRole('button', { name: 'Send' }).click();
@@ -23,17 +23,17 @@ test('assistant: a question gets an answer with Scripture from the app\'s own te
   await expect(philippians.getByRole('link', { name: /Read in context/ })).toHaveAttribute('href', '/read/PHP/4?v=6-7');
   await expect(conversation.getByRole('figure', { name: /Matthew 6:25[-–]34 KJV/ })).toContainText('Take no thought for your life');
   await expect(conversation.getByText('AI-generated. Test everything against Scripture.')).toBeVisible();
-  await expect(page.getByText('9 of 10 left today')).toBeVisible();
+  await expect(page.getByText('99 of 100 left today')).toBeVisible();
 
   // A suggested follow-up continues the conversation and uses another request.
   await page.getByRole('group', { name: 'Suggested follow-up questions' }).getByRole('button', { name: 'Show me a psalm for anxious days' }).click();
   await expect(conversation.getByText('You: Show me a psalm for anxious days')).toBeVisible();
   await expect(conversation.getByText('AI-generated. Test everything against Scripture.')).toHaveCount(2, { timeout: 30_000 });
-  await expect(page.getByText('8 of 10 left today')).toBeVisible();
+  await expect(page.getByText('98 of 100 left today')).toBeVisible();
 
   // The conversation is kept, privately, and the count survives a reload.
   await page.reload();
-  await expect(page.getByText('8 of 10 left today')).toBeVisible();
+  await expect(page.getByText('98 of 100 left today')).toBeVisible();
   await page.getByRole('button', { name: 'Past conversations' }).click();
   const past = page.getByRole('dialog', { name: 'Past conversations' });
   await past.getByRole('button', { name: /What does the Bible say about worry/ }).first().click();

@@ -23,7 +23,6 @@ const LibraryPage = lazy(() => import('./features/reader/LibraryPage'));
 const MePage = lazy(() => import('./features/progress/MePage'));
 const HistoryPage = lazy(() => import('./features/sessions/HistoryPage'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
-const SupportPage = lazy(() => import('./features/settings/SupportPage'));
 const NotificationsPage = lazy(() => import('./features/notifications/NotificationsPage'));
 const FriendsPage = lazy(() => import('./features/friends/FriendsPage'));
 const ProfilePage = lazy(() => import('./features/friends/ProfilePage'));
@@ -124,7 +123,6 @@ export default function App() {
             <Route path="/history" element={p(<HistoryPage />)} />
             <Route path="/log" element={p(<LogShortcut />)} />
             <Route path="/settings" element={p(<SettingsPage />)} />
-            <Route path="/support" element={p(<SupportPage />)} />
             <Route path="/notifications" element={p(<NotificationsPage />)} />
             <Route path="/friends" element={p(<FriendsPage />)} />
             <Route path="/u/:uid" element={p(<ProfilePage />)} />

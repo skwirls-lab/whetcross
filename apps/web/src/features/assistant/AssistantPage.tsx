@@ -81,7 +81,6 @@ let lastAuto = { key: '', at: 0 };
 
 export default function AssistantPage() {
   const user = useSession((s) => s.user);
-  const tier = useSession((s) => s.entitlement?.tier ?? 'free');
   const [params, setParams] = useSearchParams();
   const uid = user?.uid ?? null;
 
@@ -180,7 +179,7 @@ export default function AssistantPage() {
     if (shownCount || pendingHere || error) bottom.current?.scrollIntoView({ block: 'end' });
   }, [shownCount, pendingHere, pendingAnswered, error]);
 
-  const limit = quota?.limit ?? AI.dailyLimit[tier] ?? AI.dailyLimit.free ?? 0;
+  const limit = quota?.limit ?? AI.dailyLimit;
   const remaining = usage ? Math.max(0, limit - (usage.count ?? 0)) : (quota?.remaining ?? (usage === null ? limit : null));
 
   const composer = COMPOSER_MODES.find((m) => m.id === mode) ?? COMPOSER_MODES[0]!;

@@ -273,7 +273,7 @@ export function world(): Record<string, Record<string, unknown>> {
     docs[`users/${u}`] = profile(u);
     docs[`users/${u}/private/settings`] = settings();
     docs[`users/${u}/private/stats`] = stats();
-    docs[`users/${u}/private/entitlement`] = { tier: 'free', source: 'default', expiresAt: null };
+    docs[`users/${u}/private/standing`] = { suspended: true, suspendedFromPublishing: true };
     docs[`users/${u}/private/coverage`] = { chapters: {}, lastRead: {}, booksCompleted: {}, bibleCompletions: [] };
     docs[`users/${u}/private/memberIndex`] = index[u]!;
   }

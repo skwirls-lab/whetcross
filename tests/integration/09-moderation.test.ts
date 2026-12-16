@@ -172,7 +172,7 @@ describe('admin actions', () => {
   it('every admin action refuses a non-admin, and an unauthenticated caller', async () => {
     const calls: [string, Record<string, unknown>][] = [
       ['adminLookupUser', { query: author.username }],
-      ['adminSetUser', { uid: author.uid, tier: 'supporter', suspended: true }],
+      ['adminSetUser', { uid: author.uid, suspended: true, suspendedFromPublishing: true }],
       ['adminVerifyChurch', { churchId: 'c1', verified: true }],
       ['adminSetAiConfig', { enabled: false, monthlyBudgetUsd: 9999 }],
       ['adminSetTranslations', { remote: [] }],
@@ -186,23 +186,27 @@ describe('admin actions', () => {
       await expectFail(leader.call(name, data), 'permission-denied');
       await expectFail(callFunction('api', { action: name, data }), 'unauthenticated');
     }
-    expect(await get(`users/${author.uid}/private/entitlement`)).toEqual({ tier: 'free', source: 'default', expiresAt: null });
+    expect(await exists(`users/${author.uid}/private/standing`)).toBe(false);
     expect(await exists('config/ai')).toBe(false);
     expect(await exists('config/translations')).toBe(false);
     expect((await auth.getUser(author.uid)).disabled).toBe(false);
   });
 
-  it('lookup, supporter grant, translations, and the queue', async () => {
+  it('lookup, standing, translations, and the queue', async () => {
     for (const q of [author.username, `@${author.username.toUpperCase()}`, author.email, author.uid]) {
       const { user } = await admin.call<{ user: Record<string, unknown> }>('adminLookupUser', { query: q });
-      expect(user).toMatchObject({ uid: author.uid, displayName: 'Avery Author', username: author.username, email: author.email, groups: 1, entitlement: { tier: 'free' } });
+      expect(user).toMatchObject({ uid: author.uid, displayName: 'Avery Author', username: author.username, email: author.email, groups: 1, standing: null });
     }
     expect(await admin.call('adminLookupUser', { query: 'nobody-by-this-name' })).toEqual({ user: null });
 
-    await admin.call('adminSetUser', { uid: author.uid, tier: 'supporter' });
-    expect(await get(`users/${author.uid}/private/entitlement`)).toMatchObject({ tier: 'supporter', source: 'admin' });
-    await admin.call('adminSetUser', { uid: author.uid, tier: 'free' });
-    expect(await get(`users/${author.uid}/private/entitlement`)).toMatchObject({ tier: 'free', source: 'default' });
+    await admin.call('adminSetUser', { uid: author.uid, suspendedFromPublishing: true });
+    expect(await get(`users/${author.uid}/private/standing`)).toEqual({ suspendedFromPublishing: true });
+    expect((await admin.call<{ user: Record<string, unknown> }>('adminLookupUser', { query: author.uid })).user).toMatchObject({ standing: { suspendedFromPublishing: true } });
+    await admin.call('adminSetUser', { uid: author.uid, suspendedFromPublishing: false });
+    expect(await get(`users/${author.uid}/private/standing`)).toEqual({ suspendedFromPublishing: false });
+    // There are no account levels to set: an unknown field is ignored, and a call that changes nothing writes nothing.
+    await admin.call('adminSetUser', { uid: leader.uid, dailyLimit: 100000 });
+    expect(await exists(`users/${leader.uid}/private/standing`)).toBe(false);
 
     const remote = [{ id: 'NIV', name: 'New International Version', copyright: '© Biblica', apiBibleId: 'abc123', offlineAllowed: false }];
     await admin.call('adminSetTranslations', { remote });
@@ -219,7 +223,7 @@ describe('admin actions', () => {
     const u = await createUser({ name: 'Soon Suspended' });
     const g = await makeGroup(u);
     await admin.call('adminSetUser', { uid: u.uid, suspended: true });
-    expect(await get(`users/${u.uid}/private/entitlement`)).toMatchObject({ suspended: true, tier: 'free' });
+    expect(await get(`users/${u.uid}/private/standing`)).toEqual({ suspended: true });
     expect((await auth.getUser(u.uid)).disabled).toBe(true);
 
     // The token issued before the suspension is still cryptographically valid; every action must refuse it.

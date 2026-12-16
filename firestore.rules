@@ -92,8 +92,9 @@ service cloud.firestore {
         allow write: if false;
       }
       match /private/{doc} {
-        // entitlement, coverage, memberIndex: readable by the owner, written only by Functions.
-        allow read: if isOwner(uid) && doc in ['entitlement', 'coverage', 'memberIndex'];
+        // coverage, memberIndex: readable by the owner, written only by Functions. Everything else here (standing,
+        // publishing, ...) is for Functions alone.
+        allow read: if isOwner(uid) && doc in ['coverage', 'memberIndex'];
         allow write: if false;
       }
       match /days/{date} { allow read: if isOwner(uid); allow write: if false; }

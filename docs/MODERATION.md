@@ -59,7 +59,7 @@ Open `/admin` (visible only to accounts whose email was entered as an admin duri
 |---|---|
 | Review | Read held devotionals next to the reviewer's findings; approve, request changes, or reject. |
 | Reports | See open reports, remove the content, or dismiss. |
-| Users | Look someone up; suspend them, stop them publishing, set their supporter tier, or rebuild their progress. |
+| Users | Look someone up; suspend them, stop them publishing, or rebuild their progress. |
 | Churches | Mark a church as verified. |
 | Library | Feature or unpublish public devotionals. |
 | AI | Turn the assistant on or off, set the monthly budget, see spend. |

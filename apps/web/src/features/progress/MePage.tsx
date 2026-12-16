@@ -92,7 +92,6 @@ export default function MePage() {
             ['/library', 'Library'],
             ['/assistant', 'Ask'],
             ['/churches', 'Church'],
-            ['/support', 'Support'],
             ...(admin ? [['/admin', 'Admin']] : []),
           ].map(([to, label]) => (
             <Link key={to} to={to!} className="inline-flex h-9 items-center rounded-full border border-line bg-surface px-3 text-sm text-ink hover:bg-accent-soft">{label}</Link>

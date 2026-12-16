@@ -65,7 +65,8 @@ export const XP = {
 } as const;
 
 export const AI = {
-  dailyLimit: { free: 10, supporter: 100 } as Record<string, number>,
+  /** One allowance for every account: assistant requests per UTC day. */
+  dailyLimit: 100,
   maxInputChars: 4000,
   maxQuotedWords: 6,
   maxThreadMessages: 20,

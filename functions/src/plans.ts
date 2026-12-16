@@ -1,6 +1,6 @@
 /** Plans and devotionals: authoring, scopes, enrollment, group runs, and day completion (§12A). */
 import { z } from 'zod';
-import { LIMITS, XP, addDays, builtinPlan, idSchema, isBuiltinPlanId, localDateSchema, planDaySchema, planMetaSchema, planTextSize, toLocalDate, type Enrollment, type Entitlement, type Group, type Plan, type PlanDay, type PlanRun, type PlanScope } from '@app/shared';
+import { LIMITS, XP, addDays, builtinPlan, idSchema, isBuiltinPlanId, localDateSchema, planDaySchema, planMetaSchema, planTextSize, toLocalDate, type Enrollment, type AccountStanding, type Group, type Plan, type PlanDay, type PlanRun, type PlanScope } from '@app/shared';
 import { FieldValue, action, commitInChunks, db, ensure, fail, getMemberIndex, getProfile, getSettings, now, type Ctx } from './core';
 import { addGroupXp, postGroupEvent } from './groupProgress';
 import { notify, notifyMany } from './notify';
@@ -115,8 +115,8 @@ action(
       return;
     }
     // Public library: AI-first review, run by the trigger on this document.
-    const ent = (await db.doc(`users/${ctx.uid}/private/entitlement`).get()).data() as Entitlement | undefined;
-    ensure(!ent?.suspendedFromPublishing, 'permission-denied', 'Publishing to the public library is turned off for this account. Contact support if you think this is a mistake.');
+    const standing = (await db.doc(`users/${ctx.uid}/private/standing`).get()).data() as AccountStanding | undefined;
+    ensure(!standing?.suspendedFromPublishing, 'permission-denied', 'Publishing to the public library is turned off for this account. Contact support if you think this is a mistake.');
     // Taken out of the library by reports or by an administrator: only an administrator puts it back.
     ensure(!(plan.status === 'unpublished' && plan.scope === 'public'), 'failed-precondition', 'This was taken out of the library. An administrator needs to look at it before it can be listed again.');
     // After a person rejects it or asks for changes, the same revision cannot simply be sent again.

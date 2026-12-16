@@ -27,7 +27,6 @@ Nothing here stops the app from running on the emulators.
 |---|---|---|
 | Deleting a church | No backend action in v1; a church with linked groups needs a careful unwinding. | Church admins can remove members and unlink groups; a site admin can remove a church's verification. |
 | A church admin unlinking a group | Only the group's leaders can unlink. | The church admin asks the leader, or a site admin steps in. |
-| Stripe / paid tier | Out of scope for v1 by agreement. | The supporter flag and its entitlement document exist; admins can set a user's tier by hand. |
 
 ## Not testable on the emulators
 

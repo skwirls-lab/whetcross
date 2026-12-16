@@ -10,7 +10,6 @@ export interface Ts {
   toDate(): Date;
 }
 
-export type Tier = 'free' | 'supporter';
 export type AutoLog = 'ask' | 'always' | 'never';
 
 // ----- users -----
@@ -65,11 +64,8 @@ export interface UserSettings {
   termsAcceptedAt: Ts | null;
 }
 
-/** users/{uid}/private/entitlement — Functions and admins only. */
-export interface Entitlement {
-  tier: Tier;
-  source: 'default' | 'admin' | 'stripe';
-  expiresAt: Ts | null;
+/** users/{uid}/private/standing — written by administrators through Functions; never client-readable. Absent means in good standing. */
+export interface AccountStanding {
   suspendedFromPublishing?: boolean;
   suspended?: boolean;
 }

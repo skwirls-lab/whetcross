@@ -25,7 +25,7 @@ Lines closed then name the code and the test that covers them; the lines still m
 | 1 | Scaffold | done with gaps | npm workspaces (web, functions, shared), lint, typecheck, Vitest, Playwright, CI, brand config, CLAUDE.md. Product name comes from `shared/brand.ts` in all code and tests; the setup guide still has literals. |
 | 2 | Bible data | done with gaps | KJV, ASV, WEB, BSB imported with validation, versification table and omissions. Sources were GitHub mirrors because ebible.org and bereanbible.com were blocked; licence confirmation is with the owner. API.Bible proxy is written, off without a real key, and never called for real. |
 | 3 | Reader | done | Navigation, display settings, compare, highlights, bookmarks with labels, notes, verse image, search, verse of the day, offline downloads, Ask AI. |
-| 4 | Auth, onboarding, profile, settings, export, deletion, rules foundation | done with gaps | Google and email sign-in, onboarding, claims, entitlement, export, deletion cascade, blocking, sign out everywhere, verified email for sharing. Google sign-in has no test (BLOCKED). |
+| 4 | Auth, onboarding, profile, settings, export, deletion, rules foundation | done with gaps | Google and email sign-in, onboarding, claims, export, deletion cascade, blocking, sign out everywhere, verified email for sharing. Google sign-in has no test (BLOCKED). |
 | 5 | Sessions | done with gaps | Quick log with grid picker and recent/continue chips, stopwatch, auto-log tracker, history, server-side recompute, date limits in rules, `/log` shortcut. Tracker state is in localStorage, not IndexedDB (DECISION). |
 | 6 | Personal progress | done with gaps | Streak with grace days and the two-day backfill limit, heat map, coverage map with completion dates, milestones, rebuild. Time by book is shown as chapter counts (DECISION). |
 | 7 | Social | done | Friends, posts, reactions, comments, fan-out feeds, blocking, groups in common, own activity on an empty feed. Comment names are corrected from the profile. |
@@ -37,7 +37,7 @@ Lines closed then name the code and the test that covers them; the lines still m
 | 13 | AI assistant | done with gaps | Callable, structured output, reference validation, limits, budget guard, threads, outline helper, reflection questions from a logged session. Real model calls are BLOCKED. |
 | 14 | Moderation | done | Baseline, mechanical checks, AI review, fail closed, admin area, reports routed to every group and church concerned. Approval publishes the reviewed revision. |
 | 15 | Notifications | done with gaps | Per-type settings, quiet hours, device tokens, reminders, notification center. The daily reminder starts on in onboarding; the reminder job and token pruning are tested; push on a real phone is BLOCKED. |
-| 16 | Polish | done with gaps | PWA manifest, offline, update banner, accessibility smoke test, legal drafts, Support screen, Lighthouse record. Screenshots in `docs/screenshots`; payments left out (BLOCKED). |
+| 16 | Polish | done with gaps | PWA manifest, offline, update banner, accessibility smoke test, legal drafts, Lighthouse record. Screenshots in `docs/screenshots`. The Support screen and payments were removed: the app is free for everyone by the owner's decision. |
 | 17 | Deployment | done with gaps | firebase.json, CI, keyless deploy workflow, Cloud Shell guide with troubleshooting, client App Check hook, email off while the key is the placeholder. Real deploy, IAM confirmation and real email are BLOCKED. |
 | 18 | Final audit | done | Ledger re-checked, independent review done and its findings fixed, scheduled jobs tested, final report written. |
 
@@ -135,7 +135,7 @@ Lines closed then name the code and the test that covers them; the lines still m
 - [x] Join by invite during onboarding (§4.2) — `web/features/auth/OnboardingPage.tsx`; test `e2e/onboarding.spec.ts`
 - [x] Install guide with iOS steps (§4.2, §14.2) — `web/features/pwa/InstallGuide.tsx`
 - [x] Admin claim from `ADMIN_EMAILS`, verified accounts only (§4.3) — `fn/users.ts` (`syncClaims`); test `tests/integration/01-users.test.ts`
-- [x] Entitlement document with tier, source, expiry, server-written (§4.3, §18.1) — `fn/users.ts`; `firestore.rules`; test `tests/rules/users.test.ts`
+- [x] ~~Account level document, server-written (§4.3, §18.1)~~ — REMOVED: the app is subscription-free by the owner's decision. Suspension flags now live in `users/{uid}/private/standing` (Functions only) — `fn/admin.ts`, `fn/core.ts`; test `tests/rules/users.test.ts`
 - [x] Edit profile and change username atomically (§4.4) — `fn/users.ts` (`updateProfile`); test `tests/integration/01-users.test.ts`
 - [x] Privacy defaults: private first, not discoverable by default (§2, §4.4) — `shared/defaults.ts`
 - [x] Find people by exact username only when they opted in (§4.4, §7.1) — `fn/users.ts` (`findUser`); test `tests/integration/01-users.test.ts`
@@ -336,7 +336,7 @@ Lines closed then name the code and the test that covers them; the lines still m
 - [x] Feature 4: outline helper and pre-submit check for authors (§12B) — `fn/ai.ts` (`runAuthorCheck`), `web/features/plans/PlanEditorPage.tsx`
 - [x] System prompt with the doctrinal baseline and humility rules (§12B) — `shared/ai.ts` (`AI_SYSTEM_PROMPT`), `docs/AI_PROMPTS.md`
 - [x] Label on every answer: AI-generated, test against Scripture (§12B) — `web/features/assistant/AiAnswerView.tsx`
-- [x] Daily limits by tier with the remaining count shown; refund on failure (§12B, §18.1) — `fn/ai.ts`, `shared/config.ts` (`AI`)
+- [x] One daily limit for every account (100 requests) with the remaining count shown; refund on failure (§12B, §18.1) — `fn/ai.ts`, `shared/config.ts` (`AI.dailyLimit`); test `tests/integration/08-ai.test.ts`
 - [x] Monthly budget guard with admin alert, and a kill switch (§12B) — `fn/openrouter.ts`, `fn/admin.ts` (`adminSetAiConfig`); test `tests/integration/07-plans.test.ts` (AI off: held)
 - [x] Threads are private and can be deleted (§12B) — `fn/ai.ts`, `firestore.rules`
 - [x] Reading history used only if the user opts in (§12B, §2) — `fn/ai.ts` (`aiUseHistory`), `shared/defaults.ts`
@@ -395,9 +395,9 @@ Lines closed then name the code and the test that covers them; the lines still m
 - [x] Lighthouse scores and screenshots recorded (§14.3, §20) — `docs/QUALITY.md` and `docs/screenshots/`
 - [x] Legal pages marked as drafts: terms, privacy, content rules (§18.3) — `web/features/legal/LegalPages.tsx`
 - [x] Legal text covers age 13+, data kept, AI third party, content licence, moderation, deletion and export, translation notices (§18.3) — `web/features/legal/LegalPages.tsx`
-- [x] "Support" settings screen explaining the free and supporter tiers (§18.1) — `web/features/settings/SupportPage.tsx`, route `/support` in `web/App.tsx`; test `e2e/support.spec.ts`
-- [ ] Payments (§18.1) — BLOCKED: see docs/BLOCKED.md (Stripe left out on purpose)
-- [x] Supporter tier reads from the entitlement document (§18.1) — `fn/ai.ts`, `fn/users.ts`
+- [x] ~~"Support" settings screen (§18.1)~~ — REMOVED: the app is subscription-free by the owner's decision
+- [x] ~~Payments (§18.1)~~ — REMOVED: the app is subscription-free by the owner's decision
+- [x] ~~Paid account level (§18.1)~~ — REMOVED: the app is subscription-free by the owner's decision
 - [x] Demo seed data for local use (§16) — `scripts/seed.ts`
 
 ## Phase 17: Deployment (§17, §15)

@@ -107,7 +107,7 @@ export function TermsPage() {
 
         <H>Free, with no advertising</H>
         <P>
-          {BRAND.name} is free. It carries no advertising and your data is not sold. Reading the Bible, logging your time, groups, prayer, and reading plans will not be put behind a payment. An optional supporter tier may be offered in future to help cover hosting and AI costs; if it is, the only thing it changes is how many assistant requests you can make in a day.
+          {BRAND.name} is free. It carries no advertising and your data is not sold. There is nothing to buy: no purchases and no upgrades. Every account has the same features and the same daily assistant allowance.
         </P>
 
         <H>Who can use it</H>
@@ -139,7 +139,7 @@ export function TermsPage() {
           <li>The assistant gives Bible references; the Bible text you see always comes from the app’s own copy of the translation, never from the AI.</li>
           <li>The assistant is not a pastor, counsellor, doctor, or lawyer, and it is not a substitute for your local church. If you or someone else is in danger, contact your local emergency services.</li>
           <li>
-            Your questions are sent to a third-party AI provider to be answered, as described in the <A to="/privacy">Privacy Policy</A>. There is a daily limit on requests (currently {AI.dailyLimit.free} a day), and the assistant may be switched off at times to keep costs under control.
+            Your questions are sent to a third-party AI provider to be answered, as described in the <A to="/privacy">Privacy Policy</A>. There is a daily limit on requests (currently {AI.dailyLimit} a day, the same for every account), and the assistant may be switched off at times to keep costs under control.
           </li>
         </UL>
 
