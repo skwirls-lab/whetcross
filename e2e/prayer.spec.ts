@@ -64,7 +64,7 @@ test('prayer: a group request, "I prayed", the count, answered, the personal lis
   await expect(b.page.getByRole('link', { name: 'Open the request' })).toBeVisible();
   await b.page.getByRole('textbox', { name: 'Something to pray about' }).fill('Wisdom for the new job');
   await b.page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(b.page.getByRole('main').getByText('Wisdom for the new job')).toBeVisible();
+  await expect(b.page.getByRole('main').getByRole('list').getByText('Wisdom for the new job')).toBeVisible();
   await b.page.getByRole('checkbox', { name: 'Mark as done: Wisdom for the new job' }).click();
   await expect(b.page.getByRole('checkbox', { name: 'Mark as done: Wisdom for the new job' })).toHaveCount(0);
   await b.page.reload();

@@ -66,7 +66,7 @@ test('two people: create a group, join by invite link, share a reading, react an
   await b.page.getByRole('textbox', { name: 'Write an encouragement' }).fill('Amen, sister. Praying the same for you.');
   await b.page.getByRole('button', { name: 'Send' }).click();
   const comments = b.page.getByRole('region', { name: 'Comments' });
-  await expect(comments.getByText('Amen, sister. Praying the same for you.')).toBeVisible();
+  await expect(comments.getByRole('list').getByText('Amen, sister. Praying the same for you.')).toBeVisible();
 
   // Alice sees the reaction and the comment.
   await a.page.getByRole('tab', { name: 'Feed' }).click();

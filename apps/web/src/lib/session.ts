@@ -55,11 +55,13 @@ export function startSession() {
     const token = await user.getIdTokenResult().catch(() => null);
     useSession.setState({ user, admin: token?.claims.admin === true });
     const priv = (name: string) => doc(db, 'users', user.uid, 'private', name);
+    void sendPending(user.uid).catch(() => {});
     unsub.push(
       onSnapshot(doc(db, 'users', user.uid), (s) => useSession.setState({ profile: s.exists() ? (s.data() as UserProfile) : null }), () => useSession.setState({ profile: null })),
       onSnapshot(priv('settings'), (s) => {
         if (s.exists()) {
-          const settings = withSettingsDefaults(s.data() as UserSettings, deviceTimeZone());
+          // A change made just before the page closed may not have reached the account; it still wins here.
+          const settings = withSettingsDefaults(mergeSettings(s.data() as UserSettings, readPending(user.uid)), deviceTimeZone());
           localStorage.setItem(LOCAL_KEY, JSON.stringify(settings));
           useSession.setState({ settings });
         }
@@ -93,6 +95,31 @@ export function startSession() {
 
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends object | null ? DeepPartial<T[K]> : T[K] };
 
+const mergeSettings = <T extends DeepPartial<UserSettings>>(base: T, patch: DeepPartial<UserSettings> | null): T =>
+  patch ? ({ ...base, ...patch, notifications: { ...base.notifications, ...patch.notifications }, reader: { ...base.reader, ...patch.reader } } as T) : base;
+
+/**
+ * Changes not yet confirmed by the account, kept beside the settings themselves. Closing or reloading the page
+ * straight after a change can drop the write before it is stored; this is what lets the change survive that.
+ */
+const PENDING_KEY = `${LOCAL_KEY}.pending`;
+function readPending(forUid: string): DeepPartial<UserSettings> | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null') as { uid: string; patch: DeepPartial<UserSettings> } | null;
+    return p && p.uid === forUid ? p.patch : null;
+  } catch {
+    return null;
+  }
+}
+async function sendPending(forUid: string) {
+  const patch = readPending(forUid);
+  if (!patch) return;
+  const sent = JSON.stringify(patch);
+  await setDoc(doc(db, 'users', forUid, 'private', 'settings'), patch, { merge: true });
+  // Clear only what was confirmed; a newer change made meanwhile stays pending.
+  if (JSON.stringify(readPending(forUid)) === sent) localStorage.removeItem(PENDING_KEY);
+}
+
 /** Saves settings locally at once and, when signed in and onboarded, to the account. */
 export async function updateSettings(patch: DeepPartial<UserSettings>) {
   const cur = useSession.getState().settings;
@@ -100,7 +127,10 @@ export async function updateSettings(patch: DeepPartial<UserSettings>) {
   useSession.setState({ settings: next });
   localStorage.setItem(LOCAL_KEY, JSON.stringify(next));
   const { user, profile } = useSession.getState();
-  if (user && profile) await setDoc(doc(db, 'users', user.uid, 'private', 'settings'), patch, { merge: true });
+  if (user && profile) {
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ uid: user.uid, patch: mergeSettings(readPending(user.uid) ?? {}, patch) }));
+    await sendPending(user.uid);
+  }
 }
 
 export const uid = () => useSession.getState().user?.uid ?? null;

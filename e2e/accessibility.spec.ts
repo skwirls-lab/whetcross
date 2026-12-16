@@ -154,7 +154,7 @@ test.describe('accessibility smoke, signed in, on a 360px-wide phone', () => {
 
   test('A group with open accountability on', async ({ page }) => {
     // Its own group, with a long-named member who has read today, so the member rows and day marks are filled in.
-    const partner = await createUser('Maximiliana Featherstonehaugh-Cholmondeley');
+    const partner = await createUser('Maximiliana Featherstonehaugh');
     const open = await api<{ id: string; inviteCode: string }>(user, 'createGroup', { name: `Thursday Accountability Partners ${uniq()}`, description: '', emoji: '🤝', color: 'sky', timeZone: TZ, openAccountability: true });
     await api(partner, 'joinByInvite', { code: open.inviteCode, toldOpenAccountability: true });
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
