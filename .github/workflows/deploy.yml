@@ -93,3 +93,11 @@ jobs:
 
       - name: Deploy
         run: npx firebase-tools deploy --project "$GCP_PROJECT_ID" --only hosting,firestore:rules,firestore:indexes,functions --non-interactive --force
+
+      - name: Let browsers reach the callable functions
+        run: |
+          # The app's three callable functions verify the signed-in user themselves. Turning off Cloud Run's own invoker
+          # check makes them reachable without granting "allUsers", which domain-restricted organizations block.
+          for svc in api aiassistant bibleproxy; do
+            gcloud run services update "$svc" --project "$GCP_PROJECT_ID" --region us-central1 --no-invoker-iam-check --quiet
+          done

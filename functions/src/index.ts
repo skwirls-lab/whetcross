@@ -34,13 +34,16 @@ setGlobalOptions({ region: 'us-central1', maxInstances: 10, serviceAccount: RUNT
 const enforceAppCheck = process.env.ENFORCE_APP_CHECK === 'true';
 const authOf = (req: { auth?: { uid: string; token: Record<string, unknown> } }) => (req.auth ? { uid: req.auth.uid, token: req.auth.token as Record<string, any> } : undefined);
 
-export const api = onCall({ enforceAppCheck, secrets: [RESEND_API_KEY], maxInstances: 20, timeoutSeconds: 300 }, async (req) => {
+// The three callables are reached from the browser, and each checks who is signed in itself. They are deployed without a
+// public "allUsers" grant, which organizations with domain-restricted sharing forbid; the deploy workflow instead switches
+// off Cloud Run's invoker check for these three services.
+export const api = onCall({ enforceAppCheck, invoker: 'private', secrets: [RESEND_API_KEY], maxInstances: 20, timeoutSeconds: 300 }, async (req) => {
   const { action, data } = (req.data ?? {}) as { action?: unknown; data?: unknown };
   if (typeof action !== 'string') fail('invalid-argument', 'Missing action.');
   return runAction(action, data, authOf(req));
 });
 
-export const aiAssistant = onCall({ enforceAppCheck, secrets: [OPENROUTER_API_KEY, RESEND_API_KEY], maxInstances: 5, timeoutSeconds: 300 }, async (req) => {
+export const aiAssistant = onCall({ enforceAppCheck, invoker: 'private', secrets: [OPENROUTER_API_KEY, RESEND_API_KEY], maxInstances: 5, timeoutSeconds: 300 }, async (req) => {
   if (!req.auth) fail('unauthenticated', 'Sign in to continue.');
   // The assistant costs money per request: it is for people with a finished, unsuspended account, like `api`.
   await assertActiveAccount(req.auth.uid, req.auth.token.admin === true);
@@ -57,7 +60,7 @@ export const aiAssistant = onCall({ enforceAppCheck, secrets: [OPENROUTER_API_KE
   return runAssistant(req.auth.uid, parsed.data);
 });
 
-export const bibleProxy = onCall({ enforceAppCheck, secrets: [API_BIBLE_KEY], maxInstances: 5 }, async (req) => {
+export const bibleProxy = onCall({ enforceAppCheck, invoker: 'private', secrets: [API_BIBLE_KEY], maxInstances: 5 }, async (req) => {
   if (!req.auth) fail('unauthenticated', 'Sign in to continue.');
   // Licensed text is for people with a finished, unsuspended account, like `api`. A whole translation is 66 books.
   await assertActiveAccount(req.auth.uid, req.auth.token.admin === true);
