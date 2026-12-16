@@ -48,7 +48,12 @@ export async function waitFor<T>(fn: () => Promise<T> | T, timeout = 25_000, int
 
 /** Wipes Firestore and Auth in the emulators. Called at the top of every file. */
 export async function resetEmulators() {
-  const a = await fetch(`http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
+  // The emulator answers 409 while writes from the previous file's triggers are still landing; wait for them.
+  let a = await fetch(`http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
+  for (let i = 0; i < 20 && a.status === 409; i++) {
+    await sleep(500);
+    a = await fetch(`http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
+  }
   if (!a.ok) throw new Error(`Firestore reset failed: ${a.status}`);
   const b = await fetch(`http://${AUTH_HOST}/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE' });
   if (!b.ok) throw new Error(`Auth reset failed: ${b.status}`);
