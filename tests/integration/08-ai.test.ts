@@ -104,7 +104,12 @@ describe('aiAssistant', () => {
   it('enforces one daily limit, the same for every account', async () => {
     const u = await createUser();
     const limit = AI.dailyLimit;
-    for (let i = 1; i <= limit; i++) expect((await u.ai<Answer>({ mode: 'chat', text: `Question ${i}`, save: false })).remaining).toBe(limit - i);
+    expect(limit).toBe(100);
+    expect(await u.ai<Answer>({ mode: 'chat', text: 'Question 1', save: false })).toMatchObject({ limit, remaining: limit - 1 });
+    // The burst limit (30 requests in ten minutes) stops a test asking all hundred, so the day's count is moved to
+    // three short of the allowance and the last three are asked for real.
+    await db.doc(`users/${u.uid}/aiUsage/${today()}`).update({ count: limit - 3 });
+    for (let left = 2; left >= 0; left--) expect((await u.ai<Answer>({ mode: 'chat', text: `Question with ${left} left`, save: false })).remaining).toBe(left);
     const e = await expectFail(u.ai({ mode: 'chat', text: 'One more' }), 'resource-exhausted');
     expect(e.message).toContain(String(limit));
     expect(await usage(u)).toBe(limit);

@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { LIMITS, XP, book, utcDate } from '@app/shared';
+import { AI, LIMITS, XP, book, utcDate } from '@app/shared';
 import { Timestamp, callFunction, ch, createAdmin, createSession, createUser, db, docsOf, exists, expectFail, get, ids, makeFriends, makeGroup, notifications, resetEmulators, sleep, today, waitFor, type TestUser } from './helpers';
 import { onSessionWritten } from '../../functions/src/sessions';
 
@@ -487,11 +487,11 @@ describe('9: the AI allowance and the Bible proxy', () => {
     const res = await u.ai<{ ok: boolean; remaining: number }>({ kind: 'check', title: 'A Long One', description: '', days: [{ n: 1, title: 'Long', passages: [], blocks: longBlocks(100_000) }] });
     expect(res.ok).toBe(true);
     expect(await used()).toBe(4);
-    expect(res.remaining).toBe(6);
+    expect(res.remaining).toBe(AI.dailyLimit - 4);
     // Not enough left for another long one: refused, and nothing is taken.
-    await db.doc(`users/${u.uid}/aiUsage/${utcDate()}`).update({ count: 8 });
+    await db.doc(`users/${u.uid}/aiUsage/${utcDate()}`).update({ count: AI.dailyLimit - 2 });
     await expectFail(u.ai({ kind: 'check', title: 'A Long One', description: '', days: [{ n: 1, title: 'Long', passages: [], blocks: longBlocks(100_000) }] }), 'resource-exhausted');
-    expect(await used()).toBe(8);
+    expect(await used()).toBe(AI.dailyLimit - 2);
   });
 
   it('the Bible proxy is for finished, unsuspended accounts', async () => {
