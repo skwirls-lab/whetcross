@@ -118,10 +118,10 @@ describe('finding the right Bible and address', () => {
     expect(matchBible([], 'NIV', 'New International Version')).toBeNull();
   });
 
-  it('falls back to the older address only when the key is refused at the current one', async () => {
-    const calls = world({ goodHost: 'https://api.scripture.api.bible/', goodId: 'bible-id-1' });
+  it('falls back to the newer address only when the key is refused at the usual one', async () => {
+    const calls = world({ goodHost: 'https://rest.api.bible/', goodId: 'bible-id-1' });
     expect((await fetchRemoteChapter('NIV', 'GEN', 1)).verses.slice(0, 2)).toEqual(['One.', 'Two.']);
-    expect(calls.map((u) => new URL(u).host)).toEqual(['rest.api.bible', 'api.scripture.api.bible']);
+    expect(calls.map((u) => new URL(u).host)).toEqual(['api.scripture.api.bible', 'rest.api.bible']);
   });
 
   it('looks the Bible up by abbreviation when the configured id is not one the key can read, and remembers it', async () => {
@@ -147,7 +147,7 @@ describe('fetching one chapter', () => {
     const calls = upstream();
     const res = await fetchRemoteChapter('NIV', 'PSA', 23);
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toContain('https://rest.api.bible/v1/bibles/bible-id-1/chapters/PSA.23?');
+    expect(calls[0]!.url).toContain('https://api.scripture.api.bible/v1/bibles/bible-id-1/chapters/PSA.23?');
     expect(calls[0]!.url).toContain('content-type=text');
     expect(calls[0]!.url).not.toContain('test-key');
     expect(calls[0]!.key).toBe('test-key');

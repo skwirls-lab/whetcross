@@ -14,6 +14,7 @@ import { API_BIBLE_KEY, OPENROUTER_API_KEY, RESEND_API_KEY, RUNTIME_SA_EMAIL } f
 import './users';
 import './social';
 import './groups';
+import './meetups';
 import './churches';
 import './prayer';
 import './plans';
@@ -23,6 +24,7 @@ import { BIBLE_RATE, bibleProxySchema, fetchRemoteBook, fetchRemoteChapter, vali
 import { runQueuedReview } from './review';
 import { dailyMaintenance, resetAiBudget, sendReminders, syncReminderIndex, weeklyBonuses } from './scheduled';
 import { onSessionWritten } from './sessions';
+import { sendMeetupReminders } from './meetups';
 import { onCommentWritten, onPostWritten, onReactionWritten } from './social';
 
 // Every function runs as the dedicated, keyless runtime service account, with a low instance cap to bound cost.
@@ -138,6 +140,7 @@ export const prayerListWritten = onDocumentWritten('users/{uid}/prayerList/{id}'
 
 export const reminders = onSchedule({ schedule: 'every 15 minutes', timeoutSeconds: 300, maxInstances: 1 }, async () => {
   await sendReminders();
+  await sendMeetupReminders().catch((e) => console.error('meetup reminders', e));
 });
 
 export const weekly = onSchedule({ schedule: '5 * * * *', timeoutSeconds: 540, maxInstances: 1 }, async () => {

@@ -128,7 +128,7 @@ export default function LandingPage() {
               Bring your Sunday school class, life group or Bible study. The group levels up when more of its people show up, so the goal is everyone reading, not anyone reading the most.
             </p>
             <ul className="mt-4 space-y-2 text-[15px] text-ink">
-              {['Shared progress, levels and milestones for the whole group', 'Reading plans the group walks through together', 'Prayer requests and encouragement in one place'].map((t) => (
+              {['Shared progress, levels and milestones for the whole group', 'Reading plans the group walks through together', 'Ask the group a question about any passage, and talk it through', 'Plan meetups, see who is coming, and get a reminder', 'Prayer requests and encouragement in one place'].map((t) => (
                 <li key={t} className="flex gap-2">
                   <span aria-hidden className="text-accent">✓</span>
                   <span>{t}</span>

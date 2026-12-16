@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 
-/** Something the user chose to share as a post: a verse note, a milestone, or plain encouragement. */
+/** Something the user chose to share as a post: a verse note, a milestone, plain encouragement, or a question for a group. */
 export interface ShareDraft {
-  kind: 'note' | 'milestone' | 'text';
+  kind: 'note' | 'milestone' | 'text' | 'discussion';
   text: string;
   ref?: string | null;
   emoji?: string | null;

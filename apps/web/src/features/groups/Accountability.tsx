@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { collection, documentId, query, where } from 'firebase/firestore';
 import { addDays, toLocalDate, weekdayIndex, type Group, type GroupMember, type GroupMemberDay, type LocalDate } from '@app/shared';
-import { Avatar, Button, Card, PageSpinner, SectionTitle, Sheet, cx, toast, toastError } from '@/components/ui';
-import { call, db, errorMessage } from '@/lib/firebase';
+import { Avatar, Button, Card, PageSpinner, SectionTitle, Sheet, cx } from '@/components/ui';
+import { db } from '@/lib/firebase';
 import { tsMillis, useMyGroups } from '@/lib/data';
 import { useQuery, type WithId } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
+import { NudgeSheet, type NudgeTarget } from './NudgeSheet';
 
 /**
  * Open accountability: in a group whose owner switched it on, members see each other's daily reading (whether they
@@ -75,24 +76,10 @@ export function AccountabilitySection({ group }: { group: WithId<Group> }) {
   const days = useQuery<GroupMemberDay>(query(collection(db, 'groups', gid, 'memberDays'), where('date', '>=', dates[0])), `memberDays:${gid}:${dates[0]}`);
   const [open, setOpen] = useState<WithId<GroupMember> | null>(null);
   const [nudged, setNudged] = useState<Record<string, boolean>>({});
-  const [sending, setSending] = useState<string | null>(null);
+  const [nudging, setNudging] = useState<NudgeTarget | null>(null);
 
   const byKey = useMemo(() => new Map((days ?? []).map((d) => [`${d.uid}_${d.date}`, d])), [days]);
   const sorted = useMemo(() => [...(members ?? [])].sort((a, b) => Number(b.id === user?.uid) - Number(a.id === user?.uid) || a.displayName.localeCompare(b.displayName)), [members, user?.uid]);
-
-  const cheer = async (m: WithId<GroupMember>) => {
-    setSending(m.id);
-    try {
-      await call('sendNudge', { groupId: gid, uid: m.id, kind: 'cheering' });
-      toast(`Encouragement sent to ${m.displayName}.`);
-      setNudged((n) => ({ ...n, [m.id]: true }));
-    } catch (e) {
-      toastError(errorMessage(e));
-      if ((e as { code?: string })?.code?.includes('resource-exhausted')) setNudged((n) => ({ ...n, [m.id]: true }));
-    } finally {
-      setSending(null);
-    }
-  };
 
   return (
     <section aria-label="Accountability">
@@ -156,7 +143,7 @@ export function AccountabilitySection({ group }: { group: WithId<Group> }) {
                   </ol>
                   {!mine && !readToday && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button size="sm" variant="secondary" className="h-9" disabled={nudged[m.id] || sending === m.id} onClick={() => void cheer(m)}>
+                      <Button size="sm" variant="secondary" className="h-9" disabled={nudged[m.id]} onClick={() => setNudging({ uid: m.id, name: m.displayName, kind: 'cheering' })}>
                         <span aria-hidden>🎉</span> Cheering you on
                       </Button>
                       {nudged[m.id] && <span className="text-xs text-muted">Sent today</span>}
@@ -170,6 +157,7 @@ export function AccountabilitySection({ group }: { group: WithId<Group> }) {
       )}
       <p className="mt-2 text-xs text-muted">✓ read · – nothing logged · a dashed box is a day before this began for that member.</p>
       {open && <MemberDays group={group} member={open} today={today} onClose={() => setOpen(null)} />}
+      <NudgeSheet groupId={gid} target={nudging} onClose={() => setNudging(null)} onSent={(uid) => setNudged((n) => ({ ...n, [uid]: true }))} />
     </section>
   );
 }

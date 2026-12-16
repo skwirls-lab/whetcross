@@ -154,7 +154,13 @@ export const PostCard = memo(function PostCard({ post, groupId, canModerate, pin
           {s.passages.length > 0 && <p className="text-[15px]"><PassageLinks passages={s.passages} /></p>}
         </div>
       )}
-      {post.kind === 'note' && post.ref && <Passage refId={post.ref} compact />}
+      {post.kind === 'discussion' && (
+        <p className="flex items-center gap-2 text-sm font-medium text-accent">
+          <span aria-hidden className="text-lg">💬</span>
+          Question for the group
+        </p>
+      )}
+      {(post.kind === 'note' || post.kind === 'discussion') && post.ref && <Passage refId={post.ref} compact />}
       {(post.kind === 'milestone' || post.kind === 'prayer_answered' || post.kind === 'plan_complete') && (
         <p className="flex items-center gap-2 text-sm font-medium text-gold">
           <span aria-hidden className="text-xl">{post.emoji ?? '🎉'}</span>
@@ -167,7 +173,7 @@ export const PostCard = memo(function PostCard({ post, groupId, canModerate, pin
         <Reactions parentPath={`posts/${post.id}`} counts={post.reactionCounts} />
         {!full && (
           <Link to={`/post/${post.id}`} className="shrink-0 text-sm text-muted hover:text-accent">
-            {post.commentCount ? `${post.commentCount} ${post.commentCount === 1 ? 'comment' : 'comments'}` : 'Comment'}
+            {post.kind === 'discussion' ? (post.commentCount ? `${post.commentCount} ${post.commentCount === 1 ? 'reply' : 'replies'}` : 'Reply') : post.commentCount ? `${post.commentCount} ${post.commentCount === 1 ? 'comment' : 'comments'}` : 'Comment'}
           </Link>
         )}
       </div>

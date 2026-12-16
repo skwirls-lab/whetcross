@@ -80,11 +80,14 @@ export const usingFakeBible = () => process.env.BIBLE_FAKE === '1' && isEmulator
 const fakeChapter = (translation: string, b: BookId, c: number) =>
   Array.from({ length: versesIn(b, c) }, (_, i) => `[${i + 1}] ${translation} stand-in text for ${b} ${c}:${i + 1}.`).join(' ');
 
-/** API.Bible's current address first; the older one is tried only when the key is refused, for keys issued before the move. */
-const HOSTS = ['https://rest.api.bible/v1', 'https://api.scripture.api.bible/v1'];
+/**
+ * The address that has always worked comes first. API.Bible has said it will move to the second; that one is tried
+ * when the first refuses the key or cannot be reached, so the move needs no change here.
+ */
+const HOSTS = ['https://api.scripture.api.bible/v1', 'https://rest.api.bible/v1'];
 const UNAVAILABLE = 'That translation could not be loaded just now. Please try again.';
 
-/** One request, trying the older address when the key is refused at the current one. Null when nothing answered. */
+/** One request, trying the next address when one refuses the key or does not answer. Null when nothing answered. */
 async function upstreamGet(path: string, key: string): Promise<Response | null> {
   let last: Response | null = null;
   for (const host of HOSTS) {
@@ -93,7 +96,7 @@ async function upstreamGet(path: string, key: string): Promise<Response | null> 
     } catch {
       continue;
     }
-    if (last.status !== 401) return last;
+    if (last.status !== 401 && last.status !== 403) return last;
   }
   return last;
 }

@@ -16,6 +16,7 @@ export const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
   nudges: true,
   friends: true,
   groupProgress: true,
+  groupTalk: true,
   quietStart: null,
   quietEnd: null,
 };

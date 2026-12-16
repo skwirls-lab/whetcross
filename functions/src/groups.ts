@@ -4,6 +4,7 @@ import { COLOR_CHOICES, LIMITS, emptyGroupTotals, idSchema, timeZoneSchema, toLo
 import { FieldValue, action, commitInChunks, db, ensure, fail, getMemberIndex, getProfile, getSettings, isBlockedEitherWay, now, randomCode, type Ctx } from './core';
 import { OPEN_ACCOUNTABILITY_NOTICE, deleteMemberDays, isOpen, setOpenAccountability } from './accountability';
 import { welcomedRef } from './groupProgress';
+import { removeFromMeetups } from './meetups';
 import { notify, notifyMany } from './notify';
 import { pruneFeedAfterLosingAccess } from './social';
 import { syncUserDay } from './sessions';
@@ -244,6 +245,7 @@ export async function leaveGroupInternal(gid: string, uid: string, opts: { delet
 
   // What an open-accountability group could see of their days goes with them.
   await deleteMemberDays(gid, uid);
+  await removeFromMeetups(gid, uid, Boolean(opts.deleting));
 
   // Their posts and sessions stop being shared with this group; the post trigger cleans up the feeds.
   const [posts, sessions] = await Promise.all([
@@ -335,8 +337,10 @@ action('deleteGroup', z.object({ groupId: idSchema }), {}, async (ctx, d) => {
 });
 
 /** A gentle, member-to-member encouragement. One per pair per day; recipients can turn these off. */
-action('sendNudge', z.object({ groupId: idSchema, uid: idSchema, kind: z.enum(['praying', 'cheering']) }), { rate: [30, 86400] }, async (ctx, d) => {
+action('sendNudge', z.object({ groupId: idSchema, uid: idSchema, kind: z.enum(['praying', 'cheering']), note: z.string().trim().max(LIMITS.nudgeNoteMax).optional() }), { rate: [30, 86400] }, async (ctx, d) => {
   ensure(d.uid !== ctx.uid, 'invalid-argument', 'You cannot send one to yourself.');
+  // Words of your own need a verified email, like every other place a person can write to someone.
+  ensure(!d.note || ctx.emailVerified, 'failed-precondition', 'Verify your email address before adding a note.');
   const [mine, theirs] = await Promise.all([role(d.groupId, ctx.uid), role(d.groupId, d.uid)]);
   ensure(mine && theirs, 'permission-denied', 'You are not both in this group.');
   // Between people who have blocked each other nothing is sent, and nothing says so.
@@ -348,6 +352,6 @@ action('sendNudge', z.object({ groupId: idSchema, uid: idSchema, kind: z.enum(['
   ensure(first, 'resource-exhausted', 'You have already encouraged them today.');
   if (!settings.notifications.nudges) return { delivered: false };
   const me = (await getProfile(ctx.uid))!;
-  await notify(d.uid, { type: 'nudge', title: d.kind === 'praying' ? `${me.displayName} is praying for you today` : `${me.displayName} is cheering you on`, body: d.kind === 'praying' ? 'You are not walking alone.' : 'Keep going. It is worth it.', link: `/groups/${d.groupId}`, pref: 'nudges' });
+  await notify(d.uid, { type: 'nudge', title: d.kind === 'praying' ? `${me.displayName} is praying for you today` : `${me.displayName} is cheering you on`, body: d.note || (d.kind === 'praying' ? 'You are not walking alone.' : 'Keep going. It is worth it.'), link: `/groups/${d.groupId}`, pref: 'nudges' });
   return { delivered: true };
 });

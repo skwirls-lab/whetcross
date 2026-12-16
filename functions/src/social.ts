@@ -101,7 +101,7 @@ export async function cleanAudience(uid: string, a: { groupIds: string[]; friend
 action(
   'createPost',
   z.object({
-    kind: z.enum(['text', 'note', 'milestone']),
+    kind: z.enum(['text', 'note', 'milestone', 'discussion']),
     text: z.string().trim().max(LIMITS.postTextMax),
     ref: rangeIdSchema.nullish(),
     milestoneId: idSchema.nullish(),
@@ -109,7 +109,9 @@ action(
   }),
   { verified: true, rate: [40, 3600] },
   async (ctx, d) => {
-    const audience = await cleanAudience(ctx.uid, d.audience);
+    // A discussion is a conversation inside a group, so it never goes to friends.
+    const audience = await cleanAudience(ctx.uid, d.kind === 'discussion' ? { ...d.audience, friends: false } : d.audience);
+    if (d.kind === 'discussion') ensure(audience.groupIds.length, 'invalid-argument', 'Choose a group to ask.');
     ensure(audience.groupIds.length || audience.friends, 'invalid-argument', 'Choose at least one group, or friends, to share with.');
     const profile = (await getProfile(ctx.uid))!;
     let text = d.text;
@@ -122,7 +124,7 @@ action(
       await m.ref.update({ shared: true });
     } else if (d.kind === 'note') {
       ensure(d.ref, 'invalid-argument', 'A note needs a verse reference.');
-    } else ensure(text, 'invalid-argument', 'Write something to share.');
+    } else ensure(text, 'invalid-argument', d.kind === 'discussion' ? 'Write your question.' : 'Write something to share.');
     const ref = await db.collection('posts').add({ authorUid: ctx.uid, authorName: profile.displayName, authorPhoto: profile.photoURL, kind: d.kind, text, ref: d.ref ?? null, emoji, ...audience, reactionCounts: {}, commentCount: 0, createdAt: now(), updatedAt: now() });
     return { id: ref.id };
   },
@@ -165,7 +167,7 @@ async function deleteQueryUpdate(q: FirebaseFirestore.Query) {
   await commitInChunks(snap.docs.map((doc) => (b) => b.update(doc.ref, { pinned: false })));
 }
 
-const feedEntry = (postId: string, p: Post) => ({ postId, authorUid: p.authorUid, createdAt: p.createdAt ?? now(), groupIds: p.groupIds ?? [], churchIds: p.churchIds ?? [], friends: Boolean(p.friends) });
+const feedEntry = (postId: string, p: Post) => ({ postId, kind: p.kind, authorUid: p.authorUid, createdAt: p.createdAt ?? now(), groupIds: p.groupIds ?? [], churchIds: p.churchIds ?? [], friends: Boolean(p.friends) });
 
 async function audienceUsers(p: Post): Promise<Set<string>> {
   const users = new Set<string>();
@@ -200,9 +202,16 @@ export async function onPostWritten(postId: string, before: Post | undefined, af
   await commitInChunks(ops);
 
   if (!before && after && after.authorUid !== 'system') {
+    const others = [...is].filter((u) => u !== after.authorUid).slice(0, 200);
+    if (after.kind === 'discussion') {
+      // A question is asked of the group, so the group hears about it unless a member has turned these off.
+      const r = after.ref ? parseRangeId(after.ref) : null;
+      const title = r ? `${after.authorName} asked about ${formatRange(r, { short: true })}` : `${after.authorName} asked the group`;
+      await Promise.all(others.map((u) => notify(u, { type: 'group_discussion', title, body: after.text.slice(0, 140), link: `/post/${postId}`, pref: 'groupTalk', tag: `post_${postId}` })));
+      return;
+    }
     // Opt-in "new post in my group" pushes. Off by default to keep things quiet.
     const what = after.kind === 'session' && after.session?.passages?.length ? `read ${after.session.passages.map((p) => parseRangeId(p)).filter((r) => r !== null).map((r) => formatRange(r, { short: true })).join('; ')}` : 'shared something';
-    const others = [...is].filter((u) => u !== after.authorUid).slice(0, 200);
     await Promise.all(others.map((u) => notify(u, { type: 'group_post', title: after.authorName, body: `${after.authorName} ${what}.`, link: `/post/${postId}`, pref: 'groupPosts', optIn: true, tag: `post_${postId}` })));
   }
 }

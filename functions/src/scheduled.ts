@@ -4,6 +4,7 @@ import { FieldValue, Timestamp, db, deleteQuery, now } from './core';
 import { computeMetrics } from './admin';
 import { refreshChurchStats } from './churches';
 import { awardWeeklyBonus } from './groupProgress';
+import { removeOldMeetups } from './meetups';
 import { notify } from './notify';
 import { planDayFor } from './plans';
 import { archiveQuietPrayers } from './prayer';
@@ -145,6 +146,7 @@ export async function dailyMaintenance() {
   await step('nudges', () => deleteQuery(db.collection('nudges').where('expiresAt', '<', nowTs)));
   await step('stale devices', () => deleteQuery(db.collectionGroup('devices').where('updatedAt', '<', Timestamp.fromMillis(Date.now() - 270 * 86400_000))));
   await step('old notifications', () => deleteQuery(db.collectionGroup('notifications').where('createdAt', '<', Timestamp.fromMillis(Date.now() - 90 * 86400_000))));
+  await step('old meetups', removeOldMeetups);
   await step('churches', async () => {
     const churches = await db.collection('churches').select().get();
     const weekStartDate = toLocalDate(new Date(Date.now() - 6 * 86400_000), 'UTC');

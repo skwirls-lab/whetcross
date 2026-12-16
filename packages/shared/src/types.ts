@@ -42,6 +42,8 @@ export interface NotificationPrefs {
   nudges: boolean;
   friends: boolean;
   groupProgress: boolean;
+  /** Questions asked in my groups, and meetups: new ones, changes, and the reminder before one starts. */
+  groupTalk: boolean;
   quietStart: number | null;
   quietEnd: number | null;
 }
@@ -193,7 +195,8 @@ export interface Session {
   updatedAt: Ts;
 }
 
-export type PostKind = 'session' | 'text' | 'note' | 'milestone' | 'prayer_answered' | 'plan_complete' | 'group_event';
+/** `discussion` is a question for a group, with an optional passage (`ref`) shown beside it. */
+export type PostKind = 'session' | 'text' | 'note' | 'milestone' | 'prayer_answered' | 'plan_complete' | 'group_event' | 'discussion';
 
 export interface Audience {
   groupIds: string[];
@@ -241,6 +244,8 @@ export interface FeedEntry {
   authorUid: string;
   createdAt: Ts;
   pinned?: boolean;
+  /** The post's kind, so a group can list only its discussions. Absent on entries written before discussions existed. */
+  kind?: PostKind;
 }
 
 // ----- friends -----
@@ -288,6 +293,35 @@ export interface Group {
   /** The group-local date it was switched on. Nothing dated earlier is ever shown. Null or absent while off. */
   openAccountabilitySince?: LocalDate | null;
   createdAt: Ts;
+}
+
+export type MeetupKind = 'in_person' | 'in_app';
+export type RsvpStatus = 'going' | 'no';
+
+/** groups/{gid}/meetups/{id}: a gathering the group is planning. Written by Functions only. */
+export interface Meetup {
+  title: string;
+  kind: MeetupKind;
+  /** Where to meet. Empty for a time together in the app. */
+  place: string;
+  note: string;
+  startsAt: Ts;
+  createdBy: string;
+  createdByName: string;
+  goingCount: number;
+  noCount: number;
+  /** When the reminder is due; null once it has been sent or when the meetup was planned too late for one. */
+  remindAt: Ts | null;
+  createdAt: Ts;
+  updatedAt: Ts;
+}
+
+/** groups/{gid}/meetups/{id}/rsvps/{uid} */
+export interface MeetupRsvp {
+  status: RsvpStatus;
+  displayName: string;
+  photoURL: string | null;
+  updatedAt: Ts;
 }
 
 /**

@@ -99,7 +99,7 @@ describe('notification records', () => {
 
 describe('preferences', () => {
   it('defaults: the daily reminder is on, new-post notices are off (§14.1)', () => {
-    expect(defaultSettings().notifications).toMatchObject({ dailyReminder: true, planReminder: true, reactions: true, prayer: true, nudges: true, friends: true, groupProgress: true, groupPosts: false, groupDigest: false, verseOfDay: false, quietStart: null, quietEnd: null });
+    expect(defaultSettings().notifications).toMatchObject({ dailyReminder: true, planReminder: true, reactions: true, prayer: true, nudges: true, friends: true, groupProgress: true, groupTalk: true, groupPosts: false, groupDigest: false, verseOfDay: false, quietStart: null, quietEnd: null });
     // Settings saved before a preference existed pick the default up.
     expect(withSettingsDefaults({ notifications: { nudges: false } as never }).notifications).toMatchObject({ dailyReminder: true, nudges: false });
   });

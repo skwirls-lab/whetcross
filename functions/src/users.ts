@@ -177,6 +177,8 @@ action('exportMyData', z.object({}), { rate: [5, 3600] }, async (ctx) => {
     // Comments carry their path, since the same id can occur under different posts.
     comments: (await db.collectionGroup('comments').where('authorUid', '==', ctx.uid).get()).docs.map((d) => ({ id: d.id, path: d.ref.path, ...(toJson(d.data()) as object) })),
     friends: (await Promise.all((await friendUids(ctx.uid)).map(async (f) => ({ uid: f, profile: await getProfile(f) })))).map((f) => (f.profile ? publicUser(f.uid, f.profile) : { uid: f.uid })),
+    // Meetups this person planned in the groups they are in.
+    meetups: (await Promise.all((await getMemberIndex(ctx.uid)).groupIds.map((g) => db.collection(`groups/${g}/meetups`).where('createdBy', '==', ctx.uid).get()))).flatMap((q) => q.docs.map((d) => ({ id: d.id, path: d.ref.path, ...(toJson(d.data()) as object) }))),
     devices: await dump(u.collection('devices')),
     notifications: await dump(u.collection('notifications')),
   };

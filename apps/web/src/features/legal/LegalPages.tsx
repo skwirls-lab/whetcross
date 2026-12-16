@@ -202,7 +202,7 @@ export function PrivacyPage() {
             <span className="font-medium">What you log.</span> Your reading and prayer sessions (what you read, for how long, from what source), your takeaways and private notes, highlights, bookmarks, reading-plan progress, your personal prayer list, and the totals worked out from these, such as your streak and which chapters you have read. We store this so that you can see your own history and progress.
           </li>
           <li>
-            <span className="font-medium">What you choose to share.</span> Posts, comments, reactions, prayer requests, and devotionals or plans you write, together with the audience you chose for each. We store this to show it to that audience.
+            <span className="font-medium">What you choose to share.</span> Posts, questions you ask a group, comments, reactions, prayer requests, meetups you plan and your answer to a meetup, a note you add to an encouragement, and devotionals or plans you write, together with the audience you chose for each. We store this to show it to that audience. A note on an encouragement goes only to the person you send it to.
           </li>
           <li>
             <span className="font-medium">Your connections.</span> Your friends, the groups and churches you belong to, and people you have blocked.

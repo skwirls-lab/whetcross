@@ -33,6 +33,12 @@ Bundled translations are static files. A licensed one (added by an admin in `con
 2. `sessionWritten` recomputes that user's day, streak, stats, coverage and milestones from their sessions, then the session's post and its fan-out to feeds, then each affected group's day (counts only), XP, level and badges, and, for groups with open accountability on, that member's day in the group.
 3. Every step replaces values computed from source data, so a repeated trigger changes nothing. `rebuildMyProgress` recomputes everything from scratch and must give the same result; tests assert this.
 
+## Talking within a group
+
+- **Discussions** are posts of kind `discussion`: a question, an optional passage (`ref`), and a group audience only. They ride the same fan-out as every post; each feed entry carries the post's `kind` so a group can list just its discussions. Replies are ordinary comments.
+- **Meetups** live at `groups/{gid}/meetups/{id}` with one reply per member under `rsvps/{uid}`. Members read; only Functions write (`functions/src/meetups.ts`). Counts are recounted from the replies, never incremented. `remindAt` is set about two hours before the start and cleared in a transaction when the 15-minute schedule sends the reminder, so it goes once.
+- **Encouragements** (`sendNudge`) may carry a short note. It is stored only in the recipient's notification.
+
 ## Open accountability
 
 Groups show counts, never who. The one exception is a group whose owner has switched on open accountability, for accountability partners and groups that have agreed to it.

@@ -26,6 +26,16 @@ export const LIMITS = {
   planTotalCharsMax: 1_000_000,
   /** Chapters one session can add to a group's collective total: the longest book of the Bible, Psalms. */
   groupChaptersPerSessionMax: 150,
+  nudgeNoteMax: 200,
+  meetupTitleMax: 80,
+  meetupPlaceMax: 120,
+  meetupNoteMax: 500,
+  /** Meetups still to come that one group may have at a time. */
+  meetupsUpcomingMax: 20,
+  /** How far ahead a meetup may be planned. */
+  meetupMaxDaysAhead: 366,
+  /** A reminder goes out this long before a meetup starts. */
+  meetupReminderMinutes: 120,
   reportsToUnpublish: 3,
   prayerArchiveDays: 60,
 } as const;

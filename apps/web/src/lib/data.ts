@@ -1,6 +1,6 @@
 /** Small data hooks shared by many screens. */
 import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, limit as qLimit, onSnapshot, orderBy, query, type DocumentData } from 'firebase/firestore';
+import { collection, doc, limit as qLimit, onSnapshot, orderBy, query, where, type DocumentData } from 'firebase/firestore';
 import type { Group, UserProfile } from '@app/shared';
 import { db } from './firebase';
 import { useQuery, type WithId } from './hooks';
@@ -56,10 +56,10 @@ export function useProfile(uid: string | null | undefined): UserProfile | null |
 }
 
 /** A feed is a list of small entries pointing at posts; this pages through the entries, newest first. */
-export function useFeedEntries(path: string | null, pageSize = 20) {
+export function useFeedEntries(path: string | null, pageSize = 20, kind?: string) {
   const [pages, setPages] = useState(1);
-  const q = path ? query(collection(db, path), orderBy('createdAt', 'desc'), qLimit(pages * pageSize)) : null;
-  const entries = useQuery<{ postId: string; authorUid: string; pinned?: boolean }>(q, `${path}:${pages}`);
+  const q = path ? query(collection(db, path), ...(kind ? [where('kind', '==', kind)] : []), orderBy('createdAt', 'desc'), qLimit(pages * pageSize)) : null;
+  const entries = useQuery<{ postId: string; authorUid: string; pinned?: boolean }>(q, `${path}:${kind ?? ''}:${pages}`);
   return { entries, more: () => setPages((n) => n + 1), hasMore: (entries?.length ?? 0) >= pages * pageSize };
 }
 

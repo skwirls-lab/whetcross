@@ -288,6 +288,12 @@ service cloud.firestore {
         allow write: if false;
       }
       // The invite code lets anyone join, so only the people who hand it out may read it. Functions write it.
+      // Meetups and who is coming: members read, Functions write.
+      match /meetups/{mid} {
+        allow read: if signedIn() && inGroup(gid);
+        allow write: if false;
+        match /rsvps/{uid} { allow read: if signedIn() && inGroup(gid); allow write: if false; }
+      }
       match /private/invite { allow get: if signedIn() && (leadsGroup(gid) || isAdmin()); allow list, write: if false; }
       match /joinRequests/{uid} {
         allow read: if signedIn() && (isOwner(uid) || leadsGroup(gid));

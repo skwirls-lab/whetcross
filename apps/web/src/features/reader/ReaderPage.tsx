@@ -11,6 +11,7 @@ import { BookPicker } from './BookPicker';
 import { ChapterView, marksFor } from './ChapterView';
 import { ReaderSettings, TranslationSheet } from './ReaderSettings';
 import { tracker, useTracker } from './trackerStore';
+import { openShare } from '@/features/social/shareStore';
 import { BookmarkSheet, CompareSheet, NoteSheet, VerseImageSheet, copyOrShare } from './verseTools';
 
 const POS_KEY = 'app.reader.pos';
@@ -302,6 +303,7 @@ export default function ReaderPage() {
                   : []),
                 ['Copy', () => void copyOrShare(translation, ranges, false)],
                 ['Share', () => void copyOrShare(translation, ranges, true)],
+                ['Ask my group', () => !needAccount() && openShare({ kind: 'discussion', text: '', ref: rangeId(ranges[0]!) })],
                 ['Image', () => setSheet('image')],
                 ['Compare', () => setSheet('compare')],
                 ['Explain', () => nav(`/assistant?mode=explain&ref=${rangeId(ranges[0]!)}`)],

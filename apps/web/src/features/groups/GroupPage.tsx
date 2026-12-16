@@ -22,7 +22,7 @@ import {
   type GroupMember,
   type GroupRole,
 } from '@app/shared';
-import { Avatar, Button, Card, EmojiBadge, EmptyState, Field, Input, Menu, PageSpinner, ProgressBar, SectionTitle, Select, Sheet, Tabs, Textarea, Toggle, cx, timeAgo, toast, toastError } from '@/components/ui';
+import { Avatar, Button, Card, Chip, EmojiBadge, EmptyState, Field, Input, Menu, PageSpinner, ProgressBar, SectionTitle, Select, Sheet, Tabs, Textarea, Toggle, cx, timeAgo, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { call, db, errorMessage } from '@/lib/firebase';
 import { useDocs } from '@/lib/data';
@@ -33,6 +33,8 @@ import { openShare } from '@/features/social/shareStore';
 import { openReport } from '@/features/social/reportStore';
 import { PrayerRequestList, NewPrayerButton } from '@/features/prayer/PrayerList';
 import { GroupPlans } from '@/features/plans/GroupPlans';
+import { MeetupsTab, NextMeetup } from './Meetups';
+import { NudgeSheet, type NudgeTarget } from './NudgeSheet';
 import { AccountabilityBanner, AccountabilityJoinNotice, AccountabilitySection, OPEN_NOTICE, OPEN_PRIVATE, dayLabel, isOpen } from './Accountability';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -294,8 +296,8 @@ export function StatTile({ value, label }: { value: string | number; label: stri
 // The group screen.
 // ---------------------------------------------------------------------------------------------------------------
 
-type Tab = 'feed' | 'progress' | 'prayer' | 'plans' | 'members' | 'settings' | 'reports';
-const TABS: readonly Tab[] = ['feed', 'progress', 'prayer', 'plans', 'members', 'settings', 'reports'];
+type Tab = 'feed' | 'progress' | 'meetups' | 'prayer' | 'plans' | 'members' | 'settings' | 'reports';
+const TABS: readonly Tab[] = ['feed', 'progress', 'meetups', 'prayer', 'plans', 'members', 'settings', 'reports'];
 const ROLE_LABEL: Record<GroupRole, string> = { owner: 'Owner', leader: 'Leader', member: 'Member' };
 const ROLE_ORDER: Record<GroupRole, number> = { owner: 0, leader: 1, member: 2 };
 
@@ -306,6 +308,7 @@ export default function GroupPage() {
   const group = useDoc<Group>(id ? doc(db, 'groups', id) : null);
   const me = useDoc<GroupMember>(id && user ? doc(db, 'groups', id, 'members', user.uid) : null);
   const [tab, setTab] = useTabParam<Tab>(TABS, 'feed');
+  const [onlyDiscussions, setOnlyDiscussions] = useState(false);
 
   if (group === undefined || me === undefined) {
     return (
@@ -330,9 +333,9 @@ export default function GroupPage() {
   const role = me?.role ?? null;
   const canLead = role === 'owner' || role === 'leader' || siteAdmin;
   const isOwner = role === 'owner' || siteAdmin;
-  const shown: Tab = (tab === 'reports' && !canLead) || (!me && (tab === 'feed' || tab === 'progress' || tab === 'prayer' || tab === 'plans')) ? (me ? 'feed' : 'members') : tab;
+  const shown: Tab = (tab === 'reports' && !canLead) || (!me && (tab === 'feed' || tab === 'progress' || tab === 'meetups' || tab === 'prayer' || tab === 'plans')) ? (me ? 'feed' : 'members') : tab;
   const tabs: { id: Tab; label: string }[] = [
-    ...(me ? ([{ id: 'feed', label: 'Feed' }, { id: 'progress', label: 'Progress' }, { id: 'prayer', label: 'Prayer' }, { id: 'plans', label: 'Plans' }] as const) : []),
+    ...(me ? ([{ id: 'feed', label: 'Feed' }, { id: 'progress', label: 'Progress' }, { id: 'meetups', label: 'Meetups' }, { id: 'prayer', label: 'Prayer' }, { id: 'plans', label: 'Plans' }] as const) : []),
     { id: 'members', label: 'Members' },
     { id: 'settings', label: 'Settings' },
     ...(canLead ? ([{ id: 'reports', label: 'Reports' }] as const) : []),
@@ -351,18 +354,37 @@ export default function GroupPage() {
         {isOpen(group) && <AccountabilityBanner />}
         {shown === 'feed' && (
           <div className="space-y-3">
-            <Button block variant="secondary" onClick={() => openShare({ kind: 'text', text: '', groupId: id })}>
-              <span aria-hidden>✍️</span> Share an encouragement
-            </Button>
+            <NextMeetup gid={id} onOpen={() => setTab('meetups')} />
+            <div className="grid grid-cols-2 gap-2">
+              <Button block variant="secondary" onClick={() => openShare({ kind: 'text', text: '', groupId: id })}>
+                <span aria-hidden>✍️</span> Encourage
+              </Button>
+              <Button block variant="secondary" onClick={() => openShare({ kind: 'discussion', text: '', groupId: id })}>
+                <span aria-hidden>💬</span> Ask a question
+              </Button>
+            </div>
+            <div className="flex gap-2" role="group" aria-label="Show">
+              <Chip active={!onlyDiscussions} onClick={() => setOnlyDiscussions(false)}>Everything</Chip>
+              <Chip active={onlyDiscussions} onClick={() => setOnlyDiscussions(true)}>Discussions</Chip>
+            </div>
             <Feed
+              key={onlyDiscussions ? 'discussions' : 'all'}
               path={`groups/${id}/feed`}
+              only={onlyDiscussions ? 'discussion' : undefined}
               groupId={id}
               canModerate={canLead}
-              empty={<EmptyState emoji="🌱" title="Nothing shared yet">When members share their reading, a note, or a word of encouragement with this group, it shows up here.</EmptyState>}
+              empty={
+                onlyDiscussions ? (
+                  <EmptyState emoji="💬" title="No discussions yet">Ask the group a question, or select a verse in the reader and choose “Ask my group”. Everyone can reply.</EmptyState>
+                ) : (
+                  <EmptyState emoji="🌱" title="Nothing shared yet">When members share their reading, a note, a question, or a word of encouragement with this group, it shows up here.</EmptyState>
+                )
+              }
             />
           </div>
         )}
         {shown === 'progress' && <ProgressTab group={group} />}
+        {shown === 'meetups' && <MeetupsTab gid={id} canLead={canLead} />}
         {shown === 'prayer' && (
           <div className="space-y-3">
             <NewPrayerButton groupId={id} />
@@ -522,26 +544,11 @@ function MembersTab({ group, canLead, isOwner, myRole }: { group: WithId<Group>;
   const members = useQuery<GroupMember>(collection(db, 'groups', gid, 'members'), `members:${gid}`);
   const requests = useQuery<JoinRequest>(canLead ? query(collection(db, 'groups', gid, 'joinRequests'), orderBy('createdAt', 'asc')) : null, `joinRequests:${gid}:${canLead}`);
   const [nudged, setNudged] = useState<Record<string, boolean>>({});
-  const [sending, setSending] = useState<string | null>(null);
+  const [nudging, setNudging] = useState<NudgeTarget | null>(null);
   const [responding, setResponding] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'remove' | 'transfer'; member: WithId<GroupMember> } | null>(null);
 
   const sorted = useMemo(() => [...(members ?? [])].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.displayName.localeCompare(b.displayName)), [members]);
-
-  const nudge = async (m: WithId<GroupMember>, kind: 'praying' | 'cheering') => {
-    setSending(m.id);
-    try {
-      await call('sendNudge', { groupId: gid, uid: m.id, kind });
-      // Whether they have nudges switched on is theirs to know, so the message is the same either way.
-      toast(`Encouragement sent to ${m.displayName}.`);
-      setNudged((n) => ({ ...n, [m.id]: true }));
-    } catch (e) {
-      toastError(errorMessage(e));
-      if ((e as { code?: string })?.code?.includes('resource-exhausted')) setNudged((n) => ({ ...n, [m.id]: true }));
-    } finally {
-      setSending(null);
-    }
-  };
 
   const respond = async (uid: string, accept: boolean) => {
     setResponding(uid);
@@ -608,10 +615,10 @@ function MembersTab({ group, canLead, isOwner, myRole }: { group: WithId<Group>;
                 </div>
                 {!mine && myRole && (
                   <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="secondary" className="h-9" disabled={nudged[m.id] || sending === m.id} onClick={() => void nudge(m, 'praying')}>
+                    <Button size="sm" variant="secondary" className="h-9" disabled={nudged[m.id]} onClick={() => setNudging({ uid: m.id, name: m.displayName, kind: 'praying' })}>
                       <span aria-hidden>🙏</span> Praying for you
                     </Button>
-                    <Button size="sm" variant="secondary" className="h-9" disabled={nudged[m.id] || sending === m.id} onClick={() => void nudge(m, 'cheering')}>
+                    <Button size="sm" variant="secondary" className="h-9" disabled={nudged[m.id]} onClick={() => setNudging({ uid: m.id, name: m.displayName, kind: 'cheering' })}>
                       <span aria-hidden>🎉</span> Cheering you on
                     </Button>
                     {nudged[m.id] && <span className="self-center text-xs text-muted">Sent today</span>}
@@ -622,6 +629,7 @@ function MembersTab({ group, canLead, isOwner, myRole }: { group: WithId<Group>;
           );
         })}
       </ul>
+      <NudgeSheet groupId={gid} target={nudging} onClose={() => setNudging(null)} onSent={(uid) => setNudged((n) => ({ ...n, [uid]: true }))} />
 
       <ConfirmSheet
         open={confirm?.kind === 'remove'}

@@ -38,7 +38,7 @@ describe('exportMyData', () => {
     await db.doc(`users/${u.uid}/prayerList/p1`).set({ text: 'My own list item', done: false, remind: 'daily', createdAt: new Date() });
 
     const out = await u.call<Record<string, any>>('exportMyData');
-    expect(Object.keys(out).sort()).toEqual(['aiThreads', 'annotations', 'comments', 'days', 'devices', 'enrollments', 'exportedAt', 'friends', 'milestones', 'notifications', 'plans', 'posts', 'prayerList', 'prayerRequests', 'private', 'profile', 'sessions'].sort());
+    expect(Object.keys(out).sort()).toEqual(['aiThreads', 'annotations', 'comments', 'days', 'devices', 'enrollments', 'exportedAt', 'friends', 'meetups', 'milestones', 'notifications', 'plans', 'posts', 'prayerList', 'prayerRequests', 'private', 'profile', 'sessions'].sort());
     expect(out.profile).toMatchObject({ displayName: 'Exa Exporter', username: u.username });
     expect(typeof out.profile.createdAt).toBe('string'); // timestamps are ISO strings
     expect(new Date(out.exportedAt).getTime()).toBeGreaterThan(Date.now() - 60_000);

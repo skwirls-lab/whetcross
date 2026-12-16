@@ -13,7 +13,7 @@ export default function PostPage() {
   const post = useDoc<Post>(doc(db, 'posts', id));
   return (
     <>
-      <PageHeader title="Post" back />
+      <PageHeader title={post?.kind === 'discussion' ? 'Discussion' : 'Post'} back />
       <Page className="space-y-5">
         {post === undefined ? (
           <PageSpinner />
@@ -22,7 +22,7 @@ export default function PostPage() {
         ) : (
           <>
             <PostCard post={post} full />
-            {post.authorUid !== 'system' && <Comments parentPath={`posts/${id}`} placeholder="Write an encouragement" />}
+            {post.authorUid !== 'system' && <Comments parentPath={`posts/${id}`} placeholder={post.kind === 'discussion' ? 'Write a reply' : 'Write an encouragement'} />}
           </>
         )}
       </Page>
