@@ -33,6 +33,7 @@ import { openShare } from '@/features/social/shareStore';
 import { openReport } from '@/features/social/reportStore';
 import { PrayerRequestList, NewPrayerButton } from '@/features/prayer/PrayerList';
 import { GroupPlans } from '@/features/plans/GroupPlans';
+import { AccountabilityBanner, AccountabilityJoinNotice, AccountabilitySection, OPEN_NOTICE, OPEN_PRIVATE, dayLabel, isOpen } from './Accountability';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Pieces shared by the group and church screens.
@@ -347,6 +348,7 @@ export default function GroupPage() {
       />
       <Tabs tabs={tabs} value={shown} onChange={setTab} />
       <Page>
+        {isOpen(group) && <AccountabilityBanner />}
         {shown === 'feed' && (
           <div className="space-y-3">
             <Button block variant="secondary" onClick={() => openShare({ kind: 'text', text: '', groupId: id })}>
@@ -397,6 +399,7 @@ function Outsider({ group }: { group: WithId<Group> }) {
           <h2 className="text-xl font-semibold text-ink">{group.name}</h2>
           {group.description && <p className="max-w-md whitespace-pre-wrap text-[15px] text-muted">{group.description}</p>}
           <p className="text-sm text-muted">{group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}</p>
+          {isOpen(group) && <AccountabilityJoinNotice />}
           {asked ? <p className="text-sm text-ink">You have asked to join. The leaders will approve you.</p> : <Button busy={busy} onClick={ask}>Ask to join</Button>}
         </Card>
       </Page>
@@ -428,6 +431,8 @@ function ProgressTab({ group }: { group: WithId<Group> }) {
 
   return (
     <div className="space-y-2">
+      {isOpen(group) && <AccountabilitySection group={group} />}
+      {isOpen(group) && <SectionTitle>Together</SectionTitle>}
       <Card className="space-y-3">
         <div className="flex items-center gap-3">
           <EmojiBadge emoji={group.emoji} color={group.color} size={52} />
@@ -708,6 +713,9 @@ function SettingsTab({ group, canLead, isOwner, isMember }: { group: WithId<Grou
         </>
       )}
 
+      <SectionTitle>Accountability</SectionTitle>
+      <AccountabilitySetting group={group} />
+
       {(isMember || isOwner) && <SectionTitle>Membership</SectionTitle>}
       <div className="space-y-2">
         {isMember && (
@@ -741,6 +749,54 @@ function SettingsTab({ group, canLead, isOwner, isMember }: { group: WithId<Grou
         The group will leave the church and its directory. To link again, a church admin has to approve a new request.
       </ConfirmSheet>
     </div>
+  );
+}
+
+/**
+ * The owner's switch for open accountability. Everyone else sees whether it is on. Turning it on asks first,
+ * because it changes what every member can see of the others.
+ */
+function AccountabilitySetting({ group }: { group: WithId<Group> }) {
+  const user = useSession((s) => s.user);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const on = isOpen(group);
+  const owner = group.ownerUid === user?.uid;
+  const set = async (value: boolean) => {
+    setBusy(true);
+    const ok = await act('updateGroup', { groupId: group.id, openAccountability: value }, value ? 'Open accountability is on. Every member has been told.' : 'Open accountability is off. Every member has been told.');
+    setBusy(false);
+    return ok;
+  };
+  if (!owner) {
+    return (
+      <Card>
+        <p className="text-[15px] text-ink">Open accountability is {on ? 'on' : 'off'}</p>
+        <p className="text-xs text-muted">
+          {on ? `${OPEN_NOTICE} ${OPEN_PRIVATE} On since ${dayLabel(group.openAccountabilitySince!)}.` : 'Members see how many read each day, never who. The owner can turn on open accountability so members see each other’s daily reading; everyone is told if that happens.'} Only the group owner can change this.
+        </p>
+      </Card>
+    );
+  }
+  return (
+    <Card>
+      <Toggle
+        checked={on}
+        disabled={busy}
+        onChange={(v) => (v ? setConfirm(true) : void set(false))}
+        label="Open accountability"
+        description={
+          on
+            ? `On since ${dayLabel(group.openAccountabilitySince!)}. Every member sees every member’s daily reading: whether they read, how long, and how many chapters. Turning it off removes what was shown.`
+            : 'For accountability partners and groups that have agreed to it. Every member sees every member’s daily reading: whether they read, how long, and how many chapters, shared or not. Off, the group sees only how many read.'
+        }
+      />
+      <ConfirmSheet open={confirm} onClose={() => setConfirm(false)} title="Turn on open accountability?" confirmLabel="Turn on" danger={false} onConfirm={() => set(true)}>
+        <p>From today, every member of {group.name} will see every member’s daily reading, yours included: whether they read, how long, and how many chapters. This is so whether or not a reading was shared.</p>
+        <p className="mt-2">{OPEN_PRIVATE} Nothing from before today is shown.</p>
+        <p className="mt-2">Every member is told now, and anyone who joins later is told before they join. Please make sure the group has agreed to this.</p>
+      </ConfirmSheet>
+    </Card>
   );
 }
 

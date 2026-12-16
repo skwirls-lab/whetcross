@@ -111,7 +111,7 @@ export default function OnboardingPage() {
       {step === 0 && (
         <section>
           <h1 className="text-2xl font-semibold">Before we begin</h1>
-          <p className="mt-2 text-muted">{BRAND.name} helps you keep track of your time with God and encourage the people you walk with. Your reading is private unless you choose to share it.</p>
+          <p className="mt-2 text-muted">{BRAND.name} helps you keep track of your time with God and encourage the people you walk with. Your reading is private unless you choose to share it, or you are in a group that has agreed to open accountability.</p>
           <div className="mt-6 space-y-4">
             <label className="flex gap-3">
               <input type="checkbox" className="mt-1 h-5 w-5 accent-[var(--accent)]" checked={age} onChange={(e) => setAge(e.target.checked)} />

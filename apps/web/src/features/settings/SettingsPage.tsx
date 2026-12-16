@@ -49,7 +49,7 @@ function ProfileSection() {
         </Button>
         <div className="border-t border-line pt-2">
           <Toggle label="Let people find me by username" description="Off by default. Friends can always use your link." checked={profile.discoverable} onChange={(discoverable) => void save({ discoverable })} />
-          <Toggle label="Show my streak and totals to friends" description="Off by default. Groups never see individual progress." checked={profile.showStatsToFriends} onChange={(showStatsToFriends) => void save({ showStatsToFriends })} />
+          <Toggle label="Show my streak and totals to friends" description="Off by default. Groups see only how many read, unless a group’s owner has turned on open accountability; then its members see each other’s daily reading." checked={profile.showStatsToFriends} onChange={(showStatsToFriends) => void save({ showStatsToFriends })} />
         </div>
       </Card>
     </section>
@@ -322,7 +322,7 @@ export default function SettingsPage() {
             <p className="mb-2 mt-2 text-xs text-muted">This is only the starting choice. You decide each time you log.</p>
             <Toggle label="Show how long I read" checked={settings.shareDuration} onChange={(shareDuration) => save({ shareDuration })} />
             <Toggle label="Show my takeaway" checked={settings.shareTakeaway} onChange={(shareTakeaway) => save({ shareTakeaway })} />
-            <Toggle label="Count my private entries toward my groups" description="Your groups see only a number, such as “5 of 8 read today”, never who or what." checked={settings.countPrivateForGroups} onChange={(countPrivateForGroups) => save({ countPrivateForGroups })} />
+            <Toggle label="Count my private entries toward my groups" description="Your groups see only a number, such as “5 of 8 read today”, never who or what. A group with open accountability is different: its members see whether you read each day, how long, and how many chapters, whatever this is set to." checked={settings.countPrivateForGroups} onChange={(countPrivateForGroups) => save({ countPrivateForGroups })} />
           </Card>
         </section>
 

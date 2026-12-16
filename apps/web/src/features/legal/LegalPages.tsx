@@ -183,7 +183,7 @@ export function PrivacyPage() {
           <li>
             {BRAND.name} is operated by {BRAND.operator}. It is free, shows no advertising, and does not sell your data or share it with advertisers.
           </li>
-          <li>Everything you create starts out private. Something is shared only when you choose to share it, and only with the people you choose.</li>
+          <li>Everything you create starts out private. Something is shared only when you choose to share it, and only with the people you choose. The one exception is a group whose owner has turned on open accountability: its members see each other’s daily reading (whether you read, how long, and how many chapters), and you are told before you join and whenever it changes.</li>
           <li>We collect as little as we can: no date of birth, no location beyond your time zone, no contact list, and no third-party analytics or advertising trackers.</li>
           <li>You can download your data or delete your account at any time from <A to="/settings">Settings</A>.</li>
         </UL>
@@ -219,9 +219,12 @@ export function PrivacyPage() {
         <H>What is private by default</H>
         <UL>
           <li>Your private notes are readable only by you. They are stored apart from anything shareable and are never sent to the AI assistant.</li>
-          <li>Your streak, statistics, Bible coverage, milestones, highlights, bookmarks, and personal prayer list are visible only to you unless you choose to share something.</li>
-          <li>A session is seen by others only if you share it, and then only by the friends or groups you pick.</li>
-          <li>Groups see progress as a whole — how many members showed up — never a ranking of members or how much any one person contributed.</li>
+          <li>Your streak, statistics, Bible coverage, milestones, highlights, bookmarks, and personal prayer list are visible only to you unless you choose to share something. (In a group with open accountability, members see each day’s minutes and chapter count; see below.)</li>
+          <li>A session is seen by others only if you share it, and then only by the friends or groups you pick. Its title, takeaway, and passages are never shown to anyone you did not pick.</li>
+          <li>Groups see progress as a whole — how many members showed up — never a ranking of members or how much any one person contributed. This is how every group works unless its owner turns on open accountability.</li>
+          <li>
+            <span className="font-medium">Open accountability.</span> A group’s owner, and only the owner, can turn this on for accountability partners or a group that has agreed to it. While it is on, every member of that group can see, for every member and for each day from the day it was turned on (or the day you joined, if later): whether you read, the total minutes, and the number of chapters — whether or not you shared the session. Members never see your notes, your session titles or takeaways, or passages you did not share, and nothing from before that day. You are told before you join such a group, every member is notified when it is turned on or off, and the group page says so for as long as it is on. If you leave the group, or the owner turns it off, what was shown is deleted.
+          </li>
           <li>Assistant conversations are private to you.</li>
           <li>There is no public feed and no public follower count. Your name, username, photo, and bio can be seen by other signed-in people so that friends can find you.</li>
         </UL>
@@ -297,7 +300,7 @@ export function GuidelinesPage() {
         <H>How we treat one another</H>
         <UL>
           <li>
-            <span className="font-medium">Encourage; do not compare.</span> Nothing here is a competition. Celebrate that someone showed up, not how much they did. Do not shame anyone for a missed day.
+            <span className="font-medium">Encourage; do not compare.</span> Nothing here is a competition. Celebrate that someone showed up, not how much they did. Do not shame anyone for a missed day. In a group with open accountability you can see one another’s daily reading: use it to encourage and to ask how someone is doing, never to keep score, and turn it on only when the whole group has agreed.
           </li>
           <li>
             <span className="font-medium">Keep confidences.</span> What is shared in a group, and especially a prayer request, stays in that group unless the person who shared it says otherwise.
@@ -419,6 +422,9 @@ export function AboutPage() {
           </li>
           <li>
             <span className="font-medium">Together, not against each other.</span> Nothing ranks one believer against another. A group sees how many showed up, never who did the most.
+          </li>
+          <li>
+            <span className="font-medium">Accountability by agreement.</span> Partners and groups who want to keep one another accountable can turn on open accountability. Then, and only then, members see each other’s daily reading: whether they read, how long, and how many chapters. Everyone is told, and notes stay private.
           </li>
           <li>
             <span className="font-medium">Grace over guilt.</span> Streaks have grace days, and reminders invite rather than scold.

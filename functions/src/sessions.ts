@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { LIMITS, STREAK, XP, applyDay, book, chaptersForPassages, coverageFromDays, coverageNeedsReplay, diffDays, emptyCoverage, emptyStats, idSchema, isBookId, isLocalDate, isQualifying, localMinutes, milestonesFor, summarizeDay, toLocalDate, type DaySession, type Session, type UserCoverage, type UserDay, type UserStats } from '@app/shared';
 import { action, auth, db, deleteQuery, getMemberIndex, getProfile, getSettings, now } from './core';
+import { syncMemberDays } from './accountability';
 import { setContribution, type Contribution } from './groupProgress';
 
 type SessionDoc = Session & { id: string };
@@ -82,6 +83,8 @@ export async function syncUserDay(uid: string, date: string): Promise<void> {
       return setContribution(gid, date, uid, c, today).catch((e) => console.error('group contribution', gid, e));
     }),
   );
+  // Groups with open accountability also see this member's own day. Other groups are untouched.
+  await syncMemberDays(uid, date, groupIds, today).catch((e) => console.error('member days', uid, date, e));
 }
 
 async function awardMilestones(uid: string, stats: UserStats, coverage: UserCoverage) {

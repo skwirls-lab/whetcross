@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { COLOR_CHOICES, LIMITS, emptyGroupTotals, idSchema, timeZoneSchema, toLocalDate, type Group, type GroupRole } from '@app/shared';
 import { FieldValue, action, commitInChunks, db, ensure, fail, getMemberIndex, getProfile, getSettings, isBlockedEitherWay, now, randomCode, type Ctx } from './core';
+import { OPEN_ACCOUNTABILITY_NOTICE, deleteMemberDays, isOpen, setOpenAccountability } from './accountability';
 import { welcomedRef } from './groupProgress';
 import { notify, notifyMany } from './notify';
 import { pruneFeedAfterLosingAccess } from './social';
@@ -14,6 +15,8 @@ const groupFields = z.object({
   emoji: z.string().min(1).max(8).default('📖'),
   color: z.enum(COLOR_CHOICES).default('amber'),
   timeZone: timeZoneSchema,
+  /** Open accountability from the start, for a pair or group that agreed to it before the group existed. */
+  openAccountability: z.boolean().default(false),
 });
 
 /**
@@ -29,6 +32,8 @@ const groupUpdate = z.object({
   timeZone: timeZoneSchema.optional(),
   approveJoins: z.boolean().optional(),
   listedInChurch: z.boolean().optional(),
+  /** The owner's alone to change (see `updateGroup`). */
+  openAccountability: z.boolean().optional(),
 });
 
 async function role(gid: string, uid: string): Promise<GroupRole | null> {
@@ -78,7 +83,7 @@ action('createGroup', groupFields, { verified: true, rate: [10, 86400] }, async 
   ensure(idx.groupIds.length < LIMITS.groupsPerUserMax, 'failed-precondition', `You can belong to up to ${LIMITS.groupsPerUserMax} groups.`);
   const ref = db.collection('groups').doc();
   const code = await newInvite('group', ref.id);
-  const group: Omit<Group, 'createdAt'> = { ...d, churchId: null, churchPending: null, listedInChurch: false, approveJoins: false, inviteEnabled: true, ownerUid: ctx.uid, memberCount: 1, xp: 0, level: 1, totals: emptyGroupTotals() };
+  const group: Omit<Group, 'createdAt'> = { ...d, openAccountabilitySince: d.openAccountability ? toLocalDate(new Date(), d.timeZone) : null, churchId: null, churchPending: null, listedInChurch: false, approveJoins: false, inviteEnabled: true, ownerUid: ctx.uid, memberCount: 1, xp: 0, level: 1, totals: emptyGroupTotals() };
   const batch = db.batch();
   batch.set(ref, { ...group, createdAt: now() });
   batch.set(ref.collection('members').doc(ctx.uid), { role: 'owner', displayName: profile!.displayName, username: profile!.username, photoURL: profile!.photoURL, joinedAt: now() });
@@ -92,11 +97,15 @@ action('createGroup', groupFields, { verified: true, rate: [10, 86400] }, async 
 });
 
 action('updateGroup', groupUpdate, { rate: [60, 3600] }, async (ctx, d) => {
-  await requireLeader(ctx, d.groupId);
-  const { groupId, ...rest } = d;
+  const mine = await requireLeader(ctx, d.groupId);
+  const { groupId, openAccountability, ...rest } = d;
+  // Who sees whose reading is the owner's decision alone: not a leader's, and not a site admin's. Checked before
+  // anything is written, so a refused request changes nothing.
+  if (openAccountability !== undefined) ensure(mine === 'owner', 'permission-denied', 'Only the group owner can turn open accountability on or off.');
   // Only what the request actually carried.
   const patch = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
   if (Object.keys(patch).length) await db.doc(`groups/${groupId}`).update(patch);
+  if (openAccountability !== undefined) await setOpenAccountability(groupId, openAccountability, ctx.uid);
 });
 
 action('setInvite', z.object({ groupId: idSchema, mode: z.enum(['regenerate', 'disable']) }), {}, async (ctx, d) => {
@@ -157,7 +166,12 @@ export async function clearJoinRequest(gid: string, uid: string) {
   await Promise.all(leaders.docs.map((l) => db.doc(`users/${l.id}/notifications/jr_${gid}_${uid}`).delete()));
 }
 
-action('joinByInvite', z.object({ code: z.string().min(4).max(40) }), { rate: [30, 3600] }, async (ctx, d) => {
+/**
+ * `toldOpenAccountability` is what the join screen showed the person: whether it said that members of this group
+ * see each other's daily reading. A screen that said "no" about a group that has since switched it on is sent back
+ * to look again, so nobody joins without having been told. Older screens send nothing and join as before.
+ */
+action('joinByInvite', z.object({ code: z.string().min(4).max(40), toldOpenAccountability: z.boolean().optional() }), { rate: [30, 3600] }, async (ctx, d) => {
   const inv = (await db.doc(`invites/${d.code.toLowerCase()}`).get()).data() as { kind: 'group' | 'church'; id: string } | undefined;
   ensure(inv, 'not-found', 'That invite link is no longer valid. Ask for a new one.');
   if (inv.kind === 'church') {
@@ -167,6 +181,7 @@ action('joinByInvite', z.object({ code: z.string().min(4).max(40) }), { rate: [3
   }
   const group = (await db.doc(`groups/${inv.id}`).get()).data() as Group | undefined;
   ensure(group, 'not-found', 'That group no longer exists.');
+  if (isOpen(group) && d.toldOpenAccountability === false && !(await role(inv.id, ctx.uid))) fail('failed-precondition', 'This group has just turned on open accountability: members see each other\'s daily reading. Please read the invitation again before you join.');
   if (group.approveJoins && !(await role(inv.id, ctx.uid))) {
     const p = (await getProfile(ctx.uid))!;
     await recordJoinRequest(inv.id, ctx.uid, p);
@@ -184,7 +199,8 @@ action('previewInvite', z.object({ code: z.string().min(4).max(40) }), { onboard
   if (!inv) return { found: false };
   const doc = (await db.doc(`${inv.kind === 'group' ? 'groups' : 'churches'}/${inv.id}`).get()).data();
   if (!doc) return { found: false };
-  return { found: true, kind: inv.kind, id: inv.id, name: doc.name, description: doc.description, emoji: doc.emoji, color: doc.color, memberCount: doc.memberCount };
+  // Whether members here see each other's daily reading is said before anyone joins.
+  return { found: true, kind: inv.kind, id: inv.id, name: doc.name, description: doc.description, emoji: doc.emoji, color: doc.color, memberCount: doc.memberCount, openAccountability: inv.kind === 'group' && isOpen(doc as Group) };
 });
 
 action('requestJoinGroup', z.object({ groupId: idSchema }), { verified: true, rate: [20, 3600] }, async (ctx, d) => {
@@ -204,7 +220,7 @@ action('respondJoinRequest', z.object({ groupId: idSchema, uid: idSchema, accept
   if (d.accept) {
     await addMember(d.groupId, d.uid);
     const g = (await db.doc(`groups/${d.groupId}`).get()).data() as Group;
-    await notify(d.uid, { type: 'join_accepted', title: g.name, body: 'You have been added to the group.', link: `/groups/${d.groupId}` });
+    await notify(d.uid, { type: 'join_accepted', title: g.name, body: isOpen(g) ? `You have been added to the group. ${OPEN_ACCOUNTABILITY_NOTICE}` : 'You have been added to the group.', link: `/groups/${d.groupId}` });
   }
   await ref.delete();
   await db.doc(`users/${d.uid}/private/memberIndex`).set({ requestedGroupIds: FieldValue.arrayRemove(d.groupId) }, { merge: true }).catch(() => {});
@@ -225,6 +241,9 @@ export async function leaveGroupInternal(gid: string, uid: string, opts: { delet
     return m.data()!.role === 'owner' ? ('owner' as const) : ('member' as const);
   });
   if (outcome === 'none') return;
+
+  // What an open-accountability group could see of their days goes with them.
+  await deleteMemberDays(gid, uid);
 
   // Their posts and sessions stop being shared with this group; the post trigger cleans up the feeds.
   const [posts, sessions] = await Promise.all([

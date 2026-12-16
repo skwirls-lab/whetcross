@@ -45,7 +45,9 @@ export default function ThingPage() {
 
 ## Tone and accessibility
 
-- Calm, warm, plain words. No guilt, no leaderboards, no ranking of people. Group screens show counts, never who.
+- Calm, warm, plain words. No guilt, no leaderboards, no ranking of people. Group screens show counts, never who,
+  except the Accountability section of a group with open accountability on (`features/groups/Accountability.tsx`),
+  which shows each member's days neutrally: no ranking, no totals compared, no shaming copy for a missed day.
 - Every control has a visible label or an `aria-label`; everything works from the keyboard; tap targets are at least
   36px; honour reduced motion (no decorative animation beyond what `index.css` provides).
 - Empty states say what the screen is for and offer the next step.

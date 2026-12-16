@@ -29,8 +29,8 @@ Lines closed then name the code and the test that covers them; the lines still m
 | 5 | Sessions | done with gaps | Quick log with grid picker and recent/continue chips, stopwatch, auto-log tracker, history, server-side recompute, date limits in rules, `/log` shortcut. Tracker state is in localStorage, not IndexedDB (DECISION). |
 | 6 | Personal progress | done with gaps | Streak with grace days and the two-day backfill limit, heat map, coverage map with completion dates, milestones, rebuild. Time by book is shown as chapter counts (DECISION). |
 | 7 | Social | done | Friends, posts, reactions, comments, fan-out feeds, blocking, groups in common, own activity on an empty feed. Comment names are corrected from the profile. |
-| 8 | Groups | done | Create, roles, invites, join requests, 50-member limit, all group screens, nudges. Invite codes are in a leaders-only document. |
-| 9 | Group collective progress | done | XP, levels, badges, hidden per-day set, counts only. Future-dated sessions earn nothing; the welcome bonus is recorded out of members' sight. |
+| 8 | Groups | done | Create, roles, invites, join requests, 50-member limit, all group screens, nudges. Invite codes are in a leaders-only document. Open accountability is an owner-only switch. |
+| 9 | Group collective progress | done | XP, levels, badges, hidden per-day set, counts only (members see each other's days only where the owner turned on open accountability). Future-dated sessions earn nothing; the welcome bonus is recorded out of members' sight. |
 | 10 | Prayer | done with gaps | Requests, anonymity, "I prayed", answered posts, archiving, personal list, prayer timer, removal by leaders and church admins from their own space. An anonymous request gets no answered celebration. |
 | 11 | Plans and devotionals | done | Built-ins, pick-a-book, editor, scopes, group runs, catch-up, library, revisions. Edits to a live plan wait in a new revision. |
 | 12 | Churches | done with gaps | Fields, verification, roles, invite, link approval, directory, announcements, dashboard. Deleting a church and unlinking by the church admin are listed in BLOCKED. |
@@ -241,6 +241,8 @@ Lines closed then name the code and the test that covers them; the lines still m
 - [x] Nudge: one per pair per day, can be switched off, same reply either way (§8.3) — `fn/groups.ts` (`sendNudge`); test `tests/integration/04-groups.test.ts`
 - [x] Nudges respect blocking (§8.3, §4.4) — `sendNudge` in `fn/groups.ts` (`isBlockedEitherWay`); test `tests/integration/12-audit.test.ts` (A11)
 - [x] Rules: only members read group content (§15.2) — `firestore.rules`; test `tests/rules/groups.test.ts`
+- [x] Open accountability: owner-only switch on the group, at creation or in settings, with a confirm step (owner's request) — `fn/accountability.ts` (`setOpenAccountability`), `fn/groups.ts` (`createGroup`, `updateGroup`), `web/features/groups/GroupPage.tsx` (`AccountabilitySetting`), `GroupsPage.tsx`; test `tests/integration/16-accountability.test.ts`
+- [x] Open accountability: every member is notified and the feed says so when it changes; the join screens say so before joining; a banner while it is on — `fn/accountability.ts`, `fn/groups.ts` (`previewInvite`, `joinByInvite`), `web/features/groups/JoinPage.tsx`, `Accountability.tsx`; tests `tests/integration/16-accountability.test.ts`, `e2e/accountability.spec.ts`
 
 ## Phase 9: Group collective progress (§11)
 
@@ -256,6 +258,8 @@ Lines closed then name the code and the test that covers them; the lines still m
 - [x] Group streak as a collective measure (§11.2) — `fn/groupProgress.ts`
 - [x] Level-up and badge posts in the group feed, with notification (§11.4) — `fn/groupProgress.ts` (`afterProgress`)
 - [x] Progress screen shows counts, never names (§11.5, §2) — `web/features/groups/GroupPage.tsx`; test `tests/rules/groups.test.ts`
+- [x] Open accountability: per-member days (read, minutes, chapters) from the switch-on date, written only while on, removed on leaving, removal, account deletion, and switching off — `fn/accountability.ts` (`syncMemberDay`), `fn/sessions.ts`, `groups/{gid}/memberDays` in `firestore.rules`; tests `tests/integration/16-accountability.test.ts`, `tests/rules/accountability.test.ts`
+- [x] Open accountability: Accountability section on the Progress tab (last 7 days per member, today's minutes and chapters, a day list per member); groups that are off are unchanged — `web/features/groups/Accountability.tsx`; tests `e2e/accountability.spec.ts`, `e2e/accessibility.spec.ts`
 - [x] Per-day set of who was active is hidden from clients (§11.5) — `groups/{gid}/internal` in `firestore.rules`; test `tests/rules/groups.test.ts`
 - [x] Nothing readable by members reveals whether a given member logged (§11.5, §2) — the welcome bonus is recorded in `groups/{gid}/internal/welcomed` (`fn/groupProgress.ts`); member rows carry only role, name, photo and join date; tests `tests/integration/12-audit.test.ts` (A8), `tests/integration/02-sessions.test.ts`, `tests/integration/04-groups.test.ts`
 - [x] Private sessions count for the group unless the user opts out (§11.5) — `shared/defaults.ts` (`countPrivateForGroups`), `fn/sessions.ts`

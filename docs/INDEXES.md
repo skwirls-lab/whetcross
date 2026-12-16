@@ -69,6 +69,7 @@ One field only (automatic single-field index):
 | `churches/{id}/members` where `role ==` | `functions/src/admin.ts:87`, `functions/src/churches.ts:91`, `:102`, `:130`, `functions/src/plans.ts:88` |
 | `groups/{id}/internal` range on `__name__` | `functions/src/churches.ts:174` |
 | `groups/{id}/feed` order by `createdAt` / where `pinned ==` | `functions/src/groups.ts:88`, `functions/src/social.ts:151`, `apps/web/src/lib/data.ts:61` |
+| `groups/{id}/memberDays` where `date >=` / where `uid ==` / range on `__name__` (ids are `{uid}_{date}`) | `apps/web/src/features/groups/Accountability.tsx:75`, `:184`, `functions/src/accountability.ts:80` |
 | `groups/{id}/planRuns` where `status ==` | `functions/src/plans.ts:208` |
 | `groups/{id}/joinRequests` order by `createdAt` | `apps/web/src/features/groups/GroupPage.tsx:507` |
 | `users/{uid}/feed` where `authorUid ==` / `groupIds array-contains` / `createdAt >` / order by `createdAt` | `functions/src/users.ts:139`, `functions/src/social.ts:81`, `:82`, `functions/src/groups.ts:178`, `:199`, `functions/src/scheduled.ts:60`, `apps/web/src/lib/data.ts:61` |
@@ -91,7 +92,7 @@ Equality on several fields, no ordering (index merging):
 
 | Query | File |
 |---|---|
-| `sessions` where `uid ==`, `localDate ==` | `functions/src/sessions.ts:32` |
+| `sessions` where `uid ==`, `localDate ==` | `functions/src/sessions.ts:36`, `functions/src/accountability.ts:50` |
 | `reminders` where `timeZone ==`, `slot ==` | `functions/src/scheduled.ts:87` |
 | `reports` where `status ==`, `groupId ==` or `churchId ==` | `functions/src/admin.ts:97`-`106` |
 | `adminQueue` where `planId ==`, `status ==` | `functions/src/review.ts:139` |

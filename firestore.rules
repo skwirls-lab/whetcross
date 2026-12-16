@@ -280,6 +280,13 @@ service cloud.firestore {
       match /prayers/{id} { allow read: if signedIn() && inGroup(gid); allow write: if false; }
       // Who was active on which day. Never readable by any client.
       match /internal/{doc} { allow read, write: if false; }
+      // Open accountability: each member's day (whether they read, minutes, chapters), written by Functions only
+      // while the owner has it switched on. Members read it, and only while the group document says it is on:
+      // a group that is off, or never had the setting, shows nothing even if a document were left behind.
+      match /memberDays/{id} {
+        allow read: if signedIn() && inGroup(gid) && get(/databases/$(database)/documents/groups/$(gid)).data.get('openAccountability', false) == true;
+        allow write: if false;
+      }
       // The invite code lets anyone join, so only the people who hand it out may read it. Functions write it.
       match /private/invite { allow get: if signedIn() && (leadsGroup(gid) || isAdmin()); allow list, write: if false; }
       match /joinRequests/{uid} {

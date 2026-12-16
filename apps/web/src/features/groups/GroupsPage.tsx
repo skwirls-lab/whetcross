@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LIMITS, toLocalDate, type GroupDay } from '@app/shared';
-import { Button, Card, EmojiBadge, EmptyState, Field, Input, PageSpinner, SectionTitle, Sheet, Textarea, toast, toastError } from '@/components/ui';
+import { Button, Card, EmojiBadge, EmptyState, Field, Input, PageSpinner, SectionTitle, Sheet, Textarea, Toggle, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { call, errorMessage } from '@/lib/firebase';
 import { useDocs, useMyGroups } from '@/lib/data';
@@ -124,12 +124,13 @@ function CreateGroupSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const [emoji, setEmoji] = useState('📖');
   const [color, setColor] = useState('amber');
   const [timeZone, setTimeZone] = useState(deviceTimeZone());
+  const [openAccountability, setOpenAccountability] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const create = async () => {
     setBusy(true);
     try {
-      const r = await call<unknown, { id: string }>('createGroup', { name: name.trim(), description: description.trim(), emoji, color, timeZone });
+      const r = await call<unknown, { id: string }>('createGroup', { name: name.trim(), description: description.trim(), emoji, color, timeZone, openAccountability });
       toast('Group created. Share the invite link to bring others in.');
       onClose();
       nav(`/groups/${r.id}?tab=settings`);
@@ -161,6 +162,12 @@ function CreateGroupSheet({ open, onClose }: { open: boolean; onClose: () => voi
         <Field label="Time zone" hint="Decides when the group's day starts and ends.">
           {(id) => <TimeZoneSelect id={id} value={timeZone} onChange={setTimeZone} />}
         </Field>
+        <Toggle
+          checked={openAccountability}
+          onChange={setOpenAccountability}
+          label="Open accountability"
+          description="For accountability partners. Every member sees every member’s daily reading: whether they read, how long, and how many chapters, shared or not. Notes and unshared passages stay private. People are told before they join, and only you, the owner, can change it later."
+        />
       </div>
     </Sheet>
   );

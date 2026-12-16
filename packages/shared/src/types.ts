@@ -280,7 +280,29 @@ export interface Group {
   xp: number;
   level: number;
   totals: { chapters: number; seconds: number; sessions: number; prayers: number; plansCompleted: number; fullHouseDays: number; streak: number; bestStreak: number; lastActiveDate: LocalDate | null };
+  /**
+   * Open accountability: members see each other's daily reading (whether, minutes, chapters). Only the owner
+   * switches it, through Functions. Absent on groups made before it existed, which means off.
+   */
+  openAccountability?: boolean;
+  /** The group-local date it was switched on. Nothing dated earlier is ever shown. Null or absent while off. */
+  openAccountabilitySince?: LocalDate | null;
   createdAt: Ts;
+}
+
+/**
+ * groups/{gid}/memberDays/{uid}_{date}: one member's reading on one day, kept only while the group has open
+ * accountability on and only from the day it was switched on. Never notes, titles, or passages.
+ */
+export interface GroupMemberDay {
+  uid: string;
+  date: LocalDate;
+  /** Whether anything logged that day counts as time in the Word or prayer (the same test as an active day). */
+  read: boolean;
+  minutes: number;
+  chapters: number;
+  sessions: number;
+  updatedAt: Ts;
 }
 
 export interface GroupMember {

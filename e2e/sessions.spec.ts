@@ -36,6 +36,8 @@ test('reading in the app long enough offers to log it; the entry shows in Histor
 
   // Home and Me show the day as counted.
   await expect(page.getByText('You have been in the Word today.')).toBeVisible();
+  // A second milestone can arrive a moment after the first on a slow machine.
+  await dismissMilestones(page, 1_500);
   await page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name: 'Me', exact: true }).click();
   await dismissMilestones(page);
   const streak = page.locator('div').filter({ has: page.getByText('Current streak', { exact: true }) }).last();

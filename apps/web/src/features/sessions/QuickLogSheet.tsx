@@ -9,6 +9,7 @@ import { useSession } from '@/lib/session';
 import { BookGrid } from '@/features/reader/BookPicker';
 import { storedPosition } from '@/features/reader/ReaderPage';
 import { AudiencePicker, type AudienceValue } from '@/features/social/AudiencePicker';
+import { nameList, useOpenGroups } from '@/features/groups/Accountability';
 import { deleteSession, loadNote, saveSession, todayLocal } from './api';
 import { closeQuickLog, useQuickLog } from './quickLogStore';
 import { stopwatch, useStopwatch } from './stopwatch';
@@ -66,6 +67,7 @@ export function QuickLogSheet() {
   const settings = useSession((s) => s.settings);
   const uid = useSession((s) => s.user?.uid);
   const suggestions = useSuggestions(uid, open);
+  const openGroups = useOpenGroups();
   const [picking, setPicking] = useState(false);
   const nav = useNavigate();
   const swIdle = useStopwatch((s) => s.startedAt === null);
@@ -350,6 +352,11 @@ export function QuickLogSheet() {
             </div>
           )}
           <p className="mt-2 text-xs text-muted">{shared ? 'Your private note is never shared.' : 'Private entries still count toward your streak, and toward your groups’ progress as a number only.'}</p>
+          {openGroups.length > 0 && (
+            <p className="mt-1 text-xs text-muted">
+              {nameList(openGroups.map((g) => g.name))} {openGroups.length === 1 ? 'has' : 'have'} open accountability: members there see that you read today, how long, and how many chapters, whatever you choose here. What you read and what you write stay with the people you pick.
+            </p>
+          )}
         </div>
 
         {!more ? (

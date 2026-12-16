@@ -63,6 +63,12 @@ export async function seed(docs: Record<string, Record<string, unknown>>) {
   });
 }
 
+/** Deletes a document the way Functions would: rules disabled. */
+export async function removeOne(path: string) {
+  const { deleteDoc } = await import('firebase/firestore');
+  await need().withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore() as unknown as Firestore, path)));
+}
+
 export async function seedOne(path: string, data: Record<string, unknown>) {
   await need().withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, path), data));
 }

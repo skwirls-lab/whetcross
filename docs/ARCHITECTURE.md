@@ -30,8 +30,19 @@ Bundled translations are static files. A licensed one (added by an admin in `con
 ## Data flow for a reading session
 
 1. The client writes `sessions/{id}` (and optionally `sessions/{id}/private/note`). This works offline.
-2. `sessionWritten` recomputes that user's day, streak, stats, coverage and milestones from their sessions, then the session's post and its fan-out to feeds, then each affected group's day (counts only), XP, level and badges.
+2. `sessionWritten` recomputes that user's day, streak, stats, coverage and milestones from their sessions, then the session's post and its fan-out to feeds, then each affected group's day (counts only), XP, level and badges, and, for groups with open accountability on, that member's day in the group.
 3. Every step replaces values computed from source data, so a repeated trigger changes nothing. `rebuildMyProgress` recomputes everything from scratch and must give the same result; tests assert this.
+
+## Open accountability
+
+Groups show counts, never who. The one exception is a group whose owner has switched on open accountability, for accountability partners and groups that have agreed to it.
+
+- **The switch.** `openAccountability` (boolean; absent means off) and `openAccountabilitySince` (the group-local date it was switched on) on `groups/{id}`. Only the member with role `owner` can change it, through `updateGroup` (not leaders, not site admins); it can also be set when the group is created. `setOpenAccountability` in `functions/src/accountability.ts` does the work.
+- **What members see.** `groups/{gid}/memberDays/{uid}_{date}` = `{ uid, date, read, minutes, chapters, sessions, updatedAt }`: whether the member read that day, total minutes, and distinct chapters, from all of that day's sessions whether shared or not (the `countPrivateForGroups` setting and the backdating rule for XP do not apply here). Never notes, titles, takeaways, or passages. Only for dates on or after `openAccountabilitySince`, and on or after the day the member joined (in the group's time zone); never for a day that has not started.
+- **Writing.** `syncUserDay` calls `syncMemberDays` after the group contribution. For a group that is on, `syncMemberDay` reads the group, the membership and that day's sessions and writes the document in one transaction, replacing values; an unchanged day is not rewritten, and a day with no sessions is deleted. A group that is off costs one read.
+- **On.** `openAccountabilitySince` becomes today in the group's time zone and today's reading is filled in for each member. **Off.** Every `memberDays` document is deleted and the date cleared; switching on again starts from that day. A member who leaves, is removed, or deletes their account has their days in that group deleted (`leaveGroupInternal`).
+- **Nobody is surprised.** Switching on or off notifies every other member (type `group_accountability`, always recorded in the app; the push is held only by quiet hours) and posts a group event to the feed. `previewInvite` returns `openAccountability`, and the join screen and the "ask to join" screen show the notice before joining. `joinByInvite` takes `toldOpenAccountability`: a join screen that said "no" about a group that has since switched on is refused and shown the invitation again. The group page carries a banner while it is on.
+- **Rules.** `memberDays` is readable by members of the group only while the group document has `openAccountability == true`, and is never client-writable. `groups/{id}/internal` stays closed to every client.
 
 ## Main collections
 
@@ -43,7 +54,7 @@ Bundled translations are static files. A licensed one (added by an admin in `con
 | `sessions/{id}` (+ `private/note`) | client | Validated by rules; the note is never shared. |
 | `posts/{id}` (+ `comments`, `reactions`) | Functions; comments and reactions by clients | Audience is `friends` flag plus `groupIds`. |
 | `friendships`, `friendRequests`, `blocks` | Functions | |
-| `groups/{id}` (+ `members`, `feed`, `days`, `badges`, `prayers`, `joinRequests`, `planRuns`, `internal`) | Functions | `internal` holds who was active and who is in each plan run (`runp_{runId}`); no client can read it. |
+| `groups/{id}` (+ `members`, `feed`, `days`, `badges`, `prayers`, `joinRequests`, `planRuns`, `internal`, `memberDays`) | Functions | `internal` holds who was active and who is in each plan run (`runp_{runId}`); no client can read it. `memberDays` exists only while open accountability is on (above). |
 | `churches/{id}` (+ `members`, `announcements`, `prayers`) | Functions | |
 | `prayerRequests/{id}` (+ `private/author`, `private/p_{uid}`, `comments`, `prayed`) | Functions | The card is safe for its audience; the author is private when anonymous. `private/p_{uid}` is the once-a-day check for "I prayed"; `prayed` entries have random ids. |
 | `plans/{id}` (+ `revisions/{n}/days`, `reviews`, `internal/moderation`) | Functions | Built-in plans are generated in code and have no documents. `internal/moderation` remembers reviewers' decisions and is never client-readable; a revision is readable by the plan's audience only when live or `published`. |

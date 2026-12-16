@@ -4,8 +4,9 @@ import { Button, Card, EmojiBadge, EmptyState, PageSpinner, toast, toastError } 
 import { Page, PageHeader } from '@/components/Layout';
 import { call, errorMessage } from '@/lib/firebase';
 import { useSession } from '@/lib/session';
+import { AccountabilityJoinNotice } from './Accountability';
 
-type Preview = { found: false } | { found: true; kind: 'group' | 'church'; id: string; name: string; description: string; emoji: string; color: string; memberCount: number };
+type Preview = { found: false } | { found: true; kind: 'group' | 'church'; id: string; name: string; description: string; emoji: string; color: string; memberCount: number; openAccountability?: boolean };
 interface JoinResult {
   kind: 'group' | 'church';
   id: string;
@@ -41,12 +42,17 @@ export default function JoinPage() {
   const join = async () => {
     setBusy(true);
     try {
-      const r = await call<{ code: string }, JoinResult>('joinByInvite', { code });
+      // The backend is told what this screen said about open accountability, so nobody joins a group that switched
+      // it on after the invite was opened without having been told.
+      const told = preview?.found === true && preview.openAccountability === true;
+      const r = await call<{ code: string; toldOpenAccountability: boolean }, JoinResult>('joinByInvite', { code, toldOpenAccountability: told });
       if (r.status === 'requested') return setRequested(true);
       toast(preview?.found ? `Welcome to ${preview.name}.` : 'You are in.');
       nav(r.kind === 'church' ? `/churches/${r.id}` : `/groups/${r.id}`, { replace: true });
     } catch (e) {
       toastError(errorMessage(e));
+      // What the invite leads to may have changed (see above): show it as it is now.
+      setAttempt((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -102,12 +108,15 @@ export default function JoinPage() {
           </>
         ) : (
           <>
+            {preview.openAccountability && <AccountabilityJoinNotice />}
             <Button size="lg" busy={busy} onClick={join}>Join {preview.name}</Button>
-            <p className="max-w-xs text-xs text-muted">
-              {isChurch
-                ? 'Members see announcements and the church prayer list. Your reading stays private unless you share it.'
-                : 'Your reading stays private unless you choose to share it. The group only ever sees how many read each day, never who.'}
-            </p>
+            {!preview.openAccountability && (
+              <p className="max-w-xs text-xs text-muted">
+                {isChurch
+                  ? 'Members see announcements and the church prayer list. Your reading stays private unless you share it.'
+                  : 'Your reading stays private unless you choose to share it. The group sees how many read each day, not who. If the owner ever turns on open accountability, every member is told.'}
+              </p>
+            )}
           </>
         )}
       </Card>

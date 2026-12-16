@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { api, createGroup, createUser, dismissMilestones, joinGroup, signIn, uniq, type TestUser } from './helpers';
+import { adminDb, api, createGroup, createUser, dismissMilestones, joinGroup, signIn, TZ, uniq, waitFor, type TestUser } from './helpers';
 
 /**
  * A smoke check, written with plain DOM inspection (no axe): one main landmark, an accessible name on every
@@ -150,6 +150,40 @@ test.describe('accessibility smoke, signed in, on a 360px-wide phone', () => {
       await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
       await expectAccessible(page, `Group ${tab}`);
     }
+  });
+
+  test('A group with open accountability on', async ({ page }) => {
+    // Its own group, with a long-named member who has read today, so the member rows and day marks are filled in.
+    const partner = await createUser('Maximiliana Featherstonehaugh-Cholmondeley');
+    const open = await api<{ id: string; inviteCode: string }>(user, 'createGroup', { name: `Thursday Accountability Partners ${uniq()}`, description: '', emoji: '🤝', color: 'sky', timeZone: TZ, openAccountability: true });
+    await api(partner, 'joinByInvite', { code: open.inviteCode, toldOpenAccountability: true });
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+    await adminDb.collection('sessions').add({ uid: partner.uid, type: 'bible', source: 'physical', passages: ['PSA.119.1-PSA.119.176'], chapters: ['PSA.119'], durationSec: 2700, startedAt: null, endedAt: null, localDate: date, title: '', takeaway: '', groupIds: [], friends: false, share: { duration: true, passages: true, takeaway: true }, auto: false, planRef: null, createdAt: new Date(), updatedAt: new Date() });
+    await waitFor(async () => (await adminDb.doc(`groups/${open.id}/memberDays/${partner.uid}_${date}`).get()).exists);
+
+    await page.goto(`/groups/${open.id}`);
+    await expect(page.getByRole('note').filter({ hasText: 'Open accountability is on.' })).toBeVisible();
+    await expectAccessible(page, 'Open group feed');
+    await page.getByRole('tab', { name: 'Progress' }).click();
+    const section = page.getByRole('region', { name: 'Accountability' });
+    await expect(section.getByRole('button', { name: /Maximiliana/ })).toContainText('Read today · 45 min · 1 chapter');
+    await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+    // Every day mark says what it means in words, not by colour alone.
+    await expect(section.getByRole('listitem', { name: /: (read|nothing logged|not shown)$/ })).toHaveCount(14);
+    await expectAccessible(page, 'Open group Progress');
+    await section.getByRole('button', { name: /Maximiliana/ }).click();
+    await expect(page.getByRole('dialog', { name: /daily reading/ }).getByRole('columnheader', { name: 'Chapters' })).toBeVisible();
+    await expectAccessible(page, 'Open group member days');
+    await page.getByRole('dialog', { name: /daily reading/ }).getByRole('button', { name: 'Close' }).click();
+    for (const tab of ['Members', 'Settings']) {
+      await page.getByRole('tab', { name: tab }).click();
+      await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+      await expectAccessible(page, `Open group ${tab}`);
+    }
+    await page.getByRole('switch', { name: /^Open accountability/ }).click();
+    await expect(page.getByRole('note').filter({ hasText: 'Open accountability is on.' })).toHaveCount(0);
+    await expectAccessible(page, 'Group Settings after turning it off');
   });
 
   test('Prayer', async ({ page }) => {

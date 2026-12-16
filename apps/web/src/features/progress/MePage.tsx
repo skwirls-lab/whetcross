@@ -4,6 +4,7 @@ import { ALL_CHAPTER_IDS, BOOKS, SESSION_TYPES, SESSION_TYPE_LABEL, addDays, dif
 import { Avatar, Button, Card, Chip, PageSpinner, SectionTitle, Sheet, cx } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { useSession } from '@/lib/session';
+import { nameList, useOpenGroups } from '@/features/groups/Accountability';
 import { openShare } from '@/features/social/shareStore';
 import { BarList, HeatMap, HourChart, StatTile } from './charts';
 import { useMyCoverage, useMyDays, useMyMilestones, useMyStats } from './useProgress';
@@ -45,6 +46,7 @@ function BookRow({ b, read, counts, onOpen }: { b: BookInfo; read: Set<string>; 
 export default function MePage() {
   const profile = useSession((s) => s.profile)!;
   const idx = useSession((s) => s.memberIndex);
+  const openGroups = useOpenGroups();
   const admin = useSession((s) => s.admin);
   const { stats, streak, today, loading } = useMyStats();
   const coverage = useMyCoverage();
@@ -82,7 +84,10 @@ export default function MePage() {
             <p className="text-sm text-muted">@{profile.username} · <Link to="/friends" className="text-accent hover:underline">{idx.friendCount} {idx.friendCount === 1 ? 'friend' : 'friends'}</Link></p>
           </div>
         </div>
-        <p className="-mt-3 text-xs text-muted">🔒 Everything on this page is private to you{profile.showStatsToFriends ? ' and the friends you chose to show it to' : ''}.</p>
+        <p className="-mt-3 text-xs text-muted">
+          🔒 Everything on this page is private to you{profile.showStatsToFriends ? ' and the friends you chose to show it to' : ''}.
+          {openGroups.length > 0 && ` One exception: members of ${nameList(openGroups.map((g) => g.name))}, where open accountability is on, see your daily reading (whether you read, how long, and how many chapters).`}
+        </p>
 
         <nav aria-label="More" className="flex flex-wrap gap-2">
           {[

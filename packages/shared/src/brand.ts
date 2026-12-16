@@ -7,7 +7,7 @@ export const BRAND = {
   shortName: 'WhetCross',
   tagline: 'Iron sharpens iron',
   taglineRef: 'Proverbs 27:17',
-  description: 'Log your time in the Word, see your own progress, and encourage the people you walk with.',
+  description: 'Bible reading accountability for partners and small groups. Log your time in the Word, see that your people have been in it too, and grow together.',
   operator: 'Skwirls Ventures LLC',
   /** Overridden at build time by the SUPPORT_EMAIL variable when it is set. */
   supportEmail: 'support@example.com',

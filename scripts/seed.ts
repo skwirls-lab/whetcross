@@ -1,5 +1,6 @@
 /**
- * Demo data for local development: a few users, friendships, a group, a church, sessions, a prayer request,
+ * Demo data for local development: a few users, friendships, two groups (one with open accountability), a church,
+ * sessions, a prayer request,
  * and a plan. Runs only against the emulators (it refuses otherwise) and goes through the real callables,
  * so everything the triggers derive (streaks, feeds, group XP) is produced the same way as in production.
  *
@@ -120,6 +121,14 @@ async function main() {
   const invite = group.inviteCode;
   for (const other of ['sam', 'lydia'] as const) await api(other, 'joinByInvite', { code: invite });
 
+  // An accountability pair: Ruth and Sam see each other's daily reading. Open accountability shows nothing from
+  // before it was switched on or before a member joined, so for the demo both are moved back a few days here,
+  // before any reading is logged; the session trigger then writes the member days as it would in production.
+  const pair = await api<{ id: string; inviteCode: string }>('ruth', 'createGroup', { name: 'Ruth and Sam', description: 'Keeping each other in the Word, every day.', emoji: '🤝', color: 'sky', timeZone: TZ, openAccountability: true });
+  await api('sam', 'joinByInvite', { code: pair.inviteCode, toldOpenAccountability: true });
+  await db.doc(`groups/${pair.id}`).update({ openAccountabilitySince: day(5) });
+  for (const who of ['ruth', 'sam'] as const) await db.doc(`groups/${pair.id}/members/${uids[who]}`).update({ joinedAt: Timestamp.fromMillis(Date.now() - 6 * 86_400_000) });
+
   // A church that the group belongs to.
   const church = await api<{ id: string }>('admin', 'createChurch', { name: 'Grace Community Church', description: 'A demo church.', city: 'Springfield', emoji: '⛪', color: 'stone' }).catch((e) => {
     console.warn(String(e));
@@ -139,7 +148,7 @@ async function main() {
   await api('ruth', 'startPlan', { planId: 'b_gospels-30' });
 
   console.log(`seed: done. Sign in as ${USERS.map((u) => u.email).join(', ')} with password "${DEMO_PASSWORD}".`);
-  console.log(`seed: group ${group.id}${church ? `, church ${church.id}` : ''}.`);
+  console.log(`seed: group ${group.id}, open-accountability group ${pair.id}${church ? `, church ${church.id}` : ''}.`);
 }
 
 main().then(
