@@ -11,7 +11,7 @@ import { AI, BRAND, LIMITS } from '@app/shared';
 import { Card } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { Passage } from '@/components/Passage';
-import { translations } from '@/lib/bible';
+import { useTranslations } from '@/lib/bible';
 
 const LAST_UPDATED = 'December 2026';
 const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || BRAND.supportEmail;
@@ -71,7 +71,7 @@ function Updated() {
 }
 
 function TranslationCredits() {
-  const list = translations();
+  const list = useTranslations();
   return (
     <>
       <UL>

@@ -2,7 +2,8 @@
 import { onIdTokenChanged, type User } from 'firebase/auth';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { create } from 'zustand';
-import { withSettingsDefaults, type MemberIndex, type UserProfile, type UserSettings } from '@app/shared';
+import { withSettingsDefaults, type MemberIndex, type RemoteTranslationConfig, type UserProfile, type UserSettings } from '@app/shared';
+import { registerRemoteTranslations } from './bible';
 import { auth, call, db } from './firebase';
 import { SETTINGS_KEY } from './localData';
 
@@ -45,6 +46,8 @@ export function startSession() {
     unsub = [];
     if (!user) {
       useSession.setState({ user: null, profile: null, memberIndex: emptyIndex, admin: false, settings: withSettingsDefaults(readLocal(), deviceTimeZone()) });
+      // Licensed translations are for signed-in accounts.
+      registerRemoteTranslations([]);
       return;
     }
     // A different account: its profile is unknown until the first snapshot arrives.
@@ -62,6 +65,13 @@ export function startSession() {
         }
       }, () => {}),
       onSnapshot(priv('memberIndex'), (s) => useSession.setState({ memberIndex: { ...emptyIndex, ...(s.data() as MemberIndex | undefined) } }), () => {}),
+      // Licensed translations an admin has added. Only what is needed to list them; the text comes a chapter at a time.
+      onSnapshot(doc(db, 'config', 'translations'), (s) => {
+        // An answer from the offline copy alone is not taken as "there are none".
+        if (!s.exists() && s.metadata.fromCache) return;
+        const remote = ((s.data()?.remote as RemoteTranslationConfig[] | undefined) ?? []).filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string');
+        registerRemoteTranslations(remote.map((t) => ({ id: t.id, name: t.name, copyright: t.copyright ?? '', offlineAllowed: t.offlineAllowed === true, kind: 'remote' as const })));
+      }, () => {}),
     );
     // Keep this device's push token fresh if notifications were turned on here.
     void import('./push').then((m) => m.refreshPush(user.uid)).catch(() => {});

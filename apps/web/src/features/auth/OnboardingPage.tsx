@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { BRAND, displayNameSchema, usernameSchema, type AutoLog } from '@app/shared';
 import { Button, Chip, Field, Input, Select, Toggle, toastError } from '@/components/ui';
 import { Logo } from '@/components/Layout';
-import { translations } from '@/lib/bible';
+import { useTranslations } from '@/lib/bible';
 import { call, errorMessage } from '@/lib/firebase';
 import { PENDING_INVITE_KEY } from '@/lib/localData';
 import { PUSH_HELP, enablePush, type PushState } from '@/lib/push';
@@ -22,6 +22,7 @@ export default function OnboardingPage() {
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [translation, setTranslation] = useState(settings.translation);
+  const all = useTranslations();
   const [reminder, setReminder] = useState(true);
   const [reminderTime, setReminderTime] = useState('07:00');
   const [autoLog, setAutoLog] = useState<AutoLog>('ask');
@@ -153,7 +154,7 @@ export default function OnboardingPage() {
             <Field label="Bible translation">
               {(id) => (
                 <Select id={id} value={translation} onChange={(e) => setTranslation(e.target.value)}>
-                  {translations().map((t) => (
+                  {all.map((t) => (
                     <option key={t.id} value={t.id}>{t.id} — {t.name}</option>
                   ))}
                 </Select>

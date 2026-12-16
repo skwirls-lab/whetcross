@@ -9,6 +9,8 @@ export const DEVICE_KEY = 'app.deviceId';
 export const BIBLE_DOWNLOADS_KEY = 'app.bible.downloaded';
 /** The last known settings of whoever is signed in, so the app opens with them before the network answers. */
 export const SETTINGS_KEY = 'app.settings.v1';
+/** The names and copyright notices of licensed translations on offer to the signed-in person (never their text), so the reader opens in the right one. */
+export const REMOTE_TRANSLATIONS_KEY = 'app.bible.remote';
 /** A message to show once after the page reloads (sign-out reloads the page). */
 export const NOTICE_KEY = 'app.notice';
 /** An invite link opened in this tab before signing in. It belongs to the tab, not to an account. */

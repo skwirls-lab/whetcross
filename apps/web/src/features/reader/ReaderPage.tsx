@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { HIGHLIGHT_COLORS, book as bookInfo, chapterId, formatRanges, isBookId, nextChapter, prevChapter, rangeId, versesIn, type BookContent, type BookId, type HighlightColor } from '@app/shared';
 import { Button, PageSpinner, cx, toast } from '@/components/ui';
 import { Icon } from '@/components/Layout';
-import { getBook, resolveTranslation, translationMeta } from '@/lib/bible';
+import { getBook, getChapter, translationMeta, useResolvedTranslation } from '@/lib/bible';
+import { errorMessage } from '@/lib/firebase';
 import { useSession } from '@/lib/session';
 import { bookmarkId, noteCoversVerse, selectionToRanges, setBookmarkLabel, setHighlight, toggleBookmark, useChapterAnnotations } from './annotations';
 import { BookPicker } from './BookPicker';
@@ -56,13 +57,14 @@ export default function ReaderPage() {
   const user = useSession((s) => s.user);
   const profile = useSession((s) => s.profile);
   const settings = useSession((s) => s.settings);
-  const translation = resolveTranslation(settings.translation);
+  const translation = useResolvedTranslation(settings.translation);
+  const remote = translationMeta(translation).kind === 'remote';
   const fallback = useMemo(lastPosition, []);
   const book = isBookId(params.book) ? params.book : fallback.book;
   const chapter = Number(params.chapter) > 0 && versesIn(book, Number(params.chapter)) > 0 ? Number(params.chapter) : isBookId(params.book) ? 1 : fallback.chapter;
 
   const [content, setContent] = useState<BookContent | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [sheet, setSheet] = useState<'books' | 'settings' | 'translation' | 'note' | 'bookmark' | 'compare' | 'image' | null>(null);
   const articleRef = useRef<HTMLElement>(null);
@@ -76,12 +78,25 @@ export default function ReaderPage() {
 
   useEffect(() => {
     let live = true;
-    setError(false);
+    setError(null);
     setSelected(new Set());
-    getBook(translation, book).then(
-      (c) => live && setContent(c),
-      () => live && setError(true),
-    );
+    if (remote) {
+      // A licensed translation is fetched one chapter at a time: only the chapter on screen is asked for.
+      getChapter(translation, book, chapter).then(
+        (c) => {
+          if (!live) return;
+          const chapters: BookContent['chapters'] = [];
+          if (c) chapters[chapter - 1] = c;
+          setContent({ translation, book, chapters });
+        },
+        (e) => live && setError(errorMessage(e)),
+      );
+    } else {
+      getBook(translation, book).then(
+        (c) => live && setContent(c),
+        () => live && setError('offline'),
+      );
+    }
     remember(book, chapter);
     return () => {
       live = false;
@@ -114,7 +129,7 @@ export default function ReaderPage() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [content, book, chapter]);
 
-  const ch = content && content.book === book ? content.chapters[chapter - 1] : undefined;
+  const ch = content && content.book === book && content.translation === translation ? content.chapters[chapter - 1] : undefined;
   const marks = useMemo(() => marksFor(anns, (a, v) => (a.type === 'note' ? noteCoversVerse(a, book, chapter, v) : a.ref === `${book}.${chapter}.${v}`), ch?.verses.length ?? 0), [anns, ch, book, chapter]);
   const toggle = useCallback((v: number) => setSelected((s) => {
     const n = new Set(s);
@@ -204,10 +219,16 @@ export default function ReaderPage() {
         <h1 className="mb-5 text-center font-sans text-sm font-semibold uppercase tracking-[0.2em] text-muted">
           {bookInfo(book).name} {bookInfo(book).chapters > 1 ? chapter : ''}
         </h1>
-        {error && (
+        {error && !remote && (
           <div className="py-10 text-center font-sans text-base text-muted">
             <p>This chapter is not saved on your device and you are offline.</p>
             <p className="mt-1 text-sm">Download a translation from the translation menu to read anywhere.</p>
+          </div>
+        )}
+        {error && remote && (
+          <div className="py-10 text-center font-sans text-base text-muted">
+            <p>{meta.id} could not be loaded: {error}</p>
+            <p className="mt-1 text-sm">{meta.id} is read online, one chapter at a time. Choose another translation from the translation menu to keep reading.</p>
           </div>
         )}
         {!error && !ch && <PageSpinner />}

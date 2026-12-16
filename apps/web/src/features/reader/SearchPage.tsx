@@ -5,7 +5,7 @@ import { Chip, EmptyState, Input, Select, Spinner } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { readerLink } from '@/components/Passage';
 import { useDebounced } from '@/lib/hooks';
-import { resolveTranslation } from '@/lib/bible';
+import { translationMeta, useResolvedTranslation, useTranslations } from '@/lib/bible';
 import { useSession } from '@/lib/session';
 import type { SearchRequest, SearchResponse } from './search.worker';
 
@@ -24,7 +24,13 @@ export default function SearchPage() {
   const [q, setQ] = useState(params.get('q') ?? '');
   const [testament, setTestament] = useState<'all' | 'OT' | 'NT'>('all');
   const [book, setBook] = useState<BookId | 'all'>('all');
-  const translation = resolveTranslation(useSession((s) => s.settings.translation));
+  const mine = useResolvedTranslation(useSession((s) => s.settings.translation));
+  // Word search reads every book, and a licensed translation is only ever loaded a chapter at a time, so it cannot be
+  // searched. The person can search one of the bundled translations instead; references still open in their own.
+  const licensed = translationMeta(mine).kind === 'remote';
+  const bundled = useTranslations().filter((t) => t.kind === 'local');
+  const [instead, setInstead] = useState<string | null>(null);
+  const translation = licensed ? instead : mine;
   const debounced = useDebounced(q.trim(), 250);
   const [result, setResult] = useState<SearchResponse | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,8 +51,9 @@ export default function SearchPage() {
 
   useEffect(() => {
     setParams(debounced ? { q: debounced } : {}, { replace: true });
-    if (debounced.length < 2) {
+    if (debounced.length < 2 || !translation) {
       setResult(null);
+      setBusy(false);
       return;
     }
     setBusy(true);
@@ -61,7 +68,7 @@ export default function SearchPage() {
     <>
       <PageHeader title="Search" back />
       <Page>
-        <Input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${translation}, or type a reference`} aria-label="Search the Bible" />
+        <Input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={translation ? `Search ${translation}, or type a reference` : 'Type a reference'} aria-label="Search the Bible" />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {(['all', 'OT', 'NT'] as const).map((t) => (
             <Chip key={t} active={testament === t && book === 'all'} onClick={() => { setTestament(t); setBook('all'); }}>
@@ -75,6 +82,21 @@ export default function SearchPage() {
             ))}
           </Select>
         </div>
+
+        {licensed && (
+          <div role="note" className="mt-4 rounded-2xl border border-line bg-surface p-4 text-sm text-muted">
+            <p>
+              <span className="font-semibold text-ink">Word search is not available in the {mine}.</span> It is a licensed translation, read online one chapter at a time. You can still type a reference to open it in the {mine}, or search the words of another translation:
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {bundled.map((t) => (
+                <Chip key={t.id} active={instead === t.id} onClick={() => setInstead(instead === t.id ? null : t.id)}>
+                  Search the {t.id}
+                </Chip>
+              ))}
+            </div>
+          </div>
+        )}
 
         {refs && (
           <Link to={readerLink(rangeId(refs[0]!))} className="mt-4 flex items-center justify-between rounded-2xl border border-accent bg-accent-soft p-4 font-semibold text-accent">
@@ -102,7 +124,7 @@ export default function SearchPage() {
               </ul>
             </>
           )}
-          {!busy && !result && !refs && <EmptyState emoji="🔎" title="Search the Scriptures">Type a word or phrase, or a reference such as “Romans 8:28”. Put a phrase in "quotes" to match it exactly.</EmptyState>}
+          {!busy && !result && !refs && translation && <EmptyState emoji="🔎" title="Search the Scriptures">Type a word or phrase, or a reference such as “Romans 8:28”. Put a phrase in "quotes" to match it exactly.</EmptyState>}
         </div>
       </Page>
     </>

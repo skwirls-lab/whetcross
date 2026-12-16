@@ -11,7 +11,7 @@ import { useQuery } from '@/lib/hooks';
 import { PUSH_HELP, disablePush, enablePush, pushState, type PushState } from '@/lib/push';
 import { deviceTimeZone, updateSettings, useSession } from '@/lib/session';
 import { signOutHere } from '@/lib/signOut';
-import { translations } from '@/lib/bible';
+import { useTranslations } from '@/lib/bible';
 import { InstallGuide } from '@/features/pwa/InstallGuide';
 import { AudiencePicker } from '@/features/social/AudiencePicker';
 
@@ -253,6 +253,7 @@ function AccountSection() {
 
 export default function SettingsPage() {
   const settings = useSession((s) => s.settings);
+  const allTranslations = useTranslations();
   const save = (patch: Parameters<typeof updateSettings>[0]) => void updateSettings(patch).catch((e) => toastError(errorMessage(e)));
   useEffect(() => {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -271,7 +272,7 @@ export default function SettingsPage() {
             <Field label="Bible translation">
               {(id) => (
                 <Select id={id} value={settings.translation} onChange={(e) => save({ translation: e.target.value })}>
-                  {translations().map((t) => <option key={t.id} value={t.id}>{t.name} ({t.id})</option>)}
+                  {allTranslations.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.id})</option>)}
                 </Select>
               )}
             </Field>

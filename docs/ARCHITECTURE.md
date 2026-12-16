@@ -11,11 +11,21 @@ Browser (PWA, offline-capable)
 Cloud Functions (us-central1, runs as app-functions@)
   ├─ api            one callable, dispatches {action, data}
   ├─ aiAssistant    grounded answers and the author's pre-submit check
-  ├─ bibleProxy     licensed translations (off until a key and licence exist)
+  ├─ bibleProxy     licensed translations, one chapter per request (off until a key is set and an admin adds one)
   ├─ triggers       sessions, posts, comments, reactions, plans, settings
   └─ schedules      reminders (15 min), weekly group bonus (hourly), maintenance (daily), AI budget reset (monthly)
 Firestore (nam5)   Secret Manager   Firebase Auth   FCM   OpenRouter (AI)   Resend (optional email)
 ```
+
+## Licensed translations
+
+Bundled translations are static files. A licensed one (added by an admin in `config/translations`, with its API.Bible id and copyright notice) has no files: its text comes from API.Bible through the `bibleProxy` callable, which holds the key.
+
+- **One chapter per request.** The client sends `{translation, book, chapter}`; the function checks the chapter against the book's length, makes at most one upstream request, and returns that chapter's verses. The upstream allowance is counted in requests a day for the whole app, so nothing fetches a book. The older `{translation, book}` shape still answers (one upstream request per chapter) under a much smaller allowance of its own; no screen uses it.
+- **Limits.** A finished, unsuspended account; 240 chapters an hour per person, 6 whole books an hour (`BIBLE_RATE` in `functions/src/bibleProxy.ts`). An upstream "too many requests" is passed on as a plain message.
+- **Nothing is stored.** Each function instance remembers recent chapters in memory for 10 minutes (at most 400), so several people opening the same chapter cost one upstream request. The web app remembers the chapters opened during a visit, in memory only (at most 60). Licensed text is never written to Firestore, Cache Storage or web storage; only the list of names and notices is remembered on the device, and signing out clears it.
+- **Web.** `apps/web/src/lib/bible.ts`: `getChapter` is the only way licensed text is fetched; `getVerses` asks for the chapters a range touches and refuses a passage of more than 5 chapters (the box links to the reader instead). `Passage` waits until it is on screen before asking. Word search and offline download are for bundled translations only and say so. The copyright notice is shown under the chapter in the reader, under each passage box, and in the compare sheet.
+- **Emulator.** `BIBLE_FAKE=1` (honoured only inside the emulator) swaps the upstream for a stand-in so tests run the whole path without a key.
 
 ## Data flow for a reading session
 

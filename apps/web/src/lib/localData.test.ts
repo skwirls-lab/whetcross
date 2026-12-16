@@ -30,6 +30,7 @@ describe('purgePersonalStorage', () => {
       'app.somethingAddedLater': 'x',
       'app.deviceId': 'device-1',
       'app.bible.downloaded': '{"kjv":"1"}',
+      'app.bible.remote': '[{"id":"NIV","name":"New International Version"}]',
       'firebase:authUser:key:[DEFAULT]': 'sdk',
     });
     const session = fakeStorage({ 'app.planRead': '{}', 'claimsSynced:u1': '1', 'app.pendingInvite': 'CODE', 'firebase:pendingRedirect': 'sdk' });

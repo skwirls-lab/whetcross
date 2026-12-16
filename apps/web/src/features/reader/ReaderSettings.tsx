@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Chip, ProgressBar, Sheet, Toggle, toast, toastError } from '@/components/ui';
-import { downloadTranslation, downloadedTranslations, formatBytes, removeDownload, translations } from '@/lib/bible';
+import { downloadTranslation, downloadedTranslations, formatBytes, removeDownload, useTranslations } from '@/lib/bible';
 import { errorMessage } from '@/lib/firebase';
 import { updateSettings, useSession } from '@/lib/session';
 
@@ -52,6 +52,7 @@ export function ReaderSettings({ open, onClose }: { open: boolean; onClose: () =
 
 export function TranslationSheet({ open, onClose, onCompare }: { open: boolean; onClose: () => void; onCompare?: () => void }) {
   const current = useSession((s) => s.settings.translation);
+  const all = useTranslations();
   const [downloaded, setDownloaded] = useState(downloadedTranslations);
   const [progress, setProgress] = useState<{ id: string; done: number; total: number } | null>(null);
   const download = async (id: string) => {
@@ -69,7 +70,7 @@ export function TranslationSheet({ open, onClose, onCompare }: { open: boolean; 
   return (
     <Sheet open={open} onClose={onClose} title="Translation">
       <ul className="space-y-2">
-        {translations().map((t) => {
+        {all.map((t) => {
           const isDl = downloaded.includes(t.id);
           return (
             <li key={t.id} className="rounded-2xl border border-line bg-surface p-3">

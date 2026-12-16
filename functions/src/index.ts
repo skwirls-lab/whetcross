@@ -19,7 +19,7 @@ import './prayer';
 import './plans';
 import './admin';
 import { aiRequestSchema, authorCheckSchema, runAssistant, runAuthorCheck } from './ai';
-import { bibleProxySchema, fetchRemoteBook } from './bibleProxy';
+import { BIBLE_RATE, bibleProxySchema, fetchRemoteBook, fetchRemoteChapter, validChapter } from './bibleProxy';
 import { runQueuedReview } from './review';
 import { dailyMaintenance, resetAiBudget, sendReminders, syncReminderIndex, weeklyBonuses } from './scheduled';
 import { onSessionWritten } from './sessions';
@@ -62,12 +62,20 @@ export const aiAssistant = onCall({ enforceAppCheck, invoker: 'private', secrets
 
 export const bibleProxy = onCall({ enforceAppCheck, invoker: 'private', secrets: [API_BIBLE_KEY], maxInstances: 5 }, async (req) => {
   if (!req.auth) fail('unauthenticated', 'Sign in to continue.');
-  // Licensed text is for people with a finished, unsuspended account, like `api`. A whole translation is 66 books.
+  // Licensed text is for people with a finished, unsuspended account, like `api`.
   await assertActiveAccount(req.auth.uid, req.auth.token.admin === true);
-  await checkRate(req.auth.uid, 'bible', [120, 3600]);
   const parsed = bibleProxySchema.safeParse(req.data);
-  if (!parsed.success) fail('invalid-argument', 'Unknown book or translation.');
-  return fetchRemoteBook(parsed.data.translation, parsed.data.book);
+  if (!parsed.success) fail('invalid-argument', 'Unknown book, chapter or translation.');
+  const { translation, book, chapter } = parsed.data;
+  // The upstream allowance is counted in requests a day for the whole app. Every screen asks for single chapters;
+  // a whole book costs a request per chapter, so that older request shape has a much smaller allowance of its own.
+  if (chapter === undefined) {
+    await checkRate(req.auth.uid, 'bibleBook', BIBLE_RATE.book);
+    return fetchRemoteBook(translation, book);
+  }
+  if (validChapter(book, chapter) === null) fail('invalid-argument', 'That book has no such chapter.');
+  await checkRate(req.auth.uid, 'bible', BIBLE_RATE.chapter);
+  return fetchRemoteChapter(translation, book, chapter);
 });
 
 // ----- Firestore triggers. Each body is idempotent: it recomputes from current data rather than applying deltas. -----

@@ -1,15 +1,24 @@
 /** Bible text access: bundled public-domain translations, optional remote ones, offline downloads. */
-import { BOOKS, parseRangeId, splitByChapter, type BookContent, type BookId, type TranslationMeta, type VerseRange } from '@app/shared';
+import { create } from 'zustand';
+import { BOOKS, book as bookInfo, parseRangeId, splitByChapter, type BookContent, type BookId, type ChapterContent, type TranslationMeta, type VerseRange } from '@app/shared';
 import manifest from '../../../../packages/bible-data/manifest.json';
-import { call } from './firebase';
-import { BIBLE_DOWNLOADS_KEY } from './localData';
+import { auth, call } from './firebase';
+import { BIBLE_DOWNLOADS_KEY, REMOTE_TRANSLATIONS_KEY } from './localData';
 
 export interface TranslationProvider {
   id: string;
   kind: 'local' | 'remote';
   meta: TranslationMeta;
+  /** A whole book. Bundled translations only: a licensed one is never fetched a book at a time. */
   getBook(book: BookId): Promise<BookContent>;
+  getChapter(book: BookId, chapter: number): Promise<ChapterContent | undefined>;
 }
+
+/** Thrown when something asks a licensed translation for more than it may fetch in one go. */
+export class RemoteLimitError extends Error {}
+
+/** Most chapters of a licensed translation that one passage box will fetch. Longer passages are read in the reader. */
+export const REMOTE_PASSAGE_CHAPTERS = 5;
 
 const BASE = `/bible/${__BIBLE_VERSION__}`;
 export const BIBLE_CACHE = `bible-${__BIBLE_VERSION__}`;
@@ -30,6 +39,7 @@ function localProvider(t: { id: string; name: string; copyright: string; bytes: 
     id: t.id,
     kind: 'local',
     meta: { id: t.id, name: t.name, copyright: t.copyright, kind: 'local', offlineAllowed: true, bytes: t.bytes },
+    getChapter: async (book, chapter) => (await getBook(t.id, book)).chapters[chapter - 1],
     async getBook(book) {
       const url = `${BASE}/${t.id}/${book}.json`;
       const res = await fetch(url);
@@ -42,26 +52,93 @@ function localProvider(t: { id: string; name: string; copyright: string; bytes: 
   };
 }
 
+// Licensed text is kept for this visit only, in memory, and only the chapters that were opened: nothing is written to
+// the device. The oldest chapter goes first once the list is full.
+const REMOTE_MEMORY_MAX = 60;
+const remoteMemory = new Map<string, Promise<ChapterContent>>();
+
 function remoteProvider(meta: TranslationMeta): TranslationProvider {
   return {
     id: meta.id,
     kind: 'remote',
     meta,
-    // Licensed text is fetched through the server, which holds the key and applies the licence's caching limits.
-    getBook: (book) => call<{ translation: string; book: BookId }, BookContent>('bibleProxy', { translation: meta.id, book }),
+    getBook: () => Promise.reject(new RemoteLimitError(`${meta.id} is loaded one chapter at a time.`)),
+    // Licensed text is fetched through the server, which holds the key. One chapter is one request.
+    getChapter(book, chapter) {
+      if (!Number.isInteger(chapter) || chapter < 1 || chapter > bookInfo(book).chapters) return Promise.resolve(undefined);
+      const key = `${meta.id}/${book}.${chapter}`;
+      const hit = remoteMemory.get(key);
+      if (hit) {
+        // Move to the newest end.
+        remoteMemory.delete(key);
+        remoteMemory.set(key, hit);
+        return hit;
+      }
+      // The proxy needs the signed-in account, which is not known in the first moments after the page opens.
+      const p = auth
+        .authStateReady()
+        .then(() => call<{ translation: string; book: BookId; chapter: number }, { verses: string[] }>('bibleProxy', { translation: meta.id, book, chapter }))
+        .then((r) => ({ verses: r.verses }));
+      remoteMemory.set(key, p);
+      p.catch(() => {
+        if (remoteMemory.get(key) === p) remoteMemory.delete(key);
+      });
+      for (const k of remoteMemory.keys()) {
+        if (remoteMemory.size <= REMOTE_MEMORY_MAX) break;
+        remoteMemory.delete(k);
+      }
+      return p;
+    },
   };
 }
 
 const providers = new Map<string, TranslationProvider>(manifest.translations.map((t) => [t.id, localProvider(t)]));
+const list = () => [...providers.values()].map((p) => p.meta);
 
-/** Adds licensed translations listed in config/translations. Called once the config has loaded. */
-export function registerRemoteTranslations(list: TranslationMeta[]) {
+function setRemote(metas: TranslationMeta[]) {
   for (const id of [...providers.keys()]) if (providers.get(id)!.kind === 'remote') providers.delete(id);
-  for (const m of list) providers.set(m.id, remoteProvider({ ...m, kind: 'remote' }));
+  // A licensed translation never replaces a bundled one of the same name.
+  for (const m of metas) if (!providers.has(m.id)) providers.set(m.id, remoteProvider({ id: m.id, name: m.name, copyright: m.copyright, offlineAllowed: m.offlineAllowed, kind: 'remote' }));
+}
+
+// The names of the licensed translations (not their text) are remembered between visits, so the reader opens in the
+// person's own translation without first showing another. Signing out removes them with everything else.
+try {
+  const saved = JSON.parse(localStorage.getItem(REMOTE_TRANSLATIONS_KEY) || '[]') as TranslationMeta[];
+  if (Array.isArray(saved)) setRemote(saved.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string'));
+} catch {
+  // Nothing remembered.
+}
+
+const useList = create<{ list: TranslationMeta[] }>(() => ({ list: list() }));
+
+/** Sets the licensed translations listed in config/translations. Called when the config loads and when it changes. */
+export function registerRemoteTranslations(metas: TranslationMeta[]) {
+  setRemote(metas);
+  const next = list();
+  if (JSON.stringify(next) === JSON.stringify(useList.getState().list)) return;
+  remoteMemory.clear();
+  try {
+    const remote = next.filter((m) => m.kind === 'remote');
+    if (remote.length) localStorage.setItem(REMOTE_TRANSLATIONS_KEY, JSON.stringify(remote));
+    else localStorage.removeItem(REMOTE_TRANSLATIONS_KEY);
+  } catch {
+    // Storage is full or unavailable: the list still works for this visit.
+  }
+  useList.setState({ list: next });
+}
+
+/** Every translation on offer, kept up to date as licensed ones are added or removed. */
+export const useTranslations = (): TranslationMeta[] => useList((s) => s.list);
+
+/** The translation to show for a setting: the one asked for if it is on offer, otherwise the default. */
+export function useResolvedTranslation(id: string): string {
+  useTranslations();
+  return resolveTranslation(id);
 }
 
 export function translations(): TranslationMeta[] {
-  return [...providers.values()].map((p) => p.meta);
+  return list();
 }
 
 export function translationMeta(id: string): TranslationMeta {
@@ -84,6 +161,11 @@ export function getBook(translation: string, book: BookId): Promise<BookContent>
   return p;
 }
 
+/** One chapter. For a licensed translation this is the only way text is fetched: one request, for that chapter. */
+export function getChapter(translation: string, book: BookId, chapter: number): Promise<ChapterContent | undefined> {
+  return providers.get(resolveTranslation(translation))!.getChapter(book, chapter);
+}
+
 export interface VerseText {
   book: BookId;
   chapter: number;
@@ -94,10 +176,12 @@ export interface VerseText {
 /** The verses of a range, in order. Omitted verses come back with empty text. */
 export async function getVerses(translation: string, range: VerseRange): Promise<VerseText[]> {
   const t = resolveTranslation(translation);
-  const content = await getBook(t, range.book);
+  const parts = splitByChapter(range, t);
+  if (providers.get(t)!.kind === 'remote' && parts.length > REMOTE_PASSAGE_CHAPTERS) throw new RemoteLimitError(`This passage is too long to show here in ${t}.`);
+  const chapters = await Promise.all(parts.map((p) => getChapter(t, range.book, p.chapter)));
   const out: VerseText[] = [];
-  for (const part of splitByChapter(range, t)) {
-    const ch = content.chapters[part.chapter - 1];
+  for (const [i, part] of parts.entries()) {
+    const ch = chapters[i];
     if (!ch) continue;
     for (let v = part.v1; v <= Math.min(part.v2, ch.verses.length); v++) out.push({ book: range.book, chapter: part.chapter, verse: v, text: ch.verses[v - 1] ?? '' });
   }

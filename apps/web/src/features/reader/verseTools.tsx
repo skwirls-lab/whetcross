@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BRAND, formatRange, rangeId, type VerseRange } from '@app/shared';
 import { Button, Chip, Field, Input, Sheet, Textarea, toast, toastError } from '@/components/ui';
-import { getVerses, translations } from '@/lib/bible';
+import { getVerses, translationMeta, useTranslations } from '@/lib/bible';
 import { useSession } from '@/lib/session';
 import { BOOKMARK_LABEL_MAX, saveNote } from './annotations';
 
@@ -92,18 +92,20 @@ export function BookmarkSheet({ open, onClose, what, initial, editing, onSave }:
 }
 
 export function CompareSheet({ open, onClose, range }: { open: boolean; onClose: () => void; range: VerseRange | null }) {
+  const all = useTranslations();
   const [rows, setRows] = useState<{ id: string; text: string }[]>([]);
   useEffect(() => {
     if (!open || !range) return;
     let live = true;
     setRows([]);
+    // The verses come from the chapter they are in: for a licensed translation that is one request, for that chapter.
     Promise.all(
-      translations().map(async (t) => ({ id: t.id, text: (await getVerses(t.id, range).catch(() => [])).map((v) => v.text).join(' ') })),
+      all.map(async (t) => ({ id: t.id, text: (await getVerses(t.id, range).catch(() => [])).map((v) => v.text).join(' ') })),
     ).then((r) => live && setRows(r));
     return () => {
       live = false;
     };
-  }, [open, range && rangeId(range)]);
+  }, [open, range && rangeId(range), all]);
   if (!range) return null;
   return (
     <Sheet open={open} onClose={onClose} title={formatRange(range)} wide>
@@ -112,6 +114,7 @@ export function CompareSheet({ open, onClose, range }: { open: boolean; onClose:
           <div key={r.id}>
             <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{r.id}</dt>
             <dd className="scripture mt-1 text-[17px] leading-relaxed">{r.text || <em className="text-muted">Not available offline, or omitted in this translation.</em>}</dd>
+            {r.text && translationMeta(r.id).kind === 'remote' && translationMeta(r.id).copyright && <dd className="mt-1 text-[11px] leading-snug text-muted">{translationMeta(r.id).copyright}</dd>}
           </div>
         ))}
         {!rows.length && <p className="text-sm text-muted">Loading…</p>}
