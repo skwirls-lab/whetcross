@@ -65,16 +65,19 @@ gcloud billing projects describe "$PROJECT_ID" --format='value(billingEnabled)'
 # Must print True. If it prints False, upgrade to Blaze in the Firebase console
 # (gear icon > Usage and billing > Details & settings > Modify plan), then run this block again.
 
+# Enabled in two batches: one call accepts at most 20 services.
 gcloud services enable \
   firebase.googleapis.com firestore.googleapis.com firebaserules.googleapis.com \
   firebasehosting.googleapis.com identitytoolkit.googleapis.com \
   cloudfunctions.googleapis.com run.googleapis.com cloudbuild.googleapis.com \
   artifactregistry.googleapis.com eventarc.googleapis.com pubsub.googleapis.com \
-  cloudscheduler.googleapis.com secretmanager.googleapis.com compute.googleapis.com \
+  cloudscheduler.googleapis.com secretmanager.googleapis.com compute.googleapis.com
+gcloud services enable \
   iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
   fcm.googleapis.com fcmregistrations.googleapis.com firebaseinstallations.googleapis.com \
   firebaseextensions.googleapis.com cloudbilling.googleapis.com storage.googleapis.com \
   serviceusage.googleapis.com cloudresourcemanager.googleapis.com logging.googleapis.com
+echo "APIs enabled."
 ```
 
 ## Block 3: Firestore database and the web app
