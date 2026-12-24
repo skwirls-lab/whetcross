@@ -1,6 +1,6 @@
 # App store plan
 
-Written 24 December 2026. Nothing here is built yet. Store rules change often: check the ones marked (check) again before submitting.
+Written 24 December 2026. **On hold: the owner is testing with small groups first.** Nothing here is built yet. Store rules change often: check the ones marked (check) again before submitting.
 
 ## Recommendation
 
