@@ -5,6 +5,7 @@ import { useOnline } from '@/lib/hooks';
 import { ErrorBoundary } from './ErrorBoundary';
 import { cx } from './ui';
 import { openQuickLog } from '@/features/sessions/quickLogStore';
+import { openFeedback } from '@/features/feedback/feedbackStore';
 import { useUnreadCount } from '@/features/notifications/useUnread';
 
 const Icon = ({ d, filled }: { d: string; filled?: boolean }) => (
@@ -90,7 +91,8 @@ export function Layout() {
         <button onClick={log} className="mt-5 flex h-11 items-center justify-center gap-2 rounded-full bg-accent font-medium text-accent-ink hover:opacity-90">
           <span aria-hidden className="text-xl leading-none">+</span> Log time
         </button>
-        <p className="mt-auto px-2 text-xs text-muted">
+        {user && <button type="button" onClick={openFeedback} className="mt-auto self-start px-2 py-2 text-sm text-muted hover:text-ink">Send feedback</button>}
+        <p className={cx('px-2 text-xs text-muted', !user && 'mt-auto')}>
           “{BRAND.tagline}.” <span className="whitespace-nowrap">— {BRAND.taglineRef}</span>
         </p>
       </aside>

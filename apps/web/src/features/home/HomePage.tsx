@@ -19,6 +19,7 @@ import { openShare } from '@/features/social/shareStore';
 import { useUnreadCount } from '@/features/notifications/useUnread';
 import { lastPosition } from '@/features/reader/ReaderPage';
 import { book } from '@app/shared';
+import { openFeedback } from '@/features/feedback/feedbackStore';
 
 function TodayCard() {
   const { stats, streak, activeToday, loading } = useMyStats();
@@ -187,6 +188,9 @@ export default function HomePage() {
             </Link>
           ))}
         </nav>
+        <p className="-mt-2 text-center text-sm text-muted">
+          Something not right, or an idea? <button type="button" className="min-h-9 font-medium text-accent hover:underline" onClick={openFeedback}>Send feedback</button>
+        </p>
         {alone ? (
           <section>
             <SectionTitle action={<Link to="/history" className="text-sm font-medium text-accent">History</Link>}>Your activity</SectionTitle>

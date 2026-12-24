@@ -16,3 +16,4 @@ export * from './badges';
 export * from './plans/builtin';
 export * from './ai';
 export * from './review';
+export * from './feedback';

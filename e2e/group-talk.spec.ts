@@ -113,7 +113,7 @@ test('a group talks: a question about a verse from the reader, replies, a meetup
   await a.page.getByRole('button', { name: 'Cheering you on' }).click();
   const nudge = sheet(a.page, `Encourage ${ben.name}`);
   await nudge.getByRole('textbox').fill('So glad you are in this group.');
-  await nudge.getByRole('button', { name: 'Send' }).click();
+  await nudge.getByRole('button', { name: 'Send', exact: true }).click();
   await expectToast(a.page, `Encouragement sent to ${ben.name}.`);
   await expect(a.page.getByText('Sent today')).toBeVisible();
   await b.page.goto('/notifications');

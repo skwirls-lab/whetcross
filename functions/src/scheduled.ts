@@ -155,6 +155,7 @@ export async function dailyMaintenance() {
   await step('nudges', () => deleteQuery(db.collection('nudges').where('expiresAt', '<', nowTs)));
   // A decided report, and the copy of what was reported in it, is kept for a while and then goes.
   await step('old reports', () => deleteQuery(db.collection('reports').where('resolvedAt', '<', Timestamp.fromMillis(Date.now() - 90 * 86400_000))));
+  await step('old feedback', async () => (await import('./feedback')).clearOldFeedback());
   await step('stale devices', () => deleteQuery(db.collectionGroup('devices').where('updatedAt', '<', Timestamp.fromMillis(Date.now() - 270 * 86400_000))));
   await step('old notifications', () => deleteQuery(db.collectionGroup('notifications').where('createdAt', '<', Timestamp.fromMillis(Date.now() - 90 * 86400_000))));
   await step('old meetups', removeOldMeetups);

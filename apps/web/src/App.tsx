@@ -12,6 +12,8 @@ import { tracker } from './features/reader/trackerStore';
 import { StopwatchChip } from './features/sessions/StopwatchChip';
 import { ShareSheet } from './features/social/ShareSheet';
 import { ReportSheet } from './features/social/reportStore';
+import { FeedbackSheet } from './features/feedback/FeedbackSheet';
+import { noteScreen } from './features/feedback/feedbackStore';
 import { MilestoneCelebration } from './features/progress/MilestoneCelebration';
 const PENDING_INVITE = 'app.pendingInvite';
 import HomePage from './features/home/HomePage';
@@ -75,6 +77,7 @@ export default function App() {
   const loc = useLocation();
   const signedInNoProfile = Boolean(user) && profile === null;
   const open = ['/welcome', '/signin', '/terms', '/privacy', '/guidelines', '/about', '/read', '/search', '/join'].some((p) => loc.pathname.startsWith(p));
+  useEffect(() => noteScreen(loc.pathname, loc.search), [loc.pathname, loc.search]);
   // Remember an invite link across sign-in and onboarding.
   useEffect(() => {
     const m = /^\/join\/([\w-]+)/.exec(loc.pathname);
@@ -151,6 +154,7 @@ export default function App() {
           <StopwatchChip />
           <ShareSheet />
           <ReportSheet />
+          <FeedbackSheet />
           <MilestoneCelebration />
         </>
       )}

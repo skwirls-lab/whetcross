@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { collection, doc, getDoc, getDocs, limit as qLimit, orderBy, query, where } from 'firebase/firestore';
-import type { AdminQueueItem, AiConfig, Church, Plan, PlanBlock, PlanDay, RemoteTranslationConfig, ReportTargetType, ReviewFinding } from '@app/shared';
+import type { AdminQueueItem, AiConfig, BrokenScreen, Church, Feedback, Plan, PlanBlock, PlanDay, RemoteTranslationConfig, ReportTargetType, ReviewFinding } from '@app/shared';
 import { Button, Card, EmojiBadge, EmptyState, Field, Input, PageSpinner, ProgressBar, SectionTitle, Sheet, Tabs, Textarea, Toggle, cx, timeAgo, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { Passage, RefChip } from '@/components/Passage';
@@ -11,8 +11,9 @@ import { useDoc, useQuery, type WithId } from '@/lib/hooks';
 import { tsMillis } from '@/lib/data';
 import { ReportedText, type Reported } from '@/features/social/ReportedText';
 import { useSession } from '@/lib/session';
+import { FeedbackTab } from './FeedbackTab';
 
-const TAB_IDS = ['review', 'reports', 'users', 'churches', 'library', 'ai', 'metrics', 'alerts'] as const;
+const TAB_IDS = ['review', 'feedback', 'reports', 'users', 'churches', 'library', 'ai', 'metrics', 'alerts'] as const;
 type TabId = (typeof TAB_IDS)[number];
 type QueueItem = WithId<AdminQueueItem>;
 
@@ -87,6 +88,10 @@ function AdminArea() {
   const sorted = useMemo(() => (queue ? [...queue].sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt)) : undefined), [queue]);
   const reviewItems = useMemo(() => sorted?.filter((q) => q.kind === 'review' || q.kind === 'unpublished'), [sorted]);
   const alertItems = useMemo(() => sorted?.filter((q) => q.kind === 'alert' || q.kind === 'report'), [sorted]);
+  const wrote = useQuery<Feedback>(query(collection(db, 'feedback'), where('status', '==', 'open'), qLimit(200)), 'feedback:open');
+  const broken = useQuery<BrokenScreen>(query(collection(db, 'brokenScreens'), where('status', '==', 'open'), qLimit(100)), 'brokenScreens:open');
+  const messages = useMemo(() => (wrote ? [...wrote].sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt)) : undefined), [wrote]);
+  const faults = useMemo(() => (broken ? [...broken].sort((a, b) => tsMillis(b.lastAt) - tsMillis(a.lastAt)) : undefined), [broken]);
   const count = (n: number | undefined) => (n ? ` (${n})` : '');
 
   return (
@@ -95,6 +100,7 @@ function AdminArea() {
       <Tabs
         tabs={[
           { id: 'review', label: `Review${count(reviewItems?.length)}` },
+          { id: 'feedback', label: `Feedback${count((messages?.length ?? 0) + (faults?.length ?? 0))}` },
           { id: 'reports', label: 'Reports' },
           { id: 'users', label: 'Users' },
           { id: 'churches', label: 'Churches' },
@@ -108,6 +114,7 @@ function AdminArea() {
       />
       <Page>
         {tab === 'review' && <ReviewTab items={reviewItems} />}
+        {tab === 'feedback' && <FeedbackTab messages={messages} broken={faults} />}
         {tab === 'reports' && <ReportsTab />}
         {tab === 'users' && <UsersTab />}
         {tab === 'churches' && <ChurchesTab />}

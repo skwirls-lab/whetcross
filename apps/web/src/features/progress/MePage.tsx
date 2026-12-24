@@ -8,6 +8,7 @@ import { nameList, useOpenGroups } from '@/features/groups/Accountability';
 import { openShare } from '@/features/social/shareStore';
 import { BarList, HeatMap, HourChart, StatTile } from './charts';
 import { useMyCoverage, useMyDays, useMyMilestones, useMyStats } from './useProgress';
+import { openFeedback } from '@/features/feedback/feedbackStore';
 
 type Scope = 'all' | 'year' | 'current';
 
@@ -101,6 +102,7 @@ export default function MePage() {
           ].map(([to, label]) => (
             <Link key={to} to={to!} className="inline-flex h-9 items-center rounded-full border border-line bg-surface px-3 text-sm text-ink hover:bg-accent-soft">{label}</Link>
           ))}
+          <button type="button" onClick={openFeedback} className="inline-flex h-9 items-center rounded-full border border-line bg-surface px-3 text-sm text-ink hover:bg-accent-soft">Send feedback</button>
         </nav>
 
         <section>

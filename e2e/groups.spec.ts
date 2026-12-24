@@ -64,7 +64,7 @@ test('two people: create a group, join by invite link, share a reading, react an
   await post.getByRole('link', { name: 'Comment' }).click();
   await expect(b.page).toHaveURL(/\/post\//);
   await b.page.getByRole('textbox', { name: 'Write an encouragement' }).fill('Amen, sister. Praying the same for you.');
-  await b.page.getByRole('button', { name: 'Send' }).click();
+  await b.page.getByRole('button', { name: 'Send', exact: true }).click();
   const comments = b.page.getByRole('region', { name: 'Comments' });
   await expect(comments.getByRole('list').getByText('Amen, sister. Praying the same for you.')).toBeVisible();
 
@@ -112,7 +112,7 @@ test('an invite link opened while signed out leads back to the join page after s
   await expect(page.getByText('2 members')).toBeVisible();
 
   // The group is now listed on the Groups screen, and the old invite shows as already used by this member.
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('link', { name: new RegExp(groupName) })).toBeVisible();
   await page.goto(`/join/${group.code}`);
   await expect(page.getByText('You are already a member.')).toBeVisible();

@@ -7,6 +7,8 @@ afterAll(teardownEnv);
 beforeEach(() =>
   resetWorld({
     'reports/rep1': { reporter: 'bob', targetType: 'post', targetPath: 'posts/p1', targetOwner: 'alice', groupId: 'g1', churchId: null, reason: 'Unkind', status: 'open', createdAt: T0 },
+    'feedback/f1': { uid: 'alice', name: 'Alice', text: 'Words', replyTo: null, status: 'open', createdAt: T0 },
+    'brokenScreens/b1': { screen: '/', message: 'x', count: 1, status: 'open', lastAt: T0 },
     'adminQueue/q1': { kind: 'report', title: 'Report', detail: '', path: 'posts/p1', planId: null, status: 'open', createdAt: T0 },
     'adminData/metrics': { latest: { day: '2026-01-14', users: 10 } },
     'adminData/metrics/days/2026-01-14': { day: '2026-01-14', users: 10 },
@@ -66,6 +68,23 @@ describe('adminQueue', () => {
       await assertFails(setDoc(doc(db, 'adminQueue/q2'), { kind: 'alert', title: 'x', detail: '', path: null, planId: null, status: 'open', createdAt: now() }));
       await assertFails(updateDoc(doc(db, 'adminQueue/q1'), { status: 'done' }));
       await assertFails(deleteDoc(doc(db, 'adminQueue/q1')));
+    }
+  });
+});
+
+describe('feedback and brokenScreens', () => {
+  it('site admins read what is open; nobody else does, not even the person who wrote it', async () => {
+    for (const [col, id] of [['feedback', 'f1'], ['brokenScreens', 'b1']] as const) {
+      await assertSucceeds(getDocs(query(collection(asAdmin(), col), where('status', '==', 'open'), limit(200))));
+      for (const db of [...users(), anon()]) {
+        await assertFails(getDoc(doc(db, `${col}/${id}`)));
+        await assertFails(getDocs(query(collection(db, col), where('uid', '==', 'alice'))));
+      }
+      for (const db of [as('alice'), asAdmin(), anon()]) {
+        await assertFails(setDoc(doc(db, `${col}/new`), { status: 'open' }));
+        await assertFails(updateDoc(doc(db, `${col}/${id}`), { status: 'done' }));
+        await assertFails(deleteDoc(doc(db, `${col}/${id}`)));
+      }
     }
   });
 });

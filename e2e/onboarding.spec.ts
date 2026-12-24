@@ -99,7 +99,7 @@ test('a taken username is refused during onboarding', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText(/taken|already|in use/i);
 
   // Going back and choosing another name works.
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByLabel('Username').fill(`second_${id}`);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Create my account' }).click();

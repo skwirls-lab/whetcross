@@ -219,6 +219,12 @@ export function PrivacyPage() {
           <li>
             <span className="font-medium">Reports.</span> If you report something, we keep the report and who made it so that leaders and administrators can act on it. The person you report is not told who reported them.
           </li>
+          <li>
+            <span className="font-medium">Feedback.</span> If you send us feedback, we keep what you wrote with your name, the part of the app it is about, and the kind of device you were on. Your email address is included only if you say we may write back. It is deleted 90 days after we have dealt with it, or with your account.
+          </li>
+          <li>
+            <span className="font-medium">Screens that break.</span> If the app cannot show you a screen, it tells us which kind of screen, what went wrong in the program, and the kind of device. This does not say who you are or what was on the screen.
+          </li>
         </UL>
 
         <H>What is private by default</H>

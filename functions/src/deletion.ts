@@ -156,6 +156,7 @@ async function sweep(uid: string, job: DeletionJob, lastTry: boolean): Promise<s
       await Promise.all(reports.docs.flatMap((r) => [db.doc(`adminQueue/rep_${r.id}`).delete(), r.ref.delete()]));
     }
   });
+  await attempt('feedback', () => deleteQuery(db.collection('feedback').where('uid', '==', uid)));
   await attempt('plans', async () => {
     for (const p of (await db.collection('plans').where('authorUid', '==', uid).get()).docs) {
       const d = p.data();

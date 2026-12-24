@@ -38,7 +38,7 @@ test('plans: start a built-in plan, complete today, and see one day done', async
   await expect(page.getByRole('button', { name: 'Mark complete' })).toBeHidden();
 
   // My plans and Home show the same progress.
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   const card = page.getByRole('link', { name: /The Gospels in 30 Days/ });
   await expect(card).toContainText('1 of 30 days done');
   await expect(card).toContainText('Done today · Day 1');
@@ -96,13 +96,13 @@ test('plans: a leader starts a plan for the group, a member joins and finishes d
   // The day's discussion.
   await expect(b.page.getByRole('heading', { name: 'Day 1 discussion' })).toBeVisible();
   await b.page.getByRole('textbox', { name: 'Share a thought about today’s reading' }).fill('Blessed is the man: what a way to open the Psalms.');
-  await b.page.getByRole('button', { name: 'Send' }).click();
+  await b.page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(b.page.getByRole('region', { name: 'Comments' }).getByRole('list').getByText('Blessed is the man: what a way to open the Psalms.')).toBeVisible();
   const discussion = a.page.getByRole('region', { name: 'Comments' });
   await expect(discussion.getByText('Blessed is the man: what a way to open the Psalms.')).toBeVisible();
   await expect(discussion.getByRole('link', { name: member.name }).first()).toBeVisible();
   await a.page.getByRole('textbox', { name: 'Share a thought about today’s reading' }).fill('And Proverbs 1 right beside it. Glad you joined.');
-  await a.page.getByRole('button', { name: 'Send' }).click();
+  await a.page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(b.page.getByRole('region', { name: 'Comments' }).getByText('And Proverbs 1 right beside it. Glad you joined.')).toBeVisible();
 
   // The group's Plans tab shows the same count and lets the member reopen the plan.

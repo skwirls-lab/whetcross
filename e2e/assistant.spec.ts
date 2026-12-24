@@ -10,7 +10,7 @@ test('assistant: a question gets an answer with Scripture from the app\'s own te
   await expect(page.getByText(/^(100 of 100 left today|Up to 100 requests a day)$/)).toBeVisible();
 
   await page.getByRole('textbox', { name: 'Your question' }).fill('What does the Bible say about worry?');
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
 
   const conversation = page.getByRole('list', { name: 'Conversation' });
   await expect(conversation.getByText('What does the Bible say about worry?')).toBeVisible();
@@ -46,7 +46,7 @@ test('assistant: when the model fails, the person is told and can try again', as
   await signIn(page, user);
   await page.goto('/assistant');
   await page.getByRole('textbox', { name: 'Your question' }).fill('MODELERROR please');
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('AI-generated. Test everything against Scripture.')).toHaveCount(0);
 });

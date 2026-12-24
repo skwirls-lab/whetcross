@@ -415,6 +415,8 @@ service cloud.firestore {
     // ---------- moderation, config, internals ----------
     match /reports/{id} { allow read: if isAdmin(); allow write: if false; }
     match /adminQueue/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /feedback/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /brokenScreens/{id} { allow read: if isAdmin(); allow write: if false; }
     match /adminData/{doc=**} { allow read: if isAdmin(); allow write: if false; }
     match /config/{doc} { allow read: if signedIn(); allow write: if false; }
     match /reminders/{uid} { allow read, write: if false; }

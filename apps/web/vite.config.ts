@@ -104,7 +104,8 @@ function brandHtml(): Plugin {
 
 export default defineConfig({
   resolve: { alias: { '@app/shared': resolve(import.meta.dirname, '../../packages/shared/src/index.ts'), '@': resolve(import.meta.dirname, 'src') } },
-  define: { __BIBLE_VERSION__: JSON.stringify(bibleVersion) },
+  // The commit a build came from, so that a fault reported from it can be traced to the code. Set by GitHub Actions.
+  define: { __BIBLE_VERSION__: JSON.stringify(bibleVersion), __APP_VERSION__: JSON.stringify((process.env.GITHUB_SHA ?? 'local').slice(0, 7)) },
   plugins: [
     react(),
     tailwindcss(),

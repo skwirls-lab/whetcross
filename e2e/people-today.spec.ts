@@ -46,7 +46,7 @@ test('Home opens on who has been in the Word: start with a partner, invite them,
   const nudge = sheet(a.page, `Encourage ${sam.name}`);
   await expect(nudge).toContainText('Read today · 12 min · 1 chapter.');
   await nudge.getByRole('textbox').fill('Glad you were in it today.');
-  await nudge.getByRole('button', { name: 'Send' }).click();
+  await nudge.getByRole('button', { name: 'Send', exact: true }).click();
   await expectToast(a.page, `Encouragement sent to ${sam.name}.`);
   await expect(read).toBeDisabled();
   await expect(read).toHaveText('Sent');

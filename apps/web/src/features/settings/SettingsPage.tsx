@@ -14,6 +14,7 @@ import { signOutHere } from '@/lib/signOut';
 import { useTranslations } from '@/lib/bible';
 import { InstallGuide } from '@/features/pwa/InstallGuide';
 import { AudiencePicker } from '@/features/social/AudiencePicker';
+import { openFeedback } from '@/features/feedback/feedbackStore';
 
 const timeValue = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 const toMinutes = (v: string) => {
@@ -368,6 +369,14 @@ export default function SettingsPage() {
           <SectionTitle>This device</SectionTitle>
           <InstallGuide />
           <p className="mt-2 text-xs text-muted">To read offline, open the reader, tap the translation name, and download a translation.</p>
+        </section>
+
+        <section>
+          <SectionTitle>Help</SectionTitle>
+          <Card className="flex items-center justify-between gap-3">
+            <p className="min-w-0 text-sm text-muted">Tell us what is not right, or what would help you.</p>
+            <Button size="sm" variant="secondary" className="shrink-0 whitespace-nowrap" onClick={openFeedback}>Send feedback</Button>
+          </Card>
         </section>
 
         <AccountSection />

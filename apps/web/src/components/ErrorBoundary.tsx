@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { tellBrokenScreen } from '@/lib/brokenScreen';
 import { isMissingPart, reloadAfresh, reloadOnce } from '@/lib/recover';
 import { Button, PageSpinner } from './ui';
 
@@ -36,11 +37,12 @@ export class ErrorBoundary extends Component<Props, { error: unknown; waiting: b
       // A new version was published while this one was open: load it, without a word if that is all it takes.
       this.reloading = reloadOnce();
       if (this.reloading) this.setState({ waiting: true });
+      else tellBrokenScreen(error);
     } else if (!this.retried) {
       this.retried = true;
       this.setState({ waiting: true });
       this.retry = setTimeout(() => this.setState({ error: null, waiting: false }), RETRY_MS);
-    }
+    } else tellBrokenScreen(error);
   }
 
   override componentDidUpdate(prev: Props) {
@@ -62,7 +64,7 @@ export class ErrorBoundary extends Component<Props, { error: unknown; waiting: b
       <div role="alert" className="mx-auto flex min-h-[60dvh] max-w-sm flex-col items-center justify-center gap-3 px-6 text-center">
         <span aria-hidden className="text-4xl">🌾</span>
         <h1 className="text-lg font-semibold text-ink">{offline ? 'This screen needs a connection' : 'This screen could not be shown'}</h1>
-        <p className="text-[15px] text-muted">{offline ? 'It has not been saved on this device yet. The Bible and logging still work offline.' : 'Everything you have logged is safe. Loading the app again usually puts it right.'}</p>
+        <p className="text-[15px] text-muted">{offline ? 'It has not been saved on this device yet. The Bible and logging still work offline.' : 'Everything you have logged is safe. Loading the app again usually puts it right. We are told that this happened, but not to whom.'}</p>
         <Button busy={this.state.busy} onClick={this.again}>Load again</Button>
         <a href="/" className="min-h-9 py-1.5 text-sm font-medium text-accent hover:underline">Go to Home</a>
       </div>

@@ -19,6 +19,7 @@ import './churches';
 import './prayer';
 import './plans';
 import './admin';
+import './feedback';
 import { aiRequestSchema, authorCheckSchema, runAssistant, runAuthorCheck } from './ai';
 import { BIBLE_RATE, bibleProxySchema, fetchRemoteChapter, validChapter } from './bibleProxy';
 import { runQueuedReview } from './review';
