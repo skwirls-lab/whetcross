@@ -11,9 +11,18 @@
     <meta name="description" content="%APP_DESCRIPTION%" />
     <title>%APP_NAME%</title>
     <!--preview-->
+    <style>
+      /* Seen only if the app itself has not taken over the page after a while. */
+      .slow-start { visibility: hidden; animation: slow-start 0s 10s forwards; margin: 30vh auto 0; max-width: 20rem; padding: 0 1.5rem; text-align: center; font: 16px/1.5 system-ui, sans-serif; color: #6b5d50; }
+      .slow-start a { display: inline-block; margin-top: 0.75rem; padding: 0.6rem 1.25rem; border-radius: 999px; background: #7a4a2b; color: #fff; text-decoration: none; }
+      @keyframes slow-start { to { visibility: visible; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="slow-start">%APP_NAME% is taking longer than usual to open.<br /><a href="/">Try again</a></div>
+    </div>
+    <noscript><p style="margin: 30vh auto 0; max-width: 20rem; text-align: center; font: 16px/1.5 system-ui, sans-serif">%APP_NAME% needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

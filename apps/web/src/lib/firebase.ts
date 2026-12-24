@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { ReCaptchaEnterpriseProvider, initializeAppCheck } from 'firebase/app-check';
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import { browserLocalPersistence, browserSessionPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { describeError } from './errors';
@@ -38,7 +38,8 @@ if (appCheckEnabled) {
   }
 }
 
-export const auth = getAuth(app);
+/** As `getAuth` would set it up, except for the helper for Google's sign-in window, which would hold up every start on a phone (see `features/auth/google.ts`). */
+export const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
 
 function makeDb() {
   try {

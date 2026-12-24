@@ -151,6 +151,7 @@ export async function dailyMaintenance() {
   await step('prayers', archiveQuietPrayers);
   await step('metrics', computeMetrics);
   await step('rate limits', () => deleteQuery(db.collection('rateLimits').where('expiresAt', '<', nowTs)));
+  await step('friend asks', () => deleteQuery(db.collection('friendAsks').where('expiresAt', '<', nowTs)));
   await step('nudges', () => deleteQuery(db.collection('nudges').where('expiresAt', '<', nowTs)));
   // A decided report, and the copy of what was reported in it, is kept for a while and then goes.
   await step('old reports', () => deleteQuery(db.collection('reports').where('resolvedAt', '<', Timestamp.fromMillis(Date.now() - 90 * 86400_000))));

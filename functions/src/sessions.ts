@@ -130,7 +130,12 @@ export async function syncSessionPost(id: string, s: SessionDoc | null): Promise
 
 /** Firestore trigger body for sessions/{id}. */
 export async function onSessionWritten(id: string, before: Session | undefined, after: Session | undefined) {
-  const uid = (after ?? before)!.uid;
+  // Written and deleted again before this event was dealt with: it carries neither version, and there is nothing to do.
+  // This trigger retries, so failing here would be repeated for as long as retries last.
+  const uid = (after ?? before)?.uid;
+  if (!uid) return;
+  // Written by a device that was still signed in to an account that has been deleted: it goes the way of the rest.
+  if (after && !before && !(await getProfile(uid)) && (await auth.getUser(uid).then(() => false, (e: { code?: string }) => e.code === 'auth/user-not-found'))) return void (await db.recursiveDelete(db.doc(`sessions/${id}`)));
   // What the rest of this run treats as the session's current state.
   let live = after;
   if (after) {

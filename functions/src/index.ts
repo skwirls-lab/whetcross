@@ -26,6 +26,7 @@ import { dailyMaintenance, resetAiBudget, sendReminders, syncReminderIndex, week
 import { onSessionWritten } from './sessions';
 import { sendMeetupReminders } from './meetups';
 import { sendEveningLook } from './partners';
+import { resumeDeletions } from './deletion';
 import { onCommentWritten, onPostWritten, onReactionWritten } from './social';
 
 // Every function runs as the dedicated, keyless runtime service account, with a low instance cap to bound cost.
@@ -88,7 +89,7 @@ export const postWritten = onDocumentWritten('posts/{id}', async (e) => {
 
 const created = (e: { data?: { before: { exists: boolean }; after: { exists: boolean; data(): any } } }) => (e.data && !e.data.before.exists && e.data.after.exists ? e.data.after.data() : null);
 
-const commentOf = (e: { document: string; data?: { after: { exists: boolean; data(): any } } }) => ({ path: e.document, data: e.data?.after.exists ? e.data.after.data() : undefined });
+const commentOf = (e: { document: string; data?: { before: { exists: boolean }; after: { exists: boolean; data(): any } } }) => ({ path: e.document, data: e.data?.after.exists ? e.data.after.data() : undefined, removed: Boolean(e.data?.before.exists && !e.data.after.exists) });
 
 export const postCommentWritten = onDocumentWritten('posts/{id}/comments/{cid}', async (e) => {
   await onCommentWritten(`posts/${e.params.id}`, created(e), commentOf(e));
@@ -141,8 +142,10 @@ export const reminders = onSchedule({ schedule: 'every 15 minutes', timeoutSecon
   await sendEveningLook().catch((e) => console.error('evening look', e));
 });
 
-export const weekly = onSchedule({ schedule: '5 * * * *', timeoutSeconds: 540, maxInstances: 1 }, async () => {
-  await weeklyBonuses();
+// Hourly: the week ends at a different hour in each time zone. Unfinished account deletions are picked up here as well.
+export const weekly = onSchedule({ schedule: '5 * * * *', timeoutSeconds: 540, maxInstances: 1, secrets: [RESEND_API_KEY] }, async () => {
+  await weeklyBonuses().catch((e) => console.error('weekly bonuses', e));
+  await resumeDeletions();
 });
 
 export const maintenance = onSchedule({ schedule: '20 9 * * *', timeZone: 'Etc/UTC', timeoutSeconds: 540, maxInstances: 1, secrets: [RESEND_API_KEY] }, async () => {

@@ -198,11 +198,20 @@ function AccountSection() {
   };
   const remove = async () => {
     setBusy(true);
+    useSession.setState({ deleting: true });
     try {
-      await call('deleteAccount', { confirm: 'DELETE', keepPublicPlans: keep });
+      try {
+        await call('deleteAccount', { confirm: 'DELETE', keepPublicPlans: keep });
+      } catch (e) {
+        // The answer can be lost on the way. The sign-in is the first thing to go, so if that is gone the account is
+        // too, and the server finishes the rest by itself.
+        const gone = await user.reload().then(() => false, (x: { code?: string }) => ['auth/user-not-found', 'auth/user-token-expired', 'auth/invalid-user-token'].includes(x.code ?? ''));
+        if (!gone) throw e;
+      }
       // The account and its device entries are gone; this clears what is left on the device.
       await signOutHere({ notice: 'Your account has been deleted.', deviceEntry: false });
     } catch (e) {
+      useSession.setState({ deleting: false });
       toastError(errorMessage(e));
     } finally {
       setBusy(false);

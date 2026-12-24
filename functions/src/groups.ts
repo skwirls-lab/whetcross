@@ -1,6 +1,6 @@
 /** Groups: creation, invites, roles, membership, nudges (§8). */
 import { z } from 'zod';
-import { COLOR_CHOICES, LIMITS, emptyGroupTotals, idSchema, timeZoneSchema, toLocalDate, type Group, type GroupRole } from '@app/shared';
+import { COLOR_CHOICES, LIMITS, emptyGroupTotals, idSchema, timeZoneSchema, toLocalDate, type Church, type Group, type GroupRole } from '@app/shared';
 import { FieldValue, action, commitInChunks, db, ensure, fail, getMemberIndex, getProfile, getSettings, isBlockedEitherWay, now, randomCode, type Ctx } from './core';
 import { OPEN_ACCOUNTABILITY_NOTICE, deleteMemberDays, isOpen, setOpenAccountability } from './accountability';
 import { welcomedRef } from './groupProgress';
@@ -114,8 +114,12 @@ action('setInvite', z.object({ groupId: idSchema, mode: z.enum(['regenerate', 'd
   return { inviteCode: await setInviteCode('group', d.groupId, d.mode) };
 });
 
-/** Adds a member, updates the indexes and counts, and backfills their home feed with recent group posts. */
-export async function addMember(gid: string, uid: string): Promise<'joined' | 'already'> {
+/**
+ * Adds a member, updates the indexes and counts, and backfills their home feed with recent group posts. A linked church
+ * may take in the people who join its groups; that happens only for someone who was told so first (`toldChurch`, the
+ * church named on the screen they joined from).
+ */
+export async function addMember(gid: string, uid: string, opts: { toldChurch?: string | null } = {}): Promise<'joined' | 'already'> {
   const profile = await getProfile(uid);
   ensure(profile, 'failed-precondition', 'Finish setting up your account first.');
   const groupRef = db.doc(`groups/${gid}`);
@@ -139,7 +143,7 @@ export async function addMember(gid: string, uid: string): Promise<'joined' | 'a
   const recent = await groupRef.collection('feed').orderBy('createdAt', 'desc').limit(30).get();
   await commitInChunks(recent.docs.map((e) => (b) => b.set(db.doc(`users/${uid}/feed/${e.id}`), { ...e.data(), pinned: FieldValue.delete() }, { merge: true })));
   await backfillPrayers(gid, uid).catch((e) => console.error('prayer backfill', e));
-  if (group.churchId) {
+  if (group.churchId && opts.toldChurch === group.churchId) {
     const { autoJoinChurch } = await import('./churches');
     await autoJoinChurch(group.churchId, uid).catch((e) => console.error('auto-join church', e));
   }
@@ -152,9 +156,9 @@ export async function addMember(gid: string, uid: string): Promise<'joined' | 'a
 }
 
 /** A request to join, plus a note of it on the asker's own index so it can be found again (and cleaned up). */
-async function recordJoinRequest(gid: string, uid: string, p: { displayName: string; username: string; photoURL: string | null }) {
+async function recordJoinRequest(gid: string, uid: string, p: { displayName: string; username: string; photoURL: string | null }, toldChurch: string | null = null) {
   const batch = db.batch();
-  batch.set(db.doc(`groups/${gid}/joinRequests/${uid}`), { displayName: p.displayName, username: p.username, photoURL: p.photoURL, createdAt: now() });
+  batch.set(db.doc(`groups/${gid}/joinRequests/${uid}`), { displayName: p.displayName, username: p.username, photoURL: p.photoURL, toldChurch, createdAt: now() });
   batch.set(db.doc(`users/${uid}/private/memberIndex`), { requestedGroupIds: FieldValue.arrayUnion(gid) }, { merge: true });
   await batch.commit();
 }
@@ -170,9 +174,10 @@ export async function clearJoinRequest(gid: string, uid: string) {
 /**
  * `toldOpenAccountability` is what the join screen showed the person: whether it said that members of this group
  * see each other's daily reading. A screen that said "no" about a group that has since switched it on is sent back
- * to look again, so nobody joins without having been told. Older screens send nothing and join as before.
+ * to look again, so nobody joins without having been told. `toldChurch` is the church that screen said they would join
+ * along with the group. If it said nothing (an older screen, or the church was linked since), they join the group only.
  */
-action('joinByInvite', z.object({ code: z.string().min(4).max(40), toldOpenAccountability: z.boolean().optional() }), { rate: [30, 3600] }, async (ctx, d) => {
+action('joinByInvite', z.object({ code: z.string().min(4).max(40), toldOpenAccountability: z.boolean().optional(), toldChurch: idSchema.nullish() }), { rate: [30, 3600] }, async (ctx, d) => {
   const inv = (await db.doc(`invites/${d.code.toLowerCase()}`).get()).data() as { kind: 'group' | 'church'; id: string } | undefined;
   ensure(inv, 'not-found', 'That invite link is no longer valid. Ask for a new one.');
   if (inv.kind === 'church') {
@@ -186,12 +191,12 @@ action('joinByInvite', z.object({ code: z.string().min(4).max(40), toldOpenAccou
   if (isOpen(group) && d.toldOpenAccountability !== true && !(await role(inv.id, ctx.uid))) fail('failed-precondition', 'This group uses open accountability: members see each other\'s daily reading. Please open the invitation and read it before you join.');
   if (group.approveJoins && !(await role(inv.id, ctx.uid))) {
     const p = (await getProfile(ctx.uid))!;
-    await recordJoinRequest(inv.id, ctx.uid, p);
+    await recordJoinRequest(inv.id, ctx.uid, p, d.toldChurch ?? null);
     const leaders = await db.collection(`groups/${inv.id}/members`).where('role', 'in', ['owner', 'leader']).get();
     await notifyMany(leaders.docs.map((l) => l.id), { type: 'join_request', title: group.name, body: `${p.displayName} asked to join.`, link: `/groups/${inv.id}?tab=members`, tag: `jr_${inv.id}_${ctx.uid}` });
     return { kind: 'group', id: inv.id, status: 'requested' };
   }
-  await addMember(inv.id, ctx.uid);
+  await addMember(inv.id, ctx.uid, { toldChurch: d.toldChurch });
   return { kind: 'group', id: inv.id, status: 'joined' };
 });
 
@@ -205,8 +210,11 @@ action('previewInvite', z.object({ code: z.string().min(4).max(40) }), { onboard
   const doc = (await db.doc(`${inv.kind === 'group' ? 'groups' : 'churches'}/${inv.id}`).get()).data();
   if (!doc) return { found: false };
   const leader = inv.kind === 'group' ? (((await db.doc(`users/${(doc as Group).ownerUid}`).get()).data()?.displayName as string | undefined) ?? null) : null;
-  // Whether members here see each other's daily reading is said before anyone joins.
-  return { found: true, leader, kind: inv.kind, id: inv.id, name: doc.name, description: doc.description, emoji: doc.emoji, color: doc.color, memberCount: doc.memberCount, openAccountability: inv.kind === 'group' && isOpen(doc as Group) };
+  // A church that takes in everyone who joins this group is named before anyone joins, and so is whether members here
+  // see each other's daily reading.
+  const linked = inv.kind === 'group' ? (doc as Group).churchId : null;
+  const church = linked ? ((await db.doc(`churches/${linked}`).get()).data() as Church | undefined) : undefined;
+  return { found: true, leader, kind: inv.kind, id: inv.id, name: doc.name, description: doc.description, emoji: doc.emoji, color: doc.color, memberCount: doc.memberCount, openAccountability: inv.kind === 'group' && isOpen(doc as Group), church: linked && church?.autoJoinFromGroups ? { id: linked, name: church.name } : null };
 });
 
 action('requestJoinGroup', z.object({ groupId: idSchema }), { verified: true, rate: [20, 3600] }, async (ctx, d) => {
@@ -222,9 +230,10 @@ action('requestJoinGroup', z.object({ groupId: idSchema }), { verified: true, ra
 action('respondJoinRequest', z.object({ groupId: idSchema, uid: idSchema, accept: z.boolean() }), {}, async (ctx, d) => {
   await requireLeader(ctx, d.groupId);
   const ref = db.doc(`groups/${d.groupId}/joinRequests/${d.uid}`);
-  ensure((await ref.get()).exists, 'not-found', 'That request is no longer there.');
+  const request = await ref.get();
+  ensure(request.exists, 'not-found', 'That request is no longer there.');
   if (d.accept) {
-    await addMember(d.groupId, d.uid);
+    await addMember(d.groupId, d.uid, { toldChurch: request.data()!.toldChurch as string | null | undefined });
     const g = (await db.doc(`groups/${d.groupId}`).get()).data() as Group;
     await notify(d.uid, { type: 'join_accepted', title: g.name, body: isOpen(g) ? `You have been added to the group. ${OPEN_ACCOUNTABILITY_NOTICE}` : 'You have been added to the group.', link: `/groups/${d.groupId}` });
   }
@@ -238,8 +247,10 @@ export async function leaveGroupInternal(gid: string, uid: string, opts: { delet
   const memberRef = groupRef.collection('members').doc(uid);
   const outcome = await db.runTransaction(async (tx) => {
     const [g, m] = await Promise.all([tx.get(groupRef), tx.get(memberRef)]);
-    if (!g.exists || !m.exists) return 'none' as const;
+    if (!g.exists) return 'none' as const;
     const group = g.data() as Group;
+    // A deletion that was cut off after this point left the rest undone, so it goes through the rest again.
+    if (!m.exists) return !opts.deleting ? ('none' as const) : group.ownerUid === uid ? ('owner' as const) : ('member' as const);
     if (m.data()!.role === 'owner' && group.memberCount > 1 && !opts.deleting) fail('failed-precondition', 'Transfer ownership to another member before leaving.');
     tx.delete(memberRef);
     tx.update(groupRef, { memberCount: FieldValue.increment(-1) });
@@ -264,7 +275,7 @@ export async function leaveGroupInternal(gid: string, uid: string, opts: { delet
   if (outcome === 'owner') {
     // The owner left (account deletion, or they were alone). Hand the group on, or remove it if empty.
     const next = await groupRef.collection('members').orderBy('joinedAt').limit(20).get();
-    const heir = next.docs.find((x) => x.data().role === 'leader') ?? next.docs[0];
+    const heir = next.docs.find((x) => x.data().role === 'owner') ?? next.docs.find((x) => x.data().role === 'leader') ?? next.docs[0];
     if (heir) {
       await heir.ref.update({ role: 'owner' });
       await groupRef.update({ ownerUid: heir.id });

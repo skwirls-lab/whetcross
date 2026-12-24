@@ -78,6 +78,8 @@ Groups show counts, never who. The one exception is a group whose owner has swit
 | `prayerRequests/{id}` (+ `private/author`, `private/p_{uid}`, `comments`, `prayed`) | Functions | The card is safe for its audience; the author is private when anonymous. `private/p_{uid}` is the once-a-day check for "I prayed"; `prayed` entries have random ids. |
 | `plans/{id}` (+ `revisions/{n}/days`, `reviews`, `internal/moderation`) | Functions | Built-in plans are generated in code and have no documents. `internal/moderation` remembers reviewers' decisions and is never client-readable; a revision is readable by the plan's audience only when live or `published`. |
 | `invites`, `nudges`, `reminders`, `reports`, `adminQueue`, `adminData`, `config` | Functions | Operational. |
+| `friendAsks/{from}_{to}` | Functions | When one person last asked another to be friends and was declined; kept 30 days. No client reads it. |
+| `deletions/{uid}` | Functions | An account deletion under way (`functions/src/deletion.ts`), gone when it is done. Resumed by the hourly `weekly` function. No client reads it. |
 
 Index definitions and the query each one serves are in `docs/INDEXES.md`.
 

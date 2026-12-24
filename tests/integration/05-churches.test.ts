@@ -94,7 +94,7 @@ describe('churches', () => {
 
   it('joining a linked group joins the church automatically, unless the church turned that off', async () => {
     const auto = await createUser({ name: 'Auto Joiner' });
-    await auto.call('joinByInvite', { code: groupCode });
+    await auto.call('joinByInvite', { code: groupCode, toldChurch: cid });
     await waitFor(async () => expect(await get(`churches/${cid}/members/${auto.uid}`)).toMatchObject({ role: 'member', displayName: 'Auto Joiner' }));
     expect(await churches(auto)).toEqual([cid]);
     expect(await church()).toMatchObject({ memberCount: 4 });
@@ -103,7 +103,7 @@ describe('churches', () => {
     await pastor.call('updateChurch', { churchId: cid, autoJoinFromGroups: false, city: 'Shelbyville' });
     expect(await church()).toMatchObject({ autoJoinFromGroups: false, city: 'Shelbyville', name: 'Grace Chapel' });
     const manual = await createUser();
-    await manual.call('joinByInvite', { code: groupCode });
+    await manual.call('joinByInvite', { code: groupCode, toldChurch: cid });
     expect(await exists(`groups/${gid}/members/${manual.uid}`)).toBe(true);
     expect(await exists(`churches/${cid}/members/${manual.uid}`)).toBe(false);
     expect(await churches(manual)).toEqual([]);

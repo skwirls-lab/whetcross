@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { addDoc, collection, doc, limit, orderBy, query, serverTimestamp, where } from 'firebase/firestore';
-import { LIMITS, type GroupMember, type PrayerListItem, type PrayerRequest } from '@app/shared';
+import { LIMITS, type PrayerListItem, type PrayerRequest } from '@app/shared';
 import { Avatar, Button, Card, EmptyState, PageSpinner, SectionTitle, Sheet, Textarea, Toggle, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { call, db, errorMessage } from '@/lib/firebase';
-import { useDocs, useMyGroups } from '@/lib/data';
+import { useLedGroups, useMyGroups } from '@/lib/data';
 import { useDoc, useQuery } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { Comments } from '@/features/social/Comments';
@@ -34,8 +34,7 @@ export default function PrayerDetailPage() {
 
   // Which of the groups this was shared with I help lead.
   const sharedGroups = useMemo(() => (request?.groupIds ?? []).filter((g) => myGroupIds.includes(g)), [request?.groupIds, myGroupIds]);
-  const memberships = useDocs<GroupMember>(uid ? sharedGroups.map((g) => `groups/${g}/members/${uid}`) : []);
-  const ledGroups = admin ? (request?.groupIds ?? []) : sharedGroups.filter((g) => ['owner', 'leader'].includes(memberships[`groups/${g}/members/${uid}`]?.role ?? ''));
+  const ledGroups = useLedGroups(request?.groupIds ?? []);
   const groupName = (g: string) => groups.find((x) => x.id === g)?.name ?? 'this group';
 
   const prayed = useQuery<Prayed>(mine && id ? query(collection(db, `prayerRequests/${id}/prayed`), orderBy('createdAt', 'desc'), limit(200)) : null, `prayed:${id}:${mine}`);
@@ -218,7 +217,7 @@ export default function PrayerDetailPage() {
         <section aria-label="Comments">
           <SectionTitle>Comments</SectionTitle>
           {mine && request.anonymous && <p className="mb-3 rounded-xl bg-accent-soft p-3 text-xs text-muted">You posted this anonymously, but comments always show the name of the person who wrote them. Commenting here would show yours.</p>}
-          <Comments parentPath={`prayerRequests/${id}`} canModerate={ledGroups.length > 0} placeholder="Add an encouragement" emptyText="No comments yet. A word of encouragement goes a long way." />
+          <Comments parentPath={`prayerRequests/${id}`} canModerate={mine || ledGroups.length > 0} placeholder="Add an encouragement" emptyText="No comments yet. A word of encouragement goes a long way." />
         </section>
       </Page>
 

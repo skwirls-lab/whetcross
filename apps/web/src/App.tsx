@@ -71,6 +71,7 @@ export default function App() {
   useTheme();
   const user = useSession((s) => s.user);
   const profile = useSession((s) => s.profile);
+  const deleting = useSession((s) => s.deleting);
   const loc = useLocation();
   const signedInNoProfile = Boolean(user) && profile === null;
   const open = ['/welcome', '/signin', '/terms', '/privacy', '/guidelines', '/about', '/read', '/search', '/join'].some((p) => loc.pathname.startsWith(p));
@@ -86,6 +87,14 @@ export default function App() {
   useEffect(() => {
     if (ready) tracker.resumeOnStart();
   }, [ready]);
+  if (deleting) {
+    return (
+      <main id="main" role="status" className="flex min-h-dvh flex-col items-center justify-center gap-2 px-6 text-center">
+        <PageSpinner />
+        <p className="text-[15px] text-muted">Deleting your account. This can take a minute.</p>
+      </main>
+    );
+  }
   if (signedInNoProfile && !open) return <Navigate to="/welcome" replace />;
 
   const p = (el: React.ReactNode) => <Private>{el}</Private>;

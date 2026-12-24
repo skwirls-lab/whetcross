@@ -25,6 +25,8 @@ interface SessionState {
   settings: UserSettings;
   memberIndex: MemberIndex;
   admin: boolean;
+  /** Set while this account is being deleted: its profile goes first, which would otherwise look like a new account. */
+  deleting: boolean;
 }
 
 const emptyIndex: MemberIndex = { groupIds: [], churchIds: [], friendCount: 0 };
@@ -35,6 +37,7 @@ export const useSession = create<SessionState>(() => ({
   settings: withSettingsDefaults(readLocal(), deviceTimeZone()),
   memberIndex: emptyIndex,
   admin: false,
+  deleting: false,
 }));
 
 let unsub: (() => void)[] = [];

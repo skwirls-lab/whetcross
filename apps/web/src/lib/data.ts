@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigationType } from 'react-router-dom';
 import { collection, doc, limit as qLimit, onSnapshot, orderBy, query, where, type DocumentData, type Query } from 'firebase/firestore';
-import type { Group, UserProfile } from '@app/shared';
+import type { Group, GroupMember, UserProfile } from '@app/shared';
 import { db } from './firebase';
 import { useOnline, type WithId } from './hooks';
 import { useSession } from './session';
@@ -27,6 +27,16 @@ export function useDocs<T = DocumentData>(paths: string[]): Record<string, WithI
     return () => subs.forEach((u) => u());
   }, [key]);
   return state;
+}
+
+/** Which of these groups the signed-in person helps lead. An administrator helps lead all of them. */
+export function useLedGroups(groupIds: string[]): string[] {
+  const uid = useSession((s) => s.user?.uid);
+  const admin = useSession((s) => s.admin);
+  const mine = useSession((s) => s.memberIndex.groupIds);
+  const shared = groupIds.filter((g) => mine.includes(g));
+  const rows = useDocs<GroupMember>(uid ? shared.map((g) => `groups/${g}/members/${uid}`) : []);
+  return admin ? groupIds : shared.filter((g) => ['owner', 'leader'].includes(rows[`groups/${g}/members/${uid}`]?.role ?? ''));
 }
 
 /** The groups the signed-in user belongs to, in a stable order. */

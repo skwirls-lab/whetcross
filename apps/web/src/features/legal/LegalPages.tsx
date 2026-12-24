@@ -269,10 +269,11 @@ export function PrivacyPage() {
             <span className="font-medium">Export.</span> In <A to="/settings">Settings</A> you can download a copy of your data as a file.
           </li>
           <li>
-            <span className="font-medium">Delete.</span> In <A to="/settings">Settings</A> you can delete your account. This removes your account and what you logged and shared. For devotionals you published to the public library you choose whether they are deleted or kept and credited to “a former member”.
+            <span className="font-medium">Delete.</span> In <A to="/settings">Settings</A> you can delete your account. This removes your account and what you logged and shared, usually within a minute; if something interrupts it, it is finished automatically. For devotionals you published to the public library you choose whether they are deleted or kept and credited to “a former member”.
           </li>
           <li>You can also delete individual sessions, posts, comments, prayer requests, notes, highlights, and assistant conversations at any time.</li>
         </UL>
+        <P>When a friend request is declined, we remember that for 30 days so the same person cannot keep asking.</P>
         <P>Once deleted, data may remain in backups for up to 14 days before it is overwritten.</P>
 
         <H>Children</H>

@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
+import { useEffect, useState } from 'react';
+import { createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword } from 'firebase/auth';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { BRAND } from '@app/shared';
 import { Button, Field, Input, toast } from '@/components/ui';
 import { Logo } from '@/components/Layout';
 import { auth, errorMessage, firebaseConfigured } from '@/lib/firebase';
 import { useSession } from '@/lib/session';
+import { prepareGoogle, signInWithGoogle } from './google';
 
 export default function SignInPage() {
   const user = useSession((s) => s.user);
@@ -19,6 +20,7 @@ export default function SignInPage() {
   const state = useLocation().state as { from?: unknown; joining?: unknown } | null;
   const from = state?.from;
   const joining = typeof state?.joining === 'string' ? state.joining : null;
+  useEffect(prepareGoogle, []);
   if (user) {
     // Someone who followed an invite link while signed out goes back to it; otherwise back to the screen
     // that asked them to sign in (for example the "Log reading" shortcut).
@@ -51,7 +53,7 @@ export default function SignInPage() {
       <h1 className="text-2xl font-semibold text-ink">{mode === 'in' ? 'Welcome back' : 'Create your account'}</h1>
       {joining && <p className="mt-1 text-[15px] text-muted">to join {joining}</p>}
       {!firebaseConfigured && <p role="alert" className="mt-3 rounded-xl bg-raised p-3 text-sm text-muted">Accounts are not set up for this build yet. You can still read the Bible.</p>}
-      <Button className="mt-6" block size="lg" variant="secondary" disabled={busy} onClick={() => run(() => signInWithPopup(auth, new GoogleAuthProvider()))}>
+      <Button className="mt-6" block size="lg" variant="secondary" disabled={busy} onClick={() => run(signInWithGoogle)}>
         Continue with Google
       </Button>
       <div className="my-5 flex items-center gap-3 text-xs text-muted">

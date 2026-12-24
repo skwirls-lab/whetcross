@@ -417,7 +417,7 @@ function SettingsTab({ church, isAdmin, isMember }: { church: WithId<Church>; is
               checked={church.autoJoinFromGroups}
               onChange={(v) => void act('updateChurch', { churchId: cid, autoJoinFromGroups: v })}
               label="Add people who join a linked group"
-              description="Someone who joins one of this church's groups becomes a church member too."
+              description="Someone who joins one of this church's groups becomes a church member too. The invitation tells them so before they join."
             />
           </Card>
 

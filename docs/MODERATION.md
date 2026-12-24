@@ -44,6 +44,8 @@ Group-only and private devotionals are not AI-reviewed; they follow the group's 
 
 ## Reports
 
+The person whose post or prayer request a comment is under can remove it themselves, as can the group's leaders.
+
 Anyone with a verified email can report a post, comment, prayer request, announcement, devotional, profile, group, or church that they are able to see.
 
 - Reports inside a group go to that group's leaders; inside a church, to its admins; everything else, and anything a leader does not resolve, to site admins.

@@ -157,7 +157,7 @@ describe('an invitation opened by someone who is not signed in', () => {
     const [owner, member] = (await people('Olive Owner', 'Mary Member')) as [TestUser, TestUser];
     const g = await makeGroup(owner, [member], { name: 'Tuesday Group', description: 'Reading John.', openAccountability: true });
     const seen = await ask(g.inviteCode);
-    expect(seen).toEqual({ found: true, leader: 'Olive Owner', kind: 'group', id: g.id, name: 'Tuesday Group', description: 'Reading John.', emoji: '📖', color: 'amber', memberCount: 2, openAccountability: true });
+    expect(seen).toEqual({ found: true, leader: 'Olive Owner', kind: 'group', id: g.id, name: 'Tuesday Group', description: 'Reading John.', emoji: '📖', color: 'amber', memberCount: 2, openAccountability: true, church: null });
     expect(await ask('zzzzzzzzzz')).toEqual({ found: false });
     const church = await owner.call<{ inviteCode: string }>('createChurch', { name: 'Grace Church', city: 'Springfield', description: '', statementOfFaith: '' });
     expect(await ask(church.inviteCode)).toMatchObject({ found: true, kind: 'church', name: 'Grace Church', leader: null });

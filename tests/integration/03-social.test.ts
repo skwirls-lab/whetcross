@@ -31,6 +31,9 @@ describe('friend requests', () => {
     expect(await exists(`friendships/${friendshipId(a.uid, b.uid)}`)).toBe(false);
     expect(await friendCount(a)).toBe(0);
 
+    // After a no, asking again has to wait (see 21-sturdy). Time passes.
+    await expectFail(a.call('sendFriendRequest', { uid: b.uid }), 'failed-precondition');
+    await db.doc(`friendAsks/${a.uid}_${b.uid}`).delete();
     await a.call('sendFriendRequest', { uid: b.uid });
     // Only the recipient can accept.
     await expectFail(a.call('respondFriendRequest', { from: a.uid, accept: true }), 'not-found');

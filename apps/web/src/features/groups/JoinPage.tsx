@@ -7,7 +7,7 @@ import { call, errorMessage } from '@/lib/firebase';
 import { useSession } from '@/lib/session';
 import { AccountabilityJoinNotice } from './Accountability';
 
-type Preview = { found: false } | { found: true; kind: 'group' | 'church'; id: string; name: string; description: string; emoji: string; color: string; memberCount: number; /** Whose group it is. Null for a church, or if they are gone. */ leader?: string | null; openAccountability?: boolean };
+type Preview = { found: false } | { found: true; kind: 'group' | 'church'; id: string; name: string; description: string; emoji: string; color: string; memberCount: number; /** Whose group it is. Null for a church, or if they are gone. */ leader?: string | null; openAccountability?: boolean; /** A church that everyone who joins this group becomes a member of. */ church?: { id: string; name: string } | null };
 interface JoinResult {
   kind: 'group' | 'church';
   id: string;
@@ -15,6 +15,14 @@ interface JoinResult {
 }
 
 const primaryLink = 'inline-flex h-12 items-center rounded-full bg-accent px-6 font-medium text-accent-ink hover:opacity-90';
+
+function ChurchJoinNotice({ name }: { name: string }) {
+  return (
+    <p role="note" className="max-w-md rounded-2xl border border-line bg-raised px-3 py-2 text-left text-sm text-ink">
+      <span className="font-medium">This group is part of {name}, so joining adds you to the church as well.</span> Its members can see your name in the member list. You will see its announcements and prayer list. The church does not see your reading unless you share it, and you can leave it at any time.
+    </p>
+  );
+}
 
 export default function JoinPage() {
   const { code = '' } = useParams();
@@ -46,10 +54,11 @@ export default function JoinPage() {
   const join = async () => {
     setBusy(true);
     try {
-      // The backend is told what this screen said about open accountability, so nobody joins a group that switched
-      // it on after the invite was opened without having been told.
+      // The backend is told what this screen said about open accountability and about the group's church, so nobody
+      // comes into either without having been told.
       const told = preview?.found === true && preview.openAccountability === true;
-      const r = await call<{ code: string; toldOpenAccountability: boolean }, JoinResult>('joinByInvite', { code, toldOpenAccountability: told });
+      const toldChurch = preview?.found ? (preview.church?.id ?? null) : null;
+      const r = await call<{ code: string; toldOpenAccountability: boolean; toldChurch: string | null }, JoinResult>('joinByInvite', { code, toldOpenAccountability: told, toldChurch });
       if (r.status === 'requested') return setRequested(true);
       toast(preview?.found ? `Welcome to ${preview.name}.` : 'You are in.');
       nav(r.kind === 'church' ? `/churches/${r.id}` : `/groups/${r.id}`, { replace: true });
@@ -89,6 +98,7 @@ export default function JoinPage() {
   } else {
     const isChurch = preview.kind === 'church';
     const to = isChurch ? `/churches/${preview.id}` : `/groups/${preview.id}`;
+    const church = preview.church && !(index.churchIds ?? []).includes(preview.church.id) ? preview.church : null;
     const already = (isChurch ? index.churchIds : index.groupIds).includes(preview.id);
     body = (
       <Card className="mx-auto flex max-w-md flex-col items-center gap-3 py-8 text-center">
@@ -100,6 +110,7 @@ export default function JoinPage() {
         {!user ? (
           <>
             {preview.openAccountability && <AccountabilityJoinNotice />}
+            {church && <ChurchJoinNotice name={church.name} />}
             <Link to="/signin?new=1" state={{ joining: preview.name }} className={primaryLink}>Create an account to join</Link>
             <Link to="/signin" state={{ joining: preview.name }} className="min-h-9 py-1.5 text-sm font-medium text-accent hover:underline">I already have an account</Link>
             <p className="max-w-xs text-xs text-muted">{BRAND.name} is a free app for keeping each other in the Word. No ads.</p>
@@ -117,6 +128,7 @@ export default function JoinPage() {
         ) : (
           <>
             {preview.openAccountability && <AccountabilityJoinNotice />}
+            {church && <ChurchJoinNotice name={church.name} />}
             <Button size="lg" busy={busy} onClick={join}>Join {preview.name}</Button>
             {!preview.openAccountability && (
               <p className="max-w-xs text-xs text-muted">

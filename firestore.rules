@@ -420,5 +420,7 @@ service cloud.firestore {
     match /reminders/{uid} { allow read, write: if false; }
     match /rateLimits/{id} { allow read, write: if false; }
     match /nudges/{id} { allow read, write: if false; }
+    match /friendAsks/{id} { allow read, write: if false; }
+    match /deletions/{uid} { allow read, write: if false; }
   }
 }

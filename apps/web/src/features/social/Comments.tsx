@@ -11,7 +11,7 @@ import { openReport } from './reportStore';
 
 /**
  * Comments under any parent document (a post, a prayer request, an announcement, a plan day).
- * `canModerate` lets a leader or admin remove other people's comments.
+ * `canModerate` lets the person it is under, a leader, or an admin remove other people's comments.
  */
 export function Comments({ parentPath, canModerate, placeholder = 'Add a comment', emptyText = 'No comments yet.' }: { parentPath: string; canModerate?: boolean; placeholder?: string; emptyText?: string }) {
   const user = useSession((s) => s.user);
@@ -56,7 +56,10 @@ export function Comments({ parentPath, canModerate, placeholder = 'Add a comment
   const remove = async (id: string, mine: boolean) => {
     try {
       if (mine) await deleteDoc(doc(col, id));
-      else await call('removeComment', { path: `${parentPath}/comments/${id}` });
+      else {
+        await call('removeComment', { path: `${parentPath}/comments/${id}` });
+        toast('Comment removed.');
+      }
     } catch (e) {
       toastError(errorMessage(e));
     }

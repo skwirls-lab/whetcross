@@ -17,6 +17,8 @@ beforeEach(() =>
     'config/builtinPlans': { usedBy: {} },
     'reminders/alice': { nextAt: T0, token: 'x' },
     'rateLimits/alice_prayFor_1': { count: 3 },
+    'friendAsks/alice_bob': { from: 'alice', to: 'bob', rangAt: T0 },
+    'deletions/alice': { attempts: 0 },
     'nudges/g1_alice_bob': { from: 'alice', to: 'bob', groupId: 'g1', createdAt: T0 },
     'secrets/s1': { key: 'value' },
   }),
@@ -119,8 +121,8 @@ describe('config', () => {
   });
 });
 
-describe('reminders, rateLimits, nudges: Functions-only internals', () => {
-  const paths = ['reminders/alice', 'rateLimits/alice_prayFor_1', 'nudges/g1_alice_bob'];
+describe('reminders, rateLimits, nudges, friendAsks, deletions: Functions-only internals', () => {
+  const paths = ['reminders/alice', 'rateLimits/alice_prayFor_1', 'nudges/g1_alice_bob', 'friendAsks/alice_bob', 'deletions/alice'];
   it('nobody reads them, not even the person they are about or a site admin', async () => {
     for (const db of [as('alice'), as('bob'), asAdmin(), anon()]) {
       for (const p of paths) {

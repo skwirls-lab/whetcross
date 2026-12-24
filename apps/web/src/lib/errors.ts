@@ -12,6 +12,7 @@ const AUTH: Record<string, string> = {
   'auth/weak-password': 'Choose a password with at least 6 characters.',
   'auth/popup-closed-by-user': '',
   'auth/cancelled-popup-request': '',
+  'auth/popup-blocked': 'Your browser kept the Google window from opening. Tap the button once more.',
 };
 
 export interface ErrorContext {

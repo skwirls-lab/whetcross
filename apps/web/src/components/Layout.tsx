@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BRAND } from '@app/shared';
 import { useSession } from '@/lib/session';
 import { useOnline } from '@/lib/hooks';
+import { ErrorBoundary } from './ErrorBoundary';
 import { cx } from './ui';
 import { openQuickLog } from '@/features/sessions/quickLogStore';
 import { useUnreadCount } from '@/features/notifications/useUnread';
@@ -61,7 +62,9 @@ export function Layout() {
   if (user === null && loc.pathname === '/') {
     return (
       <main id="main">
-        <Outlet />
+        <ErrorBoundary resetKey={loc.key}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
     );
   }
@@ -99,7 +102,9 @@ export function Layout() {
           </div>
         )}
         <main id="main" className={cx('min-w-0 flex-1', inReader ? 'pb-20 md:pb-0' : 'pb-24 md:pb-10')}>
+          <ErrorBoundary resetKey={loc.key}>
           <Outlet />
+        </ErrorBoundary>
         </main>
       </div>
 

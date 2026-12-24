@@ -1,12 +1,20 @@
 /** Friends, posts, feed fan-out, comments, and reactions (§7). */
 import { z } from 'zod';
 import { LIMITS, REACTIONS, audienceSchema, formatRange, idSchema, parseRangeId, rangeIdSchema, type FeedEntry, type Post, type PrayerRequest } from '@app/shared';
-import { FieldValue, action, areFriends, commitInChunks, db, deleteQuery, ensure, fail, friendUids, friendshipId, getMemberIndex, getProfile, isBlockedEitherWay, now, type Ctx } from './core';
+import { FieldValue, Timestamp, action, areFriends, commitInChunks, db, deleteQuery, ensure, fail, friendUids, friendshipId, getMemberIndex, getProfile, isBlockedEitherWay, now, type Ctx } from './core';
 import { notify } from './notify';
 
 // ---------- friends ----------
 
-action('sendFriendRequest', z.object({ uid: idSchema }), { verified: true, rate: [40, 3600] }, async (ctx, d) => {
+/** What is remembered about one person asking another, so that asking again and again cannot be used to pester. */
+const askRef = (from: string, to: string) => db.doc(`friendAsks/${from}_${to}`);
+const DAY_MS = 86400_000;
+/** After a no, this long before they can be asked again. (They can always do the asking themselves.) */
+const ASK_AGAIN_MS = 30 * DAY_MS;
+/** A request that is taken back and sent again reaches the list each time, but makes a phone ring only this often. */
+const RING_AGAIN_MS = 7 * DAY_MS;
+
+action('sendFriendRequest', z.object({ uid: idSchema }), { verified: true, rate: [40, 86400] }, async (ctx, d) => {
   ensure(d.uid !== ctx.uid, 'invalid-argument', 'That is you.');
   const [me, them, idx] = await Promise.all([getProfile(ctx.uid), getProfile(d.uid), getMemberIndex(ctx.uid)]);
   ensure(them, 'not-found', 'That person could not be found.');
@@ -18,8 +26,16 @@ action('sendFriendRequest', z.object({ uid: idSchema }), { verified: true, rate:
     await acceptFriend(ctx.uid, d.uid);
     return { status: 'friends' };
   }
-  await db.doc(`friendRequests/${ctx.uid}_${d.uid}`).set({ from: ctx.uid, to: d.uid, fromName: me!.displayName, fromUsername: me!.username, fromPhoto: me!.photoURL, createdAt: now() });
-  await notify(d.uid, { type: 'friend_request', title: 'Friend request', body: `${me!.displayName} would like to be friends.`, link: '/friends', pref: 'friends', tag: `fr_${ctx.uid}` });
+  const request = db.doc(`friendRequests/${ctx.uid}_${d.uid}`);
+  // Already waiting for an answer: asking twice is not news.
+  if ((await request.get()).exists) return { status: 'requested' };
+  const past = (await askRef(ctx.uid, d.uid).get()).data() as { rangAt?: Timestamp; declinedAt?: Timestamp } | undefined;
+  const since = (t?: Timestamp) => (t ? Date.now() - t.toMillis() : Infinity);
+  ensure(since(past?.declinedAt) > ASK_AGAIN_MS, 'failed-precondition', 'You asked them not long ago. Give it a few weeks, or let them add you.');
+  const silent = since(past?.rangAt) < RING_AGAIN_MS;
+  await request.set({ from: ctx.uid, to: d.uid, fromName: me!.displayName, fromUsername: me!.username, fromPhoto: me!.photoURL, createdAt: now() });
+  if (!silent) await askRef(ctx.uid, d.uid).set({ from: ctx.uid, to: d.uid, rangAt: now(), expiresAt: Timestamp.fromMillis(Date.now() + ASK_AGAIN_MS) });
+  await notify(d.uid, { type: 'friend_request', title: 'Friend request', body: `${me!.displayName} would like to be friends.`, link: '/friends', pref: 'friends', tag: `fr_${ctx.uid}`, silent });
   return { status: 'requested' };
 });
 
@@ -42,7 +58,7 @@ async function acceptFriend(me: string, other: string) {
     for (const u of [me, other]) tx.set(db.doc(`users/${u}/private/memberIndex`), { friendCount: FieldValue.increment(1) }, { merge: true });
     return true;
   });
-  await Promise.all([clearFriendRequestNotice(other, me), clearFriendRequestNotice(me, other)]);
+  await Promise.all([clearFriendRequestNotice(other, me), clearFriendRequestNotice(me, other), askRef(other, me).delete(), askRef(me, other).delete()]);
   if (!created) return;
   await Promise.all([backfillFriendFeed(me, other), backfillFriendFeed(other, me)]);
   const p = await getProfile(me);
@@ -54,6 +70,7 @@ action('respondFriendRequest', z.object({ from: idSchema, accept: z.boolean() })
   ensure((await ref.get()).exists, 'not-found', 'That request is no longer there.');
   if (!d.accept) {
     await ref.delete();
+    await askRef(d.from, ctx.uid).set({ from: d.from, to: ctx.uid, declinedAt: now(), expiresAt: Timestamp.fromMillis(Date.now() + ASK_AGAIN_MS) }, { merge: true });
     return void (await clearFriendRequestNotice(d.from, ctx.uid));
   }
   await acceptFriend(ctx.uid, d.from);
@@ -228,14 +245,26 @@ const CONVERSATION_LOOKBACK = 100;
  * heard. Not the person who wrote it, not anyone told already, not across a block, and not someone who can no longer
  * see the conversation. One notice for each conversation, replaced as it goes on.
  */
-async function tellConversation(comments: FirebaseFirestore.CollectionReference, created: { authorUid: string; authorName: string; text: string }, n: { title: string; link: string; tag: string; told: (string | null | undefined)[]; canSee: (uid: string) => Promise<boolean> }) {
+async function tellConversation(comments: FirebaseFirestore.CollectionReference, created: { authorUid: string; authorName: string; text: string }, n: { title: string; link: string; tag: string; about?: string; told: (string | null | undefined)[]; canSee: (uid: string) => Promise<boolean> }) {
   const recent = await comments.orderBy('createdAt', 'desc').limit(CONVERSATION_LOOKBACK).select('authorUid').get();
   const others = new Set(recent.docs.map((d) => d.data().authorUid as string | null).filter((u): u is string => Boolean(u)));
   for (const u of [created.authorUid, ...n.told]) if (u) others.delete(u);
   await Promise.all(
     [...others].map(async (u) => {
       if ((await isBlockedEitherWay(u, created.authorUid)) || !(await n.canSee(u))) return;
-      await notify(u, { type: 'comment', title: n.title, body: created.text.slice(0, 140), link: n.link, pref: 'reactions', tag: n.tag });
+      await notify(u, { type: 'comment', title: n.title, body: created.text.slice(0, 140), link: n.link, pref: 'reactions', tag: n.tag, about: n.about });
+    }),
+  );
+}
+
+/** A comment that was removed is not left standing in the notices it made. A later comment has already replaced it there. */
+async function forgetNotices(comments: FirebaseFirestore.CollectionReference, tag: string, path: string, others: (string | null | undefined)[]) {
+  const recent = await comments.orderBy('createdAt', 'desc').limit(CONVERSATION_LOOKBACK).select('authorUid').get();
+  const people = new Set([...others, ...recent.docs.map((d) => d.data().authorUid as string | null)].filter((u): u is string => Boolean(u)));
+  await Promise.all(
+    [...people].map(async (u) => {
+      const ref = db.doc(`users/${u}/notifications/${tag}`);
+      if ((await ref.get()).data()?.about === path) await ref.delete();
     }),
   );
 }
@@ -243,7 +272,7 @@ async function tellConversation(comments: FirebaseFirestore.CollectionReference,
 const isMember = async (path: string) => (await db.doc(path).get()).exists;
 
 /** Recounts comments under a parent and tells its author and the rest of the conversation about a new one. Counting keeps replays harmless. */
-export async function onCommentWritten(parentPath: string, created: { authorUid: string; authorName: string; text: string } | null, comment?: { path: string; data: { authorUid?: string; authorName?: string; authorPhoto?: string | null } | undefined }) {
+export async function onCommentWritten(parentPath: string, created: { authorUid: string; authorName: string; text: string } | null, comment?: { path: string; data: { authorUid?: string; authorName?: string; authorPhoto?: string | null } | undefined; removed?: boolean }) {
   // The name and photo on a comment come from the client. Replace them with the author's real ones if they differ
   // (the corrected write runs this again, finds them equal, and stops).
   if (comment?.data?.authorUid) {
@@ -258,7 +287,8 @@ export async function onCommentWritten(parentPath: string, created: { authorUid:
   const planDay = /^groups\/([\w-]+)\/planRuns\/([\w-]+)\/days\/(\d+)$/.exec(parentPath);
   if (planDay) {
     const [, gid, rid, day] = planDay as unknown as [string, string, string, string];
-    if (created) await tellConversation(parent.collection('comments'), created, { title: `${created.authorName} also commented on day ${day}`, link: `/groups/${gid}?tab=plans`, tag: `c_${rid}_${day}`, told: [], canSee: (u) => isMember(`groups/${gid}/members/${u}`) });
+    if (comment?.removed) await forgetNotices(parent.collection('comments'), `c_${rid}_${day}`, comment.path, []);
+    if (created) await tellConversation(parent.collection('comments'), created, { title: `${created.authorName} also commented on day ${day}`, link: `/groups/${gid}?tab=plans`, tag: `c_${rid}_${day}`, about: comment?.path, told: [], canSee: (u) => isMember(`groups/${gid}/members/${u}`) });
     return;
   }
   const snap = await parent.get();
@@ -266,8 +296,12 @@ export async function onCommentWritten(parentPath: string, created: { authorUid:
   const count = (await parent.collection('comments').count().get()).data().count;
   const patch: Record<string, unknown> = { commentCount: count };
   if (parentPath.startsWith('prayerRequests/') && created) patch.lastActivityAt = now();
-  await parent.update(patch);
-  if (!created) return;
+  // Deleted while this was running: there is nothing left to count on, and nobody to tell.
+  const there = await parent.update(patch).then(() => true, (e: { code?: number | string }) => {
+    if (e.code === 5 || e.code === 'not-found') return false;
+    throw e;
+  });
+  if (!there || (!created && !comment?.removed)) return;
 
   const data = snap.data()!;
   const church = /^churches\/([\w-]+)\//.exec(parentPath)?.[1];
@@ -275,9 +309,10 @@ export async function onCommentWritten(parentPath: string, created: { authorUid:
   if (!owner && parentPath.startsWith('prayerRequests/')) owner = (await parent.collection('private').doc('author').get()).data()?.uid as string | undefined;
   const link = parentPath.startsWith('posts/') ? `/post/${parent.id}` : church ? `/churches/${church}` : `/prayer/${parent.id}`;
   const tag = `c_${parent.id}`;
+  if (!created) return forgetNotices(parent.collection('comments'), tag, comment!.path, [owner]);
   const discussion = data.kind === 'discussion';
   if (owner && owner !== 'system' && owner !== created.authorUid) {
-    await notify(owner, { type: 'comment', title: discussion ? `${created.authorName} answered your question` : `${created.authorName} commented`, body: created.text.slice(0, 140), link, pref: 'reactions', tag });
+    await notify(owner, { type: 'comment', title: discussion ? `${created.authorName} answered your question` : `${created.authorName} commented`, body: created.text.slice(0, 140), link, pref: 'reactions', tag, about: comment?.path });
   }
   const canSee = async (u: string): Promise<boolean> => {
     if (church) return isMember(`churches/${church}/members/${u}`);
@@ -286,7 +321,7 @@ export async function onCommentWritten(parentPath: string, created: { authorUid:
     if (((data.groupIds as string[] | undefined) ?? []).some((g) => idx.groupIds.includes(g)) || ((data.churchIds as string[] | undefined) ?? []).some((c) => (idx.churchIds ?? []).includes(c))) return true;
     return Boolean(data.friends && owner && (await areFriends(u, owner)));
   };
-  await tellConversation(parent.collection('comments'), created, { title: discussion ? `${created.authorName} also replied` : `${created.authorName} also commented`, link, tag, told: [owner], canSee });
+  await tellConversation(parent.collection('comments'), created, { title: discussion ? `${created.authorName} also replied` : `${created.authorName} also commented`, link, tag, about: comment?.path, told: [owner], canSee });
 }
 
 /** Where a user's own record of one reaction lives. Reaction documents carry no uid field to search by. */
@@ -317,7 +352,7 @@ export async function onReactionWritten(parentPath: string, created: { uid: stri
   }
 }
 
-/** A leader or admin removes someone else's comment. Authors delete their own directly. */
+/** Someone else's comment is removed by the person whose post or request it is under, a leader or church admin, or an administrator. Authors delete their own directly. */
 action('removeComment', z.object({ path: z.string().max(400) }), {}, async (ctx, d) => {
   const m = /^(posts|prayerRequests)\/([\w-]+)\/comments\/([\w-]+)$/.exec(d.path) ?? /^(churches)\/([\w-]+)\/announcements\/[\w-]+\/comments\/[\w-]+$/.exec(d.path) ?? /^(groups)\/([\w-]+)\/planRuns\/[\w-]+\/days\/\d+\/comments\/[\w-]+$/.exec(d.path);
   ensure(m, 'invalid-argument', 'Unknown comment.');
@@ -326,6 +361,8 @@ action('removeComment', z.object({ path: z.string().max(400) }), {}, async (ctx,
   if (!allowed && m[1] === 'churches') allowed = (await db.doc(`churches/${m[2]}/members/${ctx.uid}`).get()).data()?.role === 'admin';
   if (!allowed && (m[1] === 'posts' || m[1] === 'prayerRequests')) {
     const parent = (await db.doc(`${m[1]}/${m[2]}`).get()).data();
+    const author = m[1] === 'posts' ? parent?.authorUid : (await db.doc(`prayerRequests/${m[2]}/private/author`).get()).data()?.uid;
+    allowed = Boolean(author) && author === ctx.uid;
     for (const g of (parent?.groupIds ?? []) as string[]) if (await canModerateGroup(ctx, g)) allowed = true;
   }
   if (!allowed) fail('permission-denied', 'You cannot remove this comment.');
