@@ -25,6 +25,7 @@ import { runQueuedReview } from './review';
 import { dailyMaintenance, resetAiBudget, sendReminders, syncReminderIndex, weeklyBonuses } from './scheduled';
 import { onSessionWritten } from './sessions';
 import { sendMeetupReminders } from './meetups';
+import { sendEveningLook } from './partners';
 import { onCommentWritten, onPostWritten, onReactionWritten } from './social';
 
 // Every function runs as the dedicated, keyless runtime service account, with a low instance cap to bound cost.
@@ -42,7 +43,7 @@ const authOf = (req: { auth?: { uid: string; token: Record<string, unknown> } })
 export const api = onCall({ enforceAppCheck, invoker: 'private', secrets: [RESEND_API_KEY], maxInstances: 20, timeoutSeconds: 300 }, async (req) => {
   const { action, data } = (req.data ?? {}) as { action?: unknown; data?: unknown };
   if (typeof action !== 'string') fail('invalid-argument', 'Missing action.');
-  return runAction(action, data, authOf(req));
+  return runAction(action, data, authOf(req), req.rawRequest?.ip);
 });
 
 export const aiAssistant = onCall({ enforceAppCheck, invoker: 'private', secrets: [OPENROUTER_API_KEY, RESEND_API_KEY], maxInstances: 5, timeoutSeconds: 300 }, async (req) => {
@@ -139,8 +140,10 @@ export const prayerListWritten = onDocumentWritten('users/{uid}/prayerList/{id}'
 // ----- schedules -----
 
 export const reminders = onSchedule({ schedule: 'every 15 minutes', timeoutSeconds: 300, maxInstances: 1 }, async () => {
-  await sendReminders();
+  // Each on its own: a fault in one must not cost everyone the others.
+  await sendReminders().catch((e) => console.error('reminders', e));
   await sendMeetupReminders().catch((e) => console.error('meetup reminders', e));
+  await sendEveningLook().catch((e) => console.error('evening look', e));
 });
 
 export const weekly = onSchedule({ schedule: '5 * * * *', timeoutSeconds: 540, maxInstances: 1 }, async () => {

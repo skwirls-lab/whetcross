@@ -97,7 +97,7 @@ test('plans: a leader starts a plan for the group, a member joins and finishes d
   await expect(b.page.getByRole('heading', { name: 'Day 1 discussion' })).toBeVisible();
   await b.page.getByRole('textbox', { name: 'Share a thought about today’s reading' }).fill('Blessed is the man: what a way to open the Psalms.');
   await b.page.getByRole('button', { name: 'Send' }).click();
-  await expect(b.page.getByRole('region', { name: 'Comments' }).getByText('Blessed is the man: what a way to open the Psalms.')).toBeVisible();
+  await expect(b.page.getByRole('region', { name: 'Comments' }).getByRole('list').getByText('Blessed is the man: what a way to open the Psalms.')).toBeVisible();
   const discussion = a.page.getByRole('region', { name: 'Comments' });
   await expect(discussion.getByText('Blessed is the man: what a way to open the Psalms.')).toBeVisible();
   await expect(discussion.getByRole('link', { name: member.name }).first()).toBeVisible();

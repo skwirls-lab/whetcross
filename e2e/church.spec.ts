@@ -34,7 +34,7 @@ test('church: created by its admin, a group asks to be linked and is approved, a
 
   // The group leader joins the church with its link, then asks to link her group.
   await l.page.goto(invite);
-  await expect(l.page.getByText('Church invitation')).toBeVisible();
+  await expect(l.page.getByText('You are invited to join')).toBeVisible();
   await l.page.getByRole('button', { name: `Join ${churchName}` }).click();
   await expect(l.page).toHaveURL(/\/churches\/[\w-]+$/);
   await expect(l.page.getByRole('heading', { name: 'No announcements yet' })).toBeVisible();

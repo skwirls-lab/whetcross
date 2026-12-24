@@ -8,6 +8,10 @@ export interface NudgeTarget {
   uid: string;
   name: string;
   kind: NudgeKind;
+  /** How their day stands, where the caller knows it: "Read today, 12 min". */
+  status?: string;
+  /** Already encouraged today from this screen. */
+  sent?: boolean;
 }
 
 /**
@@ -52,8 +56,9 @@ export function NudgeSheet({ groupId, target, onClose, onSent }: { groupId: stri
   };
 
   return (
-    <Sheet open onClose={onClose} title={`Encourage ${target.name}`} footer={<Button block busy={busy} onClick={send}>Send</Button>}>
+    <Sheet open onClose={onClose} title={`Encourage ${target.name}`} footer={<Button block busy={busy} disabled={target.sent} onClick={send}>{target.sent ? 'Sent today' : 'Send'}</Button>}>
       <div className="space-y-4">
+        {target.status && <p className="text-[15px] text-ink">{target.status}.</p>}
         <div className="flex flex-wrap gap-2" role="group" aria-label="What to send">
           <Chip active={kind === 'praying'} onClick={() => setKind('praying')}>🙏 Praying for you</Chip>
           <Chip active={kind === 'cheering'} onClick={() => setKind('cheering')}>🎉 Cheering you on</Chip>

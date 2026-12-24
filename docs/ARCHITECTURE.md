@@ -50,6 +50,12 @@ Groups show counts, never who. The one exception is a group whose owner has swit
 - **Nobody is surprised.** Switching on or off notifies every other member (type `group_accountability`, always recorded in the app; the push is held only by quiet hours) and posts a group event to the feed. `previewInvite` returns `openAccountability`, and the join screen and the "ask to join" screen show the notice before joining. `joinByInvite` takes `toldOpenAccountability`: a join screen that said "no" about a group that has since switched on is refused and shown the invitation again. The group page carries a banner while it is on.
 - **Rules.** `memberDays` is readable by members of the group only while the group document has `openAccountability == true`, and is never client-writable. `groups/{id}/internal` stays closed to every client.
 
+**News between partners** (`functions/src/partners.ts`). `syncMemberDay` reports when a day turns from nothing to read (or back). In groups of up to six, each partner is told once, however many groups they share, with a marker document per reader, day and group so a retried trigger stays silent; an undone entry takes the notice back. At 19:30 by each person's own clock, `sendEveningLook` (on the 15-minute schedule) sends at most one line: to someone who has not read, who has; to someone who has, who has not. Both follow the `partners` preference. Home's "Your people today" (`web/features/groups/PeopleToday.tsx`) reads the same member days live; groups that are off show only their count.
+
+## Invitations and link previews
+
+`previewInvite` is the one action that may be called without signing in (`public: true` in `core.ts`, counted per hashed network address): the code is the secret. It returns the group's name, description, size, owner's name, and whether open accountability is on, so the join screen can say all of that before anyone makes an account. Messaging apps never run the app, so `/join/**` is served `join.html`, a copy of `index.html` with an invitation preview written at build time (`apps/web/vite.config.ts`); the group's name travels in the shared message instead. The pictures come from `npm run gen:og`.
+
 ## Main collections
 
 | Path | Written by | Notes |

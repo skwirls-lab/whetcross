@@ -10,6 +10,7 @@ import { useSession } from '@/lib/session';
 import LandingPage from './LandingPage';
 import { InstallGuide } from '@/features/pwa/InstallGuide';
 import { PushCard } from '@/features/pwa/PushCard';
+import { PeopleToday } from '@/features/groups/PeopleToday';
 import { PendingReadings } from '@/features/reader/PendingReadings';
 import { useMyStats } from '@/features/progress/useProgress';
 import { openQuickLog } from '@/features/sessions/quickLogStore';
@@ -168,6 +169,7 @@ export default function HomePage() {
         <h1 className="hidden text-2xl font-semibold text-ink md:block">Hello, {profile.displayName.split(' ')[0]}</h1>
         <TodayCard />
         <PendingReadings />
+        <PeopleToday />
         <PushCard dismissible />
         <InstallGuide compact />
         <PlansToday />
@@ -193,9 +195,9 @@ export default function HomePage() {
               {/* Anything of their own that is still shared (for example after leaving a group) shows as well. */}
               <Feed path={`users/${user.uid}/feed`} empty={null} />
             </div>
-            <EmptyState emoji="🤝" title="Better together" action={<Link to="/groups" className="inline-flex h-10 items-center rounded-full bg-accent px-4 font-medium text-accent-ink">Find or start a group</Link>}>
-              Join a small group or add a friend, and what they choose to share will show up here. <Link to="/friends" className="font-medium text-accent">Add a friend</Link>
-            </EmptyState>
+            <p className="mt-3 text-sm text-muted">
+              Have an invite already? <Link to="/groups" className="font-medium text-accent">Join a group</Link>, or <Link to="/friends" className="font-medium text-accent">add a friend</Link>. What they choose to share will show up here.
+            </p>
           </section>
         ) : (
           <section>

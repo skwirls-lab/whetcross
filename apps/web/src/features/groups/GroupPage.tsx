@@ -33,6 +33,7 @@ import { openShare } from '@/features/social/shareStore';
 import { openReport } from '@/features/social/reportStore';
 import { PrayerRequestList, NewPrayerButton } from '@/features/prayer/PrayerList';
 import { GroupPlans } from '@/features/plans/GroupPlans';
+import { copyText, inviteUrl, shareInvite, useInviteCode } from './invites';
 import { MeetupsTab, NextMeetup } from './Meetups';
 import { NudgeSheet, type NudgeTarget } from './NudgeSheet';
 import { AccountabilityBanner, AccountabilityJoinNotice, AccountabilitySection, OPEN_NOTICE, OPEN_PRIVATE, dayLabel, isOpen } from './Accountability';
@@ -123,42 +124,6 @@ export function TimeZoneSelect({ id, value, onChange }: { id: string; value: str
   );
 }
 
-export const inviteUrl = (code: string) => `${location.origin}/join/${code}`;
-
-/** Shares an invite link with the system share sheet when there is one, otherwise copies it. */
-export async function shareInvite(code: string, name: string) {
-  const url = inviteUrl(code);
-  if (typeof navigator.share === 'function') {
-    try {
-      await navigator.share({ title: name, text: `Join ${name}`, url });
-      return;
-    } catch (e) {
-      if ((e as { name?: string })?.name === 'AbortError') return;
-    }
-  }
-  await copyText(url);
-}
-
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast('Link copied.');
-  } catch {
-    toastError('Could not copy. Select the link and copy it by hand.');
-  }
-}
-
-/**
- * The invite code of a group or church, for its leaders. The code is kept off the group/church document (which
- * every member can read) in `private/invite`, readable by leaders and admins only. `legacy` is the document
- * itself, for one created before the code moved.
- */
-export function useInviteCode(kind: 'groups' | 'churches', id: string, legacy: unknown, canRead: boolean): string | null {
-  const invite = useDoc<{ code?: string }>(canRead ? doc(db, kind, id, 'private', 'invite') : null);
-  const old = (legacy as { inviteCode?: unknown } | null)?.inviteCode;
-  return invite?.code ?? (typeof old === 'string' && old ? old : null);
-}
-
 /** Shows an invite link with copy, share, regenerate, and disable. `onSet` calls the right backend action. */
 export function InviteCard({ code, name, onSet }: { code: string | null; name: string; onSet: (mode: 'regenerate' | 'disable') => Promise<boolean> }) {
   const [confirm, setConfirm] = useState<'regenerate' | 'disable' | null>(null);
@@ -172,7 +137,7 @@ export function InviteCard({ code, name, onSet }: { code: string | null; name: s
     <Card className="space-y-3">
       {code ? (
         <>
-          <Field label="Invite link" hint="Anyone with this link can join or ask to join.">
+          <Field label="Invite link" hint="Anyone with this link can join or ask to join. It shows the name, the description, and who leads the group.">
             {(id) => <Input id={id} readOnly value={inviteUrl(code)} onFocus={(e) => e.currentTarget.select()} />}
           </Field>
           <div className="flex flex-wrap gap-2">
@@ -309,6 +274,8 @@ export default function GroupPage() {
   const me = useDoc<GroupMember>(id && user ? doc(db, 'groups', id, 'members', user.uid) : null);
   const [tab, setTab] = useTabParam<Tab>(TABS, 'feed');
   const [onlyDiscussions, setOnlyDiscussions] = useState(false);
+  const leads = me?.role === 'owner' || me?.role === 'leader';
+  const inviteCode = useInviteCode('groups', id, group, leads);
 
   if (group === undefined || me === undefined) {
     return (
@@ -347,7 +314,7 @@ export default function GroupPage() {
         title={`${group.emoji} ${group.name}`}
         subtitle={`Level ${group.level} · ${group.memberCount} ${group.memberCount === 1 ? 'member' : 'members'}`}
         back="/groups"
-        actions={!canLead ? <Menu label="Group options" items={[{ label: 'Report this group', onSelect: () => openReport({ targetType: 'group', targetPath: `groups/${id}` }) }]} /> : undefined}
+        actions={inviteCode ? <Button size="sm" className="h-9" onClick={() => void shareInvite(inviteCode, group.name)}>Invite</Button> : !canLead ? <Menu label="Group options" items={[{ label: 'Report this group', onSelect: () => openReport({ targetType: 'group', targetPath: `groups/${id}` }) }]} /> : undefined}
       />
       <Tabs tabs={tabs} value={shown} onChange={setTab} />
       <Page>

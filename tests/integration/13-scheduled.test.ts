@@ -173,7 +173,7 @@ describe('sendReminders', () => {
     const verseOnly = await person('UTC', 4 * 60 + 30, { dailyReminder: false, planReminder: false, verseOfDay: true });
     const both = await person('UTC', 4 * 60 + 30, { verseOfDay: true });
     const nothing = await person('UTC', 4 * 60 + 30);
-    await db.doc(`users/${nothing}/private/settings`).update({ 'notifications.dailyReminder': false, 'notifications.planReminder': false });
+    await db.doc(`users/${nothing}/private/settings`).update({ 'notifications.dailyReminder': false, 'notifications.planReminder': false, 'notifications.partners': false });
     await waitFor(async () => !(await exists(`reminders/${nothing}`)));
     // An index entry left behind for someone with no settings is cleared instead of being retried forever.
     await db.doc('reminders/sched_ghost').set({ timeZone: 'UTC', slot: 4 * 60 + 30 });

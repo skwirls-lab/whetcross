@@ -106,7 +106,7 @@ export const settings = (over: Record<string, unknown> = {}) => ({
   shareTakeaway: false,
   countPrivateForGroups: true,
   aiUseHistory: false,
-  notifications: { dailyReminder: true, reminderMinutes: 420, verseOfDay: false, planReminder: true, reactions: true, groupPosts: false, groupDigest: false, prayer: true, nudges: true, friends: true, groupProgress: true, groupTalk: true, quietStart: null, quietEnd: null },
+  notifications: { dailyReminder: true, reminderMinutes: 420, verseOfDay: false, planReminder: true, reactions: true, groupPosts: false, groupDigest: false, prayer: true, nudges: true, friends: true, groupProgress: true, groupTalk: true, partners: true, quietStart: null, quietEnd: null },
   reader: { fontSize: 18, font: 'serif', lineHeight: 1.6, theme: 'system', verseNumbers: true, versePerLine: false },
   ageConfirmedAt: T0,
   termsAcceptedAt: T0,

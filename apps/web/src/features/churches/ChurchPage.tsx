@@ -13,7 +13,8 @@ import { LinkedText, Reactions } from '@/features/social/PostCard';
 import { openReport } from '@/features/social/reportStore';
 import { PrayerRequestList, NewPrayerButton } from '@/features/prayer/PrayerList';
 import { ChurchPlans } from '@/features/plans/GroupPlans';
-import { ColorPicker, ConfirmSheet, EmojiPicker, InviteCard, ReportsPanel, StatTile, act, useInviteCode, useTabParam } from '@/features/groups/GroupPage';
+import { ColorPicker, ConfirmSheet, EmojiPicker, InviteCard, ReportsPanel, StatTile, act, useTabParam } from '@/features/groups/GroupPage';
+import { useInviteCode } from '@/features/groups/invites';
 
 type Tab = 'home' | 'groups' | 'prayer' | 'plans' | 'members' | 'settings' | 'reports';
 const TABS: readonly Tab[] = ['home', 'groups', 'prayer', 'plans', 'members', 'settings', 'reports'];

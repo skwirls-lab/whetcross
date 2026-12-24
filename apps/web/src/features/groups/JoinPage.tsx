@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { BRAND } from '@app/shared';
 import { Button, Card, EmojiBadge, EmptyState, PageSpinner, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { call, errorMessage } from '@/lib/firebase';
 import { useSession } from '@/lib/session';
 import { AccountabilityJoinNotice } from './Accountability';
 
-type Preview = { found: false } | { found: true; kind: 'group' | 'church'; id: string; name: string; description: string; emoji: string; color: string; memberCount: number; openAccountability?: boolean };
+type Preview = { found: false } | { found: true; kind: 'group' | 'church'; id: string; name: string; description: string; emoji: string; color: string; memberCount: number; /** Whose group it is. Null for a church, or if they are gone. */ leader?: string | null; openAccountability?: boolean };
 interface JoinResult {
   kind: 'group' | 'church';
   id: string;
   status: 'joined' | 'requested';
 }
+
+const primaryLink = 'inline-flex h-12 items-center rounded-full bg-accent px-6 font-medium text-accent-ink hover:opacity-90';
 
 export default function JoinPage() {
   const { code = '' } = useParams();
@@ -27,7 +30,8 @@ export default function JoinPage() {
   const uid = user?.uid ?? null;
 
   useEffect(() => {
-    if (!uid || !code) return;
+    // Asked for before signing in as well: a person should see what they were invited to before making an account.
+    if (user === undefined || !code) return;
     let live = true;
     setPreview(null);
     setError(null);
@@ -37,7 +41,7 @@ export default function JoinPage() {
     return () => {
       live = false;
     };
-  }, [uid, code, attempt]);
+  }, [user === undefined, uid, code, attempt]);
 
   const join = async () => {
     setBusy(true);
@@ -60,16 +64,13 @@ export default function JoinPage() {
 
   let body: React.ReactNode;
   if (user === undefined || (user && profile === undefined)) body = <PageSpinner />;
-  else if (!user) {
+  // Someone who has just signed up finishes that first; the invitation is kept and shown again at the end.
+  else if (user && !profile) return <Navigate to="/welcome" replace />;
+  else if (error && !user) {
+    // Nothing could be looked up (no connection, say). The invitation still works after signing in.
     body = (
-      <EmptyState emoji="👋" title="Sign in to join" action={<Link to="/signin" className="inline-flex h-10 items-center rounded-full bg-accent px-5 font-medium text-accent-ink hover:opacity-90">Sign in or create an account</Link>}>
-        Someone invited you to read alongside them. Sign in first and we will keep your invite ready.
-      </EmptyState>
-    );
-  } else if (!profile) {
-    body = (
-      <EmptyState emoji="👋" title="Almost there" action={<Link to="/welcome" className="inline-flex h-10 items-center rounded-full bg-accent px-5 font-medium text-accent-ink hover:opacity-90">Finish setting up</Link>}>
-        Finish setting up your account and we will bring you back to this invitation.
+      <EmptyState emoji="👋" title="You are invited" action={<Link to="/signin?new=1" className={primaryLink}>Create an account</Link>}>
+        Someone invited you to read the Bible alongside them. <Link to="/signin" className="font-medium text-accent">I already have an account</Link>
       </EmptyState>
     );
   } else if (error) {
@@ -81,7 +82,7 @@ export default function JoinPage() {
   } else if (!preview) body = <PageSpinner />;
   else if (!preview.found) {
     body = (
-      <EmptyState emoji="🔗" title="This invite is no longer valid" action={<Link to="/groups" className="font-medium text-accent">Go to my groups</Link>}>
+      <EmptyState emoji="🔗" title="This invite is no longer valid" action={user ? <Link to="/groups" className="font-medium text-accent">Go to my groups</Link> : <Link to="/" className="font-medium text-accent">See what this is about</Link>}>
         The link may have been replaced or turned off. Ask the person who sent it for a new one.
       </EmptyState>
     );
@@ -92,11 +93,18 @@ export default function JoinPage() {
     body = (
       <Card className="mx-auto flex max-w-md flex-col items-center gap-3 py-8 text-center">
         <EmojiBadge emoji={preview.emoji} color={preview.color} size={72} />
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">{isChurch ? 'Church' : 'Group'} invitation</p>
+        <p className="text-[15px] text-muted">{isChurch ? 'You are invited to join' : preview.leader ? `${preview.leader} invites you to join` : 'You are invited to join'}</p>
         <h2 className="text-xl font-semibold text-ink">{preview.name}</h2>
         {preview.description && <p className="whitespace-pre-wrap text-[15px] text-muted">{preview.description}</p>}
         <p className="text-sm text-muted">{preview.memberCount} {preview.memberCount === 1 ? 'member' : 'members'}</p>
-        {already ? (
+        {!user ? (
+          <>
+            {preview.openAccountability && <AccountabilityJoinNotice />}
+            <Link to="/signin?new=1" state={{ joining: preview.name }} className={primaryLink}>Create an account to join</Link>
+            <Link to="/signin" state={{ joining: preview.name }} className="min-h-9 py-1.5 text-sm font-medium text-accent hover:underline">I already have an account</Link>
+            <p className="max-w-xs text-xs text-muted">{BRAND.name} is a free app for keeping each other in the Word. No ads.</p>
+          </>
+        ) : already ? (
           <>
             <p className="text-sm text-ink">You are already a member.</p>
             <Button onClick={() => nav(to, { replace: true })}>Open {isChurch ? 'church' : 'group'}</Button>

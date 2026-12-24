@@ -295,7 +295,7 @@ describe('6: the reminder index holds only real time zones and survives a settin
 
   it('someone whose only reminder is their prayer list is in the index while an item asks for one', async () => {
     const u = await createUser({ onboarding: { dailyReminder: false } });
-    await settings(u).update({ 'notifications.dailyReminder': false, 'notifications.planReminder': false, 'notifications.verseOfDay': false, 'notifications.groupDigest': false, 'notifications.prayer': true, 'notifications.reminderMinutes': 420 });
+    await settings(u).update({ 'notifications.dailyReminder': false, 'notifications.planReminder': false, 'notifications.verseOfDay': false, 'notifications.groupDigest': false, 'notifications.partners': false, 'notifications.prayer': true, 'notifications.reminderMinutes': 420 });
     await sleep(1500);
     await waitFor(async () => !(await exists(`reminders/${u.uid}`)));
     const item = db.doc(`users/${u.uid}/prayerList/i1`);

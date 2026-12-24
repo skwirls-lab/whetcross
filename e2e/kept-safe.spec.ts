@@ -183,12 +183,12 @@ test('someone new who was invited to an open accountability group reads what mem
   const members = async () => (await adminDb.collection(`groups/${group.id}/members`).get()).size;
 
   await page.goto(`/join/${group.inviteCode}`);
-  await page.getByRole('link', { name: 'Sign in or create an account' }).click();
-  await page.getByRole('button', { name: /Create an account/ }).click();
+  await expect(page.getByRole('note')).toContainText('This group uses open accountability.');
+  await page.getByRole('link', { name: 'Create an account to join' }).click();
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
   await page.getByLabel('Email').fill(`invited.${id}@example.com`);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.locator('form button[type="submit"]').click();
-  await page.getByRole('link', { name: 'Finish setting up' }).click();
   await page.getByLabel('I am 13 years old or older.').check();
   await page.getByLabel(/I agree to the/).check();
   await page.getByRole('button', { name: 'Continue' }).click();

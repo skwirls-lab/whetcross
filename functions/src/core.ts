@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, getFirestore, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
@@ -27,6 +28,8 @@ export interface HandlerOptions {
   /** Requires a verified email (Google accounts are verified). Default false. */
   verified?: boolean;
   admin?: boolean;
+  /** May be called without signing in; `ctx.uid` is then empty and calls are counted per network address. */
+  public?: boolean;
   /** Max calls per window, e.g. [20, 3600] = 20 per hour. */
   rate?: [number, number];
 }
@@ -66,10 +69,18 @@ export async function assertActiveAccount(uid: string, admin = false): Promise<v
   if ((e.data() as AccountStanding | undefined)?.suspended && !admin) fail('permission-denied', 'This account has been suspended. Contact support if you think this is a mistake.');
 }
 
-export async function runAction(name: string, data: unknown, authCtx: { uid: string; token: Record<string, any> } | undefined): Promise<unknown> {
+export async function runAction(name: string, data: unknown, authCtx: { uid: string; token: Record<string, any> } | undefined, ip?: string): Promise<unknown> {
   const h = handlers.get(name);
   if (!h) fail('not-found', `Unknown action: ${name}`);
-  if (!authCtx) fail('unauthenticated', 'Sign in to continue.');
+  if (!authCtx) {
+    if (!h.opts.public) fail('unauthenticated', 'Sign in to continue.');
+    const parsed = h.schema.safeParse(data ?? {});
+    if (!parsed.success) fail('invalid-argument', parsed.error.issues[0]?.message ?? 'Invalid request.');
+    // Many people can share one address (a church's wifi on a Sunday), so the allowance is a multiple of one person's.
+    // The address itself is not kept: only a short fingerprint, in a counter that is cleared daily.
+    if (h.opts.rate) await checkRate(`ip_${createHash('sha256').update(ip ?? 'unknown').digest('hex').slice(0, 16)}`, name, [h.opts.rate[0] * 10, h.opts.rate[1]]);
+    return (await h.fn({ uid: '', email: null, emailVerified: false, admin: false }, parsed.data)) ?? { ok: true };
+  }
   const ctx: Ctx = { uid: authCtx.uid, email: authCtx.token.email ?? null, emailVerified: authCtx.token.email_verified === true, admin: authCtx.token.admin === true };
   if (h.opts.admin && !ctx.admin) fail('permission-denied', 'Administrators only.');
   if (h.opts.verified && !ctx.emailVerified) fail('failed-precondition', 'Verify your email address first. Check your inbox for the verification link.');

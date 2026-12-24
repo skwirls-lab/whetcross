@@ -23,7 +23,7 @@ export async function syncReminderIndex(uid: string) {
     if (!raw) return void tx.delete(ref);
     const s = withSettingsDefaults(raw);
     const n = s.notifications;
-    let wants = n.dailyReminder || n.verseOfDay || n.planReminder || n.groupDigest;
+    let wants = n.dailyReminder || n.verseOfDay || n.planReminder || n.groupDigest || n.partners;
     // Someone whose only reminder is for items on their prayer list is reminded too.
     if (!wants && n.prayer) {
       const items = await tx.get(db.collection(`users/${uid}/prayerList`).where('done', '==', false).limit(200));
@@ -104,9 +104,17 @@ export async function sendReminders(when = new Date()) {
   for (const tz of new Set(zones.filter((z) => canonicalTimeZone(z) === z))) {
     const slot = Math.floor(localMinutes(when, tz) / SLOT) * SLOT;
     const today = toLocalDate(when, tz);
-    const due = await db.collection('reminders').where('timeZone', '==', tz).where('slot', '==', slot).limit(2000).get();
-    const todo = due.docs.filter((d) => d.data().lastSent !== today);
-    for (let i = 0; i < todo.length; i += 20) await Promise.all(todo.slice(i, i + 20).map((d) => remindUser(d.id, when).catch((e) => console.error('reminder', d.id, e))));
+    // In pages, so that however many people share a zone and a time, nobody is always the one left out.
+    let last: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+    for (;;) {
+      let q = db.collection('reminders').where('timeZone', '==', tz).where('slot', '==', slot).orderBy('__name__').limit(300);
+      if (last) q = q.startAfter(last);
+      const page = await q.get();
+      const todo = page.docs.filter((d) => d.data().lastSent !== today);
+      for (let i = 0; i < todo.length; i += 20) await Promise.all(todo.slice(i, i + 20).map((d) => remindUser(d.id, when).catch((e) => console.error('reminder', d.id, e))));
+      last = page.docs.at(-1);
+      if (page.size < 300) break;
+    }
   }
 }
 

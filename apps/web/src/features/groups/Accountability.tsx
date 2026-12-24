@@ -59,7 +59,7 @@ export function AccountabilityBanner() {
 export function AccountabilityJoinNotice() {
   return (
     <p role="note" className="max-w-md rounded-2xl border border-line bg-accent-soft px-3 py-2 text-left text-sm text-ink">
-      <span className="font-medium">This group uses open accountability.</span> {OPEN_NOTICE} {OPEN_PRIVATE}
+      <span className="font-medium">This group uses open accountability.</span> {OPEN_NOTICE} They may be notified when you read. {OPEN_PRIVATE}
     </p>
   );
 }

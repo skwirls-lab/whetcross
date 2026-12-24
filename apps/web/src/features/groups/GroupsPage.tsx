@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { LIMITS, toLocalDate, type GroupDay } from '@app/shared';
 import { Button, Card, EmojiBadge, EmptyState, Field, Input, PageSpinner, SectionTitle, Sheet, Textarea, Toggle, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
@@ -55,7 +55,14 @@ export function JoinCodeForm({ what }: { what: string }) {
 export default function GroupsPage() {
   const ids = useSession((s) => s.memberIndex.groupIds);
   const groups = useMyGroups();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<false | 'group' | 'partner'>(false);
+  // "Invite a partner" on Home leads here with the sheet already set up for two people.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get('new') !== 'partner') return;
+    setCreating('partner');
+    setParams({}, { replace: true });
+  }, [params]);
   const now = new Date();
   const dayPath = (g: { id: string; timeZone: string }) => `groups/${g.id}/days/${toLocalDate(now, g.timeZone)}`;
   const days = useDocs<GroupDay>(groups.map(dayPath));
@@ -63,12 +70,12 @@ export default function GroupsPage() {
 
   return (
     <>
-      <PageHeader title="Groups" actions={<Button size="sm" onClick={() => setCreating(true)}>New group</Button>} />
+      <PageHeader title="Groups" actions={<Button size="sm" onClick={() => setCreating('group')}>New group</Button>} />
       <Page>
         {loading ? (
           <PageSpinner />
         ) : groups.length === 0 ? (
-          <EmptyState emoji="👥" title="Read alongside others" action={<Button onClick={() => setCreating(true)}>Start a group</Button>}>
+          <EmptyState emoji="👥" title="Read alongside others" action={<Button onClick={() => setCreating('group')}>Start a group</Button>}>
             A group is a few people who encourage one another to stay in the Word. Progress is shared: the group grows when more of you show up, and no one is ranked. Start one, or join with an invite link.
           </EmptyState>
         ) : (
@@ -112,12 +119,13 @@ export default function GroupsPage() {
           </Card>
         </Link>
       </Page>
-      <CreateGroupSheet open={creating} onClose={() => setCreating(false)} />
+      <CreateGroupSheet mode={creating} onClose={() => setCreating(false)} />
     </>
   );
 }
 
-function CreateGroupSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+function CreateGroupSheet({ mode, onClose }: { mode: false | 'group' | 'partner'; onClose: () => void }) {
+  const partner = mode === 'partner';
   const nav = useNavigate();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -126,6 +134,11 @@ function CreateGroupSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const [timeZone, setTimeZone] = useState(deviceTimeZone());
   const [openAccountability, setOpenAccountability] = useState(false);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!mode) return;
+    setEmoji(partner ? '🤝' : '📖');
+    setOpenAccountability(partner);
+  }, [mode]);
 
   const create = async () => {
     setBusy(true);
@@ -142,26 +155,31 @@ function CreateGroupSheet({ open, onClose }: { open: boolean; onClose: () => voi
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="Start a group" footer={<Button block busy={busy} disabled={name.trim().length < 2} onClick={create}>Create group</Button>}>
+    <Sheet open={Boolean(mode)} onClose={onClose} title={partner ? 'Start with a partner' : 'Start a group'} footer={<Button block busy={busy} disabled={name.trim().length < 2} onClick={create}>{partner ? 'Create and get the link' : 'Create group'}</Button>}>
       <div className="space-y-4">
-        <p className="text-sm text-muted">Groups are private. People join only with your invite link, up to {LIMITS.groupMembersMax} members.</p>
+        <p className="text-sm text-muted">{partner ? 'This makes a private group for the two of you. Next you get a link to send; more people can join later if you like.' : `Groups are private. People join only with your invite link, up to ${LIMITS.groupMembersMax} members.`}</p>
         <Field label="Name">
-          {(id) => <Input id={id} value={name} maxLength={LIMITS.groupNameMax} placeholder="Tuesday night group" onChange={(e) => setName(e.target.value)} />}
+          {(id) => <Input id={id} value={name} maxLength={LIMITS.groupNameMax} placeholder={partner ? 'Ruth and Sam' : 'Tuesday night group'} onChange={(e) => setName(e.target.value)} />}
         </Field>
-        <Field label="Description (optional)">
-          {(id) => <Textarea id={id} value={description} maxLength={LIMITS.descriptionMax} onChange={(e) => setDescription(e.target.value)} />}
-        </Field>
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-ink">Emoji</p>
-          <EmojiPicker value={emoji} onChange={setEmoji} />
-        </div>
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-ink">Color</p>
-          <ColorPicker value={color} onChange={setColor} />
-        </div>
-        <Field label="Time zone" hint="Decides when the group's day starts and ends.">
-          {(id) => <TimeZoneSelect id={id} value={timeZone} onChange={setTimeZone} />}
-        </Field>
+        {/* For two people a name is enough; the rest can be set later in the group's settings. */}
+        {!partner && (
+          <>
+            <Field label="Description (optional)">
+              {(id) => <Textarea id={id} value={description} maxLength={LIMITS.descriptionMax} onChange={(e) => setDescription(e.target.value)} />}
+            </Field>
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-ink">Emoji</p>
+              <EmojiPicker value={emoji} onChange={setEmoji} />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-ink">Color</p>
+              <ColorPicker value={color} onChange={setColor} />
+            </div>
+            <Field label="Time zone" hint="Decides when the group's day starts and ends.">
+              {(id) => <TimeZoneSelect id={id} value={timeZone} onChange={setTimeZone} />}
+            </Field>
+          </>
+        )}
         <Toggle
           checked={openAccountability}
           onChange={setOpenAccountability}

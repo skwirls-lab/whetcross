@@ -27,18 +27,33 @@ function summarize(sessions: Pick<Session, 'type' | 'durationSec' | 'passages' |
   };
 }
 
+/** A member's day changing from "nothing yet" to "read", or back: what their partners are told about (`partners.ts`). */
+export interface DayNews {
+  gid: string;
+  memberCount: number;
+  change: 'read' | 'unread';
+  minutes: number;
+  chapters: number;
+  /** Only passages the member shared with this very group. */
+  passages: string[];
+}
+
+/** The passages of the day's readings that were shared with this group, with their passage showing. */
+const sharedPassages = (gid: string, sessions: Session[]) => [...new Set(sessions.filter((s) => (s.groupIds ?? []).includes(gid) && s.share?.passages !== false).flatMap((s) => s.passages ?? []))];
+
 /**
  * Brings one member's day in one group up to date from their sessions for that date. The group, the membership and
  * the sessions are read in the same transaction as the write, so a run that started before the group was switched
  * off, or before the member left, cannot leave a day behind. Safe to repeat: an unchanged day is not rewritten.
  */
-export async function syncMemberDay(gid: string, uid: string, date: LocalDate, memberToday: LocalDate = date): Promise<void> {
+export async function syncMemberDay(gid: string, uid: string, date: LocalDate, memberToday: LocalDate = date): Promise<DayNews | null> {
   const groupRef = db.doc(`groups/${gid}`);
   const ref = memberDayRef(gid, uid, date);
-  await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx): Promise<DayNews | null> => {
     const [g, m, d] = await Promise.all([tx.get(groupRef), tx.get(groupRef.collection('members').doc(uid)), tx.get(ref)]);
     const group = g.data() as Group | undefined;
     let next: ReturnType<typeof summarize> | null = null;
+    let sessions: Session[] = [];
     if (isOpen(group) && m.exists) {
       // Nothing from before the switch, and nothing from before this member joined: neither was agreed to.
       const joined = (m.data() as GroupMember).joinedAt?.toDate?.();
@@ -47,32 +62,35 @@ export async function syncMemberDay(gid: string, uid: string, date: LocalDate, m
       // A day that has not started yet, for the member or for the group, is not shown: dates are the client's word.
       const future = date > memberToday && date > toLocalDate(new Date(), group.timeZone);
       if (date >= from && !future) {
-        const sessions = (await tx.get(db.collection('sessions').where('uid', '==', uid).where('localDate', '==', date))).docs.map((s) => s.data() as Session);
+        sessions = (await tx.get(db.collection('sessions').where('uid', '==', uid).where('localDate', '==', date))).docs.map((s) => s.data() as Session);
         if (sessions.length) next = summarize(sessions);
       }
     }
+    const prev = d.data();
+    const was = prev?.read === true;
+    const news = (change: DayNews['change']): DayNews => ({ gid, memberCount: group?.memberCount ?? 0, change, minutes: next?.minutes ?? 0, chapters: next?.chapters ?? 0, passages: sharedPassages(gid, sessions) });
     if (!next) {
       if (d.exists) tx.delete(ref);
-      return;
+      return was && isOpen(group) ? news('unread') : null;
     }
-    const prev = d.data();
-    if (prev && prev.read === next.read && prev.minutes === next.minutes && prev.chapters === next.chapters && prev.sessions === next.sessions) return;
+    if (prev && prev.read === next.read && prev.minutes === next.minutes && prev.chapters === next.chapters && prev.sessions === next.sessions) return null;
     tx.set(ref, { uid, date, ...next, updatedAt: now() });
+    return next.read === was ? null : news(next.read ? 'read' : 'unread');
   });
 }
 
 /**
  * Called whenever a member's day is recomputed. A group that is off costs one read and nothing else: it holds no
- * member days (switching off removes them all).
+ * member days (switching off removes them all). Returns the groups in which the day has just become read, or unread.
  */
-export async function syncMemberDays(uid: string, date: LocalDate, groupIds: string[], memberToday: LocalDate): Promise<void> {
-  await Promise.all(
+export async function syncMemberDays(uid: string, date: LocalDate, groupIds: string[], memberToday: LocalDate): Promise<DayNews[]> {
+  const news = await Promise.all(
     groupIds.map(async (gid) => {
       const group = (await db.doc(`groups/${gid}`).get()).data() as Group | undefined;
-      if (!isOpen(group)) return;
-      await syncMemberDay(gid, uid, date, memberToday);
+      return isOpen(group) ? syncMemberDay(gid, uid, date, memberToday) : null;
     }),
   );
+  return news.filter((n) => n !== null);
 }
 
 /** A member who left, was removed, or deleted their account leaves nothing of their days behind. */

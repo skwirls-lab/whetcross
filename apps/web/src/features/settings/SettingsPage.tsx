@@ -116,6 +116,7 @@ function NotificationsSection() {
           <Toggle label="Prayer" description="New requests in your groups, when someone prays for you, and answered prayer." checked={n.prayer} onChange={(prayer) => set({ prayer })} />
           <Toggle label="Encouragement from group members" checked={n.nudges} onChange={(nudges) => set({ nudges })} />
           <Toggle label="Friend requests" checked={n.friends} onChange={(friends) => set({ friends })} />
+          <Toggle label="My accountability partners" description="In groups with open accountability: when someone reads, and a look in the evening at who has and who has not. Larger groups get only the evening one." checked={n.partners} onChange={(partners) => set({ partners })} />
           <Toggle label="Questions and meetups in my groups" description="When someone asks the group a question or plans a meetup, and a reminder before one starts." checked={n.groupTalk} onChange={(groupTalk) => set({ groupTalk })} />
           <Toggle label="Group milestones" description="Level-ups, badges, and new plans." checked={n.groupProgress} onChange={(groupProgress) => set({ groupProgress })} />
           <Toggle label="Every new post in my groups" description="Off by default. The daily summary below is quieter." checked={n.groupPosts} onChange={(groupPosts) => set({ groupPosts })} />

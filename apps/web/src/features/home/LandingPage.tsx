@@ -75,7 +75,7 @@ export default function LandingPage() {
             {BRAND.name} is Bible reading accountability for partners and small groups. Log your time in Scripture, see that your people have been in it too, and grow together.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link to="/signin" className={primary}>Get started</Link>
+            <Link to="/signin?new=1" className={primary}>Get started</Link>
             <Link to="/read" className={secondary}>Just read the Bible</Link>
           </div>
           <p className="mt-4 text-sm text-muted">Free, with no ads. Works on any phone or computer, and installs like an app.</p>
@@ -114,7 +114,7 @@ export default function LandingPage() {
               Start a group for the two of you, or a handful of friends, and switch on <strong className="text-ink">open accountability</strong>. From then on each of you can see, every day, whether the others have read, for how long, and how many chapters. It works both ways, for everyone in the group.
             </p>
             <ul className="mt-4 space-y-2 text-[15px] text-ink">
-              {['See at a glance who has been in the Word today', 'A gentle nudge for a friend who has not read yet', 'Everyone in the group agrees to it, and everyone can see that it is on'].map((t) => (
+              {['See who has been in the Word today the moment you open the app', 'Hear when your partner reads, and who might need a word in the evening', 'Send a quick encouragement in two taps', 'Everyone is told before they join, and can always see that it is on'].map((t) => (
                 <li key={t} className="flex gap-2">
                   <span aria-hidden className="text-accent">✓</span>
                   <span>{t}</span>

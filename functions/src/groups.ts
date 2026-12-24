@@ -195,14 +195,18 @@ action('joinByInvite', z.object({ code: z.string().min(4).max(40), toldOpenAccou
   return { kind: 'group', id: inv.id, status: 'joined' };
 });
 
-/** Public preview of an invite so the join screen can say what the person is joining. */
-action('previewInvite', z.object({ code: z.string().min(4).max(40) }), { onboarded: false, rate: [60, 3600] }, async (_ctx, d) => {
+/**
+ * What an invite leads to, so the join screen can say it. Anyone holding the link may ask, signed in or not: the code
+ * is the secret, and a person who was sent it should see whose group it is before making an account.
+ */
+action('previewInvite', z.object({ code: z.string().min(4).max(40) }), { onboarded: false, public: true, rate: [60, 3600] }, async (_ctx, d) => {
   const inv = (await db.doc(`invites/${d.code.toLowerCase()}`).get()).data() as { kind: 'group' | 'church'; id: string } | undefined;
   if (!inv) return { found: false };
   const doc = (await db.doc(`${inv.kind === 'group' ? 'groups' : 'churches'}/${inv.id}`).get()).data();
   if (!doc) return { found: false };
+  const leader = inv.kind === 'group' ? (((await db.doc(`users/${(doc as Group).ownerUid}`).get()).data()?.displayName as string | undefined) ?? null) : null;
   // Whether members here see each other's daily reading is said before anyone joins.
-  return { found: true, kind: inv.kind, id: inv.id, name: doc.name, description: doc.description, emoji: doc.emoji, color: doc.color, memberCount: doc.memberCount, openAccountability: inv.kind === 'group' && isOpen(doc as Group) };
+  return { found: true, leader, kind: inv.kind, id: inv.id, name: doc.name, description: doc.description, emoji: doc.emoji, color: doc.color, memberCount: doc.memberCount, openAccountability: inv.kind === 'group' && isOpen(doc as Group) };
 });
 
 action('requestJoinGroup', z.object({ groupId: idSchema }), { verified: true, rate: [20, 3600] }, async (ctx, d) => {

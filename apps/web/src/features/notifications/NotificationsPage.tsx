@@ -8,7 +8,7 @@ import { tsMillis } from '@/lib/data';
 import { useQuery } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 
-const EMOJI: Record<string, string> = { reaction: '❤️', comment: '💬', friend_request: '👋', friend_accept: '🤝', group_join: '👥', join_request: '🚪', join_accepted: '✅', nudge: '🕊️', group_badge: '🏅', group_level: '🎉', prayer_request: '🙏', prayed: '🙏', prayer_answered: '🙌', prayer_archive: '🗂️', plan_review: '📝', group_plan: '🗓️', announcement: '📣', church_link: '⛪', report: '🚩', admin: '🛠️', group_owner: '👑', group_accountability: '🤝', group_discussion: '💬', meetup: '📅', meetup_changed: '📅', meetup_cancelled: '📅', meetup_reminder: '⏰' };
+const EMOJI: Record<string, string> = { reaction: '❤️', comment: '💬', friend_request: '👋', friend_accept: '🤝', group_join: '👥', join_request: '🚪', join_accepted: '✅', nudge: '🕊️', group_badge: '🏅', group_level: '🎉', prayer_request: '🙏', prayed: '🙏', prayer_answered: '🙌', prayer_archive: '🗂️', plan_review: '📝', group_plan: '🗓️', announcement: '📣', church_link: '⛪', report: '🚩', admin: '🛠️', group_owner: '👑', group_accountability: '🤝', partner_read: '📖', partner_evening: '🌙', group_discussion: '💬', meetup: '📅', meetup_changed: '📅', meetup_cancelled: '📅', meetup_reminder: '⏰' };
 
 export default function NotificationsPage() {
   const user = useSession((s) => s.user)!;

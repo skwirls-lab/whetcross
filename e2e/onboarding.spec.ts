@@ -10,7 +10,6 @@ test('a new user signs up, completes onboarding, and lands on home', async ({ pa
   await page.goto('/');
   await page.getByRole('link', { name: 'Get started' }).click();
   await expect(page).toHaveURL(/\/signin/);
-  await page.getByRole('button', { name: /Create an account/ }).click();
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);

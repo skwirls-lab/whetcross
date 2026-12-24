@@ -28,7 +28,7 @@ test('two people: create a group, join by invite link, share a reading, react an
 
   // Ben opens the link and joins.
   await b.page.goto(link);
-  await expect(b.page.getByText('Group invitation')).toBeVisible();
+  await expect(b.page.getByText(`${alice.name} invites you to join`)).toBeVisible();
   await expect(b.page.getByRole('heading', { name: groupName })).toBeVisible();
   await expect(b.page.getByText('Reading through Romans together.')).toBeVisible();
   await expect(b.page.getByText('1 member', { exact: true })).toBeVisible();
@@ -95,8 +95,13 @@ test('an invite link opened while signed out leads back to the join page after s
   const group = await createGroup(owner, groupName);
 
   await page.goto(`/join/${group.code}`);
-  await expect(page.getByRole('heading', { name: 'Sign in to join' })).toBeVisible();
-  await page.getByRole('link', { name: 'Sign in or create an account' }).click();
+  // Signed out, the invitation already says what it is and whose.
+  await expect(page.getByRole('heading', { name: groupName })).toBeVisible();
+  await expect(page.getByText(`${owner.name} invites you to join`)).toBeVisible();
+  await expect(page.getByText('1 member', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'I already have an account' }).click();
+  await expect(page.getByText(`to join ${groupName}`)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await expect(page).toHaveURL(/\/signin/);
   await signIn(page, guest, { goto: false });
   await expect(page).toHaveURL(new RegExp(`/join/${group.code}$`));

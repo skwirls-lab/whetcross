@@ -17,6 +17,7 @@ export const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
   friends: true,
   groupProgress: true,
   groupTalk: true,
+  partners: true,
   quietStart: null,
   quietEnd: null,
 };

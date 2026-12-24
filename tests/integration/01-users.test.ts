@@ -159,7 +159,7 @@ describe('claims and the reminder index', () => {
     expect((await get('adminData/timezones'))!.zones).toContain('Asia/Tokyo');
     // The client writes its own settings document; turning every scheduled notification off drops the index entry.
     const ref = db.doc(`users/${u.uid}/private/settings`);
-    await ref.update({ 'notifications.dailyReminder': false, 'notifications.planReminder': false, 'notifications.verseOfDay': false, 'notifications.groupDigest': false });
+    await ref.update({ 'notifications.dailyReminder': false, 'notifications.planReminder': false, 'notifications.verseOfDay': false, 'notifications.groupDigest': false, 'notifications.partners': false });
     await waitFor(async () => !(await exists(`reminders/${u.uid}`)));
     await ref.update({ 'notifications.verseOfDay': true, 'notifications.reminderMinutes': 6 * 60 });
     await waitFor(async () => expect(await get(`reminders/${u.uid}`)).toMatchObject({ slot: 360 }));

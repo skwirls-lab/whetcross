@@ -1,4 +1,4 @@
-import { cpSync, createReadStream, existsSync, readFileSync } from 'node:fs';
+import { cpSync, createReadStream, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -35,10 +35,70 @@ function bibleData(): Plugin {
   };
 }
 
+/** Where the site lives, for the few places that need a whole address. From the deploy settings, or the Firebase project. */
+function siteOrigin(): string {
+  const set = (process.env.APP_URL ?? '').trim().replace(/\/$/, '');
+  if (set) return set;
+  try {
+    const { projectId } = JSON.parse(process.env.VITE_FIREBASE_CONFIG ?? '{}') as { projectId?: string };
+    if (projectId) return `https://${projectId}.web.app`;
+  } catch {
+    /* no config: a local build */
+  }
+  return '';
+}
+
+interface LinkPreview {
+  title: string;
+  description: string;
+  /** Under apps/web/public/og, 1200 by 630. Made by `npm run gen:og`. */
+  image: string;
+  alt: string;
+}
+const HOME_PREVIEW: LinkPreview = { title: `${BRAND.name}: keep each other in the Word`, description: BRAND.description, image: 'home.png', alt: `${BRAND.name}. Keep each other in the Word.` };
+/** Messaging apps read this without running the app, so it cannot name the group. The message sent with the link does. */
+const INVITE_PREVIEW: LinkPreview = { title: 'You’re invited to read the Bible together', description: `Open the invitation to see who it is from. ${BRAND.name} is free: log your time in the Word and see that your people have been in it too.`, image: 'invite.png', alt: 'You are invited to read the Bible together.' };
+
+const attr = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+function previewTags(p: LinkPreview): string {
+  const image = `${siteOrigin()}/og/${p.image}`;
+  const tags: [string, string, string][] = [
+    ['property', 'og:type', 'website'],
+    ['property', 'og:site_name', BRAND.name],
+    ['property', 'og:title', p.title],
+    ['property', 'og:description', p.description],
+    ['property', 'og:image', image],
+    ['property', 'og:image:width', '1200'],
+    ['property', 'og:image:height', '630'],
+    ['property', 'og:image:alt', p.alt],
+    ['name', 'twitter:card', 'summary_large_image'],
+  ];
+  return `<!--preview:start-->${tags.map(([k, n, v]) => `<meta ${k}="${n}" content="${attr(v)}" />`).join('')}<!--preview:end-->`;
+}
+
+/**
+ * Fills in the name and the link preview. Invitation links (`/join/…`) are served `join.html` by a hosting rewrite: the
+ * same app with a preview that says it is an invitation, so nothing has to run on a server to produce it.
+ */
 function brandHtml(): Plugin {
+  let outDir = 'dist';
   return {
     name: 'brand-html',
-    transformIndexHtml: (html) => html.replaceAll('%APP_NAME%', BRAND.name).replaceAll('%THEME_COLOR%', BRAND.themeColor).replaceAll('%APP_DESCRIPTION%', BRAND.description),
+    enforce: 'post',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    transformIndexHtml: (html) => html.replaceAll('%APP_NAME%', BRAND.name).replaceAll('%THEME_COLOR%', BRAND.themeColor).replaceAll('%APP_DESCRIPTION%', BRAND.description).replace('<!--preview-->', previewTags(HOME_PREVIEW)),
+    closeBundle: {
+      order: 'post',
+      sequential: true,
+      handler() {
+        const index = readFileSync(resolve(outDir, 'index.html'), 'utf8');
+        const join = index.replace(/<!--preview:start-->.*<!--preview:end-->/s, () => `${previewTags(INVITE_PREVIEW)}<meta name="robots" content="noindex" />`);
+        if (join === index) throw new Error('join.html: the link preview was not found in index.html');
+        writeFileSync(resolve(outDir, 'join.html'), join);
+      },
+    },
   };
 }
 
@@ -56,7 +116,7 @@ export default defineConfig({
       filename: 'sw.ts',
       registerType: 'prompt',
       injectRegister: false,
-      injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['bible/**'], maximumFileSizeToCacheInBytes: 4_000_000 },
+      injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['bible/**', 'og/**', 'join.html'], maximumFileSizeToCacheInBytes: 4_000_000 },
       manifest: {
         name: BRAND.name,
         short_name: BRAND.shortName,

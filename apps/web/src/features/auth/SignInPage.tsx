@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { GoogleAuthProvider, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { BRAND } from '@app/shared';
 import { Button, Field, Input, toast } from '@/components/ui';
 import { Logo } from '@/components/Layout';
@@ -9,12 +9,16 @@ import { useSession } from '@/lib/session';
 
 export default function SignInPage() {
   const user = useSession((s) => s.user);
-  const [mode, setMode] = useState<'in' | 'up'>('in');
+  // "Get started" and invitations lead to creating an account; "Sign in" leads to signing in.
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState<'in' | 'up'>(params.get('new') === '1' ? 'up' : 'in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  const state = useLocation().state as { from?: unknown; joining?: unknown } | null;
+  const from = state?.from;
+  const joining = typeof state?.joining === 'string' ? state.joining : null;
   if (user) {
     // Someone who followed an invite link while signed out goes back to it; otherwise back to the screen
     // that asked them to sign in (for example the "Log reading" shortcut).
@@ -45,6 +49,7 @@ export default function SignInPage() {
         </div>
       </Link>
       <h1 className="text-2xl font-semibold text-ink">{mode === 'in' ? 'Welcome back' : 'Create your account'}</h1>
+      {joining && <p className="mt-1 text-[15px] text-muted">to join {joining}</p>}
       {!firebaseConfigured && <p role="alert" className="mt-3 rounded-xl bg-raised p-3 text-sm text-muted">Accounts are not set up for this build yet. You can still read the Bible.</p>}
       <Button className="mt-6" block size="lg" variant="secondary" disabled={busy} onClick={() => run(() => signInWithPopup(auth, new GoogleAuthProvider()))}>
         Continue with Google

@@ -44,6 +44,8 @@ export interface NotificationPrefs {
   groupProgress: boolean;
   /** Questions asked in my groups, and meetups: new ones, changes, and the reminder before one starts. */
   groupTalk: boolean;
+  /** In groups with open accountability: when a partner reads, and one look in the evening at who has and has not. */
+  partners: boolean;
   quietStart: number | null;
   quietEnd: number | null;
 }
