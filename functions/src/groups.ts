@@ -357,6 +357,9 @@ action('sendNudge', z.object({ groupId: idSchema, uid: idSchema, kind: z.enum(['
   ensure(first, 'resource-exhausted', 'You have already encouraged them today.');
   if (!settings.notifications.nudges) return { delivered: false };
   const me = (await getProfile(ctx.uid))!;
-  await notify(d.uid, { type: 'nudge', title: d.kind === 'praying' ? `${me.displayName} is praying for you today` : `${me.displayName} is cheering you on`, body: d.note || (d.kind === 'praying' ? 'You are not walking alone.' : 'Keep going. It is worth it.'), link: `/groups/${d.groupId}`, pref: 'nudges' });
+  // Words sent to one person are seen by nobody else, so the server keeps them for a while: if they were unkind, the
+  // person who received them can report them and an administrator can see what was said.
+  if (d.note) await marker.update({ note: d.note, fromName: me.displayName, groupId: d.groupId, expiresAt: new Date(Date.now() + LIMITS.nudgeNoteDays * 86400_000) });
+  await notify(d.uid, { ...(d.note ? { ref: marker.path } : {}), type: 'nudge', title: d.kind === 'praying' ? `${me.displayName} is praying for you today` : `${me.displayName} is cheering you on`, body: d.note || (d.kind === 'praying' ? 'You are not walking alone.' : 'Keep going. It is worth it.'), link: `/groups/${d.groupId}`, pref: 'nudges' });
   return { delivered: true };
 });

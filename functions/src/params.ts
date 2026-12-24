@@ -6,6 +6,8 @@ export const APP_URL = defineString('APP_URL', { default: '' });
 export const AI_MODEL = defineString('AI_MODEL', { default: 'openai/gpt-6-luna' });
 export const AI_REVIEW_MODEL = defineString('AI_REVIEW_MODEL', { default: 'openai/gpt-6-luna' });
 export const AI_MONTHLY_BUDGET_USD = defineString('AI_MONTHLY_BUDGET_USD', { default: '25' });
+/** What the API.Bible plan allows in a month: 5,000 on the free Starter plan. */
+export const API_BIBLE_MONTHLY_LIMIT = defineString('API_BIBLE_MONTHLY_LIMIT', { default: '5000' });
 export const RUNTIME_SA_EMAIL = defineString('RUNTIME_SA_EMAIL', { default: '' });
 
 export const OPENROUTER_API_KEY = defineSecret('OPENROUTER_API_KEY');

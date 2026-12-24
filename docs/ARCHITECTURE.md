@@ -52,6 +52,13 @@ Groups show counts, never who. The one exception is a group whose owner has swit
 
 **News between partners** (`functions/src/partners.ts`). `syncMemberDay` reports when a day turns from nothing to read (or back). In groups of up to six, each partner is told once, however many groups they share, with a marker document per reader, day and group so a retried trigger stays silent; an undone entry takes the notice back. At 19:30 by each person's own clock, `sendEveningLook` (on the 15-minute schedule) sends at most one line: to someone who has not read, who has; to someone who has, who has not. Both follow the `partners` preference. Home's "Your people today" (`web/features/groups/PeopleToday.tsx`) reads the same member days live; groups that are off show only their count.
 
+## Limits shared by everyone
+
+- **API.Bible** (`functions/src/bibleBudget.ts`). The free plan is 5,000 requests a calendar month for the whole app, with nothing beyond it. Each new chapter is reserved in `adminData/bibleUsage` before it is asked for: 60 a day for one person, a daily pace of three times an even share of what is left, and the month's total. Administrators are told at 70% and 90%; Admin > AI shows the count. When it runs out, passages fall back to the BSB and the reader offers it.
+- **Usage reporting** (`apps/web/src/lib/bibleUsage.ts`). API.Bible requires web apps to report each showing of licensed text. The token that comes with a chapter is sent to `fums.api.bible` with a random device id and visit id, and nothing about the person. No third-party script runs in the app.
+- **The assistant** (`functions/src/openrouter.ts`). It needs a verified email, stops at 85% of the month's budget so that devotionals can still be reviewed, keeps to a daily pace, and gives a request back only when the provider did not charge for it.
+- **Entries.** A day counts at most 100 entries for one person, which bounds what a script can cost.
+
 ## Invitations and link previews
 
 `previewInvite` is the one action that may be called without signing in (`public: true` in `core.ts`, counted per hashed network address): the code is the secret. It returns the group's name, description, size, owner's name, and whether open accountability is on, so the join screen can say all of that before anyone makes an account. Messaging apps never run the app, so `/join/**` is served `join.html`, a copy of `index.html` with an invitation preview written at build time (`apps/web/vite.config.ts`); the group's name travels in the shared message instead. The pictures come from `npm run gen:og`.

@@ -58,6 +58,20 @@ async function editable(ctx: Ctx, gid: string, mid: string) {
   return { ref, meetup };
 }
 
+const announcement = (planner: string, title: string) => `${planner} planned a meetup: ${title}`;
+/** The feed's notice about a meetup. It has no life of its own: it changes and goes with the meetup. */
+const announcementsOf = (mid: string) => db.collection('posts').where('meetupId', '==', mid).get();
+
+/** Takes a meetup away for good, with its replies and its notice in the feed. */
+export async function removeMeetup(ref: FirebaseFirestore.DocumentReference) {
+  for (const post of (await announcementsOf(ref.id)).docs) await db.recursiveDelete(post.ref);
+  await db.recursiveDelete(ref);
+}
+
+async function rewordAnnouncement(mid: string, planner: string, title: string) {
+  for (const post of (await announcementsOf(mid)).docs) await post.ref.update({ text: announcement(planner, title), updatedAt: now() });
+}
+
 /** Replaces the two counts with what the replies actually say, so a repeat or a race cannot drift them. */
 async function recount(ref: FirebaseFirestore.DocumentReference) {
   const all = await ref.collection('rsvps').get();
@@ -97,7 +111,7 @@ action('createMeetup', z.object({ groupId: idSchema, ...fields }), { verified: t
   batch.set(ref.collection('rsvps').doc(ctx.uid), { status: 'going', displayName: me.displayName, photoURL: me.photoURL ?? null, updatedAt: now() });
   await batch.commit();
   const group = groupSnap.data() as Group;
-  await postGroupEvent(d.groupId, group, `${me.displayName} planned a meetup: ${d.title}`, '📅');
+  await postGroupEvent(d.groupId, group, announcement(me.displayName, d.title), '📅', { meetupId: ref.id });
   const others = (await memberUids(d.groupId)).filter((u) => u !== ctx.uid);
   await notifyMany(others, { type: 'meetup', title: group.name, body: `${me.displayName} planned a meetup: ${d.title}. Can you make it?`, link: link(d.groupId), pref: 'groupTalk', tag: `meetup_${ref.id}` });
   return { id: ref.id };
@@ -126,6 +140,7 @@ action(
       }
     }
     await ref.update(patch);
+    if (d.title !== undefined && d.title !== meetup.title) await rewordAnnouncement(ref.id, meetup.createdByName, d.title);
     const placed = patch.place !== undefined && patch.place !== meetup.place;
     if (moved || placed) {
       // Everyone who has not said no needs to know the time or place is different.
@@ -139,11 +154,13 @@ action(
 
 action('cancelMeetup', z.object({ groupId: idSchema, meetupId: idSchema }), { rate: [60, 86400] }, async (ctx, d) => {
   const { ref, meetup } = await editable(ctx, d.groupId, d.meetupId);
-  const going = (await ref.collection('rsvps').where('status', '==', 'going').get()).docs.map((r) => r.id);
-  await db.recursiveDelete(ref);
+  const [members, replies] = await Promise.all([memberUids(d.groupId), ref.collection('rsvps').get()]);
+  const out = new Set(replies.docs.filter((r) => r.data().status === 'no').map((r) => r.id));
+  await removeMeetup(ref);
   // Only worth telling people about something that had not happened yet.
   if (meetup.startsAt.toMillis() > Date.now()) {
-    await notifyMany(going.filter((u) => u !== ctx.uid), { type: 'meetup_cancelled', title: meetup.title, body: 'This meetup was cancelled.', link: link(d.groupId), pref: 'groupTalk', tag: `meetup_${ref.id}` });
+    // Everyone who has not said no, the same people a change is told to: someone who never answered may still turn up.
+    await notifyMany(members.filter((u) => u !== ctx.uid && !out.has(u)), { type: 'meetup_cancelled', title: meetup.title, body: 'This meetup was cancelled.', link: link(d.groupId), pref: 'groupTalk', tag: `meetup_${ref.id}` });
   }
 });
 
@@ -173,7 +190,10 @@ export async function removeFromMeetups(gid: string, uid: string, forgetName: bo
       await reply.delete();
       await recount(m.ref);
     }
-    if (forgetName && m.data().createdBy === uid) await m.ref.update({ createdBy: '', createdByName: FORMER_MEMBER });
+    if (forgetName && m.data().createdBy === uid) {
+      await m.ref.update({ createdBy: '', createdByName: FORMER_MEMBER });
+      await rewordAnnouncement(m.id, FORMER_MEMBER, m.data().title as string);
+    }
   }
 }
 
@@ -206,5 +226,5 @@ export async function sendMeetupReminders(at = new Date()) {
 /** Daily: meetups that finished more than a month ago are removed. */
 export async function removeOldMeetups() {
   const old = await db.collectionGroup('meetups').where('startsAt', '<', Timestamp.fromMillis(Date.now() - 30 * 86400_000)).limit(300).get();
-  for (const m of old.docs) await db.recursiveDelete(m.ref);
+  for (const m of old.docs) await removeMeetup(m.ref);
 }

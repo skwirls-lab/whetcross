@@ -3,7 +3,7 @@
  * (whether they read, minutes, chapters), from the day it was switched on. Everything here is derived from
  * sessions and replaced, never incremented. Notes, titles and passages are never copied.
  */
-import { chaptersForPassages, isQualifying, toLocalDate, type Group, type GroupMember, type LocalDate, type Session } from '@app/shared';
+import { LIMITS, chaptersForPassages, isQualifying, toLocalDate, type Group, type GroupMember, type LocalDate, type Session } from '@app/shared';
 import { db, deleteQuery, now } from './core';
 import { postGroupEvent } from './groupProgress';
 import { notifyMany } from './notify';
@@ -62,7 +62,7 @@ export async function syncMemberDay(gid: string, uid: string, date: LocalDate, m
       // A day that has not started yet, for the member or for the group, is not shown: dates are the client's word.
       const future = date > memberToday && date > toLocalDate(new Date(), group.timeZone);
       if (date >= from && !future) {
-        sessions = (await tx.get(db.collection('sessions').where('uid', '==', uid).where('localDate', '==', date))).docs.map((s) => s.data() as Session);
+        sessions = (await tx.get(db.collection('sessions').where('uid', '==', uid).where('localDate', '==', date).limit(LIMITS.sessionsPerDayMax))).docs.map((s) => s.data() as Session);
         if (sessions.length) next = summarize(sessions);
       }
     }

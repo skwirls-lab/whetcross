@@ -36,8 +36,9 @@ export const welcomedRef = (gid: string) => db.doc(`groups/${gid}/internal/welco
 
 const zero: Contribution = { active: false, seconds: 0, chapters: 0, sessions: 0, nt: [] };
 
-export async function postGroupEvent(gid: string, group: Pick<Group, 'name'>, text: string, emoji: string) {
+export async function postGroupEvent(gid: string, group: Pick<Group, 'name'>, text: string, emoji: string, extra: { meetupId?: string } = {}) {
   await db.collection('posts').add({
+    ...extra,
     authorUid: 'system',
     authorName: group.name,
     authorPhoto: null,

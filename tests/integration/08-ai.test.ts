@@ -149,6 +149,31 @@ describe('aiAssistant', () => {
     expect(await get('config/ai')).toMatchObject({ month: month(), spentUsd: 0 });
   });
 
+  it('stops the assistant before the month is spent, so that devotionals can still be reviewed, and paces it by the day', async () => {
+    const u = await createUser();
+    const ask = () => u.ai<Answer>({ mode: 'chat', text: 'Are you there?', save: false });
+    await db.doc('config/ai').set({ enabled: true, monthlyBudgetUsd: 20, spentUsd: 16.99, month: month() });
+    await ask();
+    await db.doc('config/ai').update({ spentUsd: 17 });
+    expect((await expectFail(ask(), 'resource-exhausted')).message).toContain('for this month');
+
+    // A runaway day stops for the day; yesterday's spending does not count against today.
+    await db.doc('config/ai').set({ enabled: true, monthlyBudgetUsd: 20, spentUsd: 16, month: month(), day: today(), spentTodayUsd: 16 });
+    const rushed = await ask().then(() => null, (e: Error) => e);
+    // On the last day or two of a month an even share can be all of it, so there the pace may not bite.
+    const daysLeft = new Date(Date.UTC(Number(today().slice(0, 4)), Number(today().slice(5, 7)), 0)).getUTCDate() - Number(today().slice(8)) + 1;
+    if (daysLeft > 3) expect(rushed?.message).toContain('come back tomorrow');
+    await db.doc('config/ai').update({ day: '2000-01-01' });
+    await ask();
+    await db.doc('config/ai').set({ enabled: true, monthlyBudgetUsd: 25, spentUsd: 0, month: month() });
+  });
+
+  it('needs a verified email address', async () => {
+    const u = await createUser({ verified: false });
+    expect((await expectFail(u.ai({ mode: 'chat', text: 'Hello' }), 'failed-precondition')).message).toContain('Verify your email');
+    expect(await usage(u)).toBe(0);
+  });
+
   it('kill switch: the admin can turn the assistant off', async () => {
     const u = await createUser();
     await admin.call('adminSetAiConfig', { enabled: false });

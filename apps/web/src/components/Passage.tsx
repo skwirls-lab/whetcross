@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatRange, parseRangeId } from '@app/shared';
-import { RemoteLimitError, getVerses, translationMeta, useResolvedTranslation, type VerseText } from '@/lib/bible';
+import { RemoteLimitError, STAND_IN, getVerses, translationMeta, useResolvedTranslation, type VerseText } from '@/lib/bible';
 import { useSession } from '@/lib/session';
 import { cx } from './ui';
 
@@ -18,6 +18,8 @@ export function Passage({ refId, translation, compact, className, showLink = tru
   const remote = meta.kind === 'remote';
   const range = parseRangeId(refId);
   const [verses, setVerses] = useState<VerseText[] | null | 'long' | undefined>(undefined);
+  /** The licensed translation could not be loaded, so the built-in stand-in is on show, and says so. */
+  const [standIn, setStandIn] = useState(false);
   // A licensed translation costs a request for each chapter shown, so its text is fetched only once the passage is
   // on screen: a long list of notes or posts asks for the few that are actually looked at.
   const box = useRef<HTMLElement>(null);
@@ -35,8 +37,24 @@ export function Passage({ refId, translation, compact, className, showLink = tru
     let live = true;
     if (!range) return setVerses(null);
     setVerses(undefined);
+    setStandIn(false);
     if (!ready) return;
-    getVerses(t, range).then((v) => live && setVerses(v), (e) => live && setVerses(e instanceof RemoteLimitError ? 'long' : null));
+    getVerses(t, range).then(
+      (v) => live && setVerses(v),
+      (e) => {
+        if (!live) return;
+        if (e instanceof RemoteLimitError) return setVerses('long');
+        if (!remote) return setVerses(null);
+        getVerses(STAND_IN, range).then(
+          (v) => {
+            if (!live) return;
+            setStandIn(true);
+            setVerses(v);
+          },
+          () => live && setVerses(null),
+        );
+      },
+    );
     return () => {
       live = false;
     };
@@ -47,7 +65,7 @@ export function Passage({ refId, translation, compact, className, showLink = tru
     <figure ref={box} className={cx('rounded-2xl border border-line bg-surface p-4', className)}>
       <figcaption className="mb-2 flex items-baseline justify-between gap-3">
         <span className="font-semibold text-ink">{formatRange(range)}</span>
-        <span className="text-xs text-muted">{meta.id}</span>
+        <span className="text-xs text-muted">{standIn ? `${STAND_IN} · ${meta.id} is not available just now` : meta.id}</span>
       </figcaption>
       {verses === undefined && <p className="text-sm text-muted">Loading…</p>}
       {verses === null && <p className="text-sm text-muted">This passage could not be loaded. Open it in the reader when you are back online.</p>}
@@ -73,7 +91,7 @@ export function Passage({ refId, translation, compact, className, showLink = tru
         </Link>
       )}
       {/* A licensed translation's notice goes wherever its text does. */}
-      {remote && meta.copyright && verses && verses !== 'long' && <p className="mt-2 font-sans text-[11px] leading-snug text-muted">{meta.copyright}</p>}
+      {remote && !standIn && meta.copyright && verses && verses !== 'long' && <p className="mt-2 font-sans text-[11px] leading-snug text-muted">{meta.copyright}</p>}
     </figure>
   );
 }

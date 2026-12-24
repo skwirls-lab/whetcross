@@ -34,6 +34,7 @@ import { openReport } from '@/features/social/reportStore';
 import { PrayerRequestList, NewPrayerButton } from '@/features/prayer/PrayerList';
 import { GroupPlans } from '@/features/plans/GroupPlans';
 import { copyText, inviteUrl, shareInvite, useInviteCode } from './invites';
+import { ReportedText, type Reported } from '@/features/social/ReportedText';
 import { MeetupsTab, NextMeetup } from './Meetups';
 import { NudgeSheet, type NudgeTarget } from './NudgeSheet';
 import { AccountabilityBanner, AccountabilityJoinNotice, AccountabilitySection, OPEN_NOTICE, OPEN_PRIVATE, dayLabel, isOpen } from './Accountability';
@@ -166,18 +167,17 @@ export function InviteCard({ code, name, onSet }: { code: string | null; name: s
   );
 }
 
-interface ReportItem {
+interface ReportItem extends Reported {
   id: string;
   targetType: string;
   targetPath: string;
   reason: string;
   createdAt: number;
-  preview: string | null;
   authorName: string;
 }
 
-const REPORT_LABEL: Record<string, string> = { post: 'Post', comment: 'Comment', prayer: 'Prayer request', plan: 'Plan', profile: 'Profile', group: 'Group', church: 'Church', announcement: 'Announcement' };
-const REMOVABLE = new Set(['post', 'comment', 'announcement', 'prayer']);
+const REPORT_LABEL: Record<string, string> = { post: 'Post', comment: 'Comment', prayer: 'Prayer request', plan: 'Plan', profile: 'Profile', group: 'Group', church: 'Church', announcement: 'Announcement', meetup: 'Meetup', encouragement: 'Encouragement' };
+const REMOVABLE = new Set(['post', 'comment', 'announcement', 'prayer', 'meetup']);
 
 /** Open reports about content in one group or church, for its leaders. */
 export function ReportsPanel({ scope }: { scope: { groupId: string } | { churchId: string } }) {
@@ -206,7 +206,7 @@ export function ReportsPanel({ scope }: { scope: { groupId: string } | { churchI
 
   if (error) return <EmptyState emoji="⚠️" title="Could not load reports" action={<Button onClick={() => void load()}>Try again</Button>}>{error}</EmptyState>;
   if (!reports) return <PageSpinner />;
-  if (!reports.length) return <EmptyState emoji="🕊️" title="Nothing to review">When someone reports a post, comment, or prayer request here, it shows up for you to look at.</EmptyState>;
+  if (!reports.length) return <EmptyState emoji="🕊️" title="Nothing to review">When someone reports a post, comment, meetup, or prayer request here, it shows up for you to look at.</EmptyState>;
   return (
     <>
       <p className="mb-3 text-sm text-muted">Reports are private. The person who reported is never shown, and the author is not told.</p>
@@ -218,11 +218,11 @@ export function ReportsPanel({ scope }: { scope: { groupId: string } | { churchI
                 {REPORT_LABEL[r.targetType] ?? 'Item'}
                 {r.authorName ? ` by ${r.authorName}` : ''} · reported {timeAgo(r.createdAt)}
               </p>
-              {r.preview === null ? <p className="text-sm text-muted">This item has already been removed.</p> : <p className="whitespace-pre-wrap break-words rounded-xl bg-raised px-3 py-2 text-[15px] text-ink">{r.preview || '(no text)'}</p>}
+              <ReportedText r={r} />
               <p className="text-sm text-ink"><span className="text-muted">Reason: </span>{r.reason}</p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => void resolve(r, false)}>It is fine, close</Button>
-                {r.preview !== null && REMOVABLE.has(r.targetType) && <Button size="sm" variant="danger" onClick={() => setRemoving(r)}>Remove it</Button>}
+                {r.state !== 'gone' && REMOVABLE.has(r.targetType) && <Button size="sm" variant="danger" onClick={() => setRemoving(r)}>Remove it</Button>}
               </div>
             </Card>
           </li>

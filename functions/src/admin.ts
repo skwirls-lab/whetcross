@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { LIMITS, idSchema, type Plan, type PrayerRequest, type ReportTargetType } from '@app/shared';
-import { FieldValue, action, areFriends, auth, db, ensure, getMemberIndex, getProfile, isBlockedEitherWay, now, type Ctx } from './core';
+import { FieldValue, action, areFriends, auth, db, deleteQuery, ensure, getMemberIndex, getProfile, isBlockedEitherWay, now, type Ctx } from './core';
 import { requireHumanReview } from './moderation';
 import { notify, notifyMany } from './notify';
 import { RESEND_API_KEY, SUPPORT_EMAIL, isEmulator, secretValue } from './params';
@@ -51,6 +51,8 @@ const TARGETS: Record<ReportTargetType, RegExp> = {
   group: /^groups\/[\w-]+$/,
   church: /^churches\/[\w-]+$/,
   announcement: /^churches\/[\w-]+\/announcements\/[\w-]+$/,
+  meetup: /^groups\/[\w-]+\/meetups\/[\w-]+$/,
+  encouragement: /^nudges\/[\w-]+$/,
 };
 
 /**
@@ -103,15 +105,43 @@ async function canSeeTarget(ctx: Ctx, type: ReportTargetType, path: string, data
     case 'church':
       // Churches are a directory: any signed-in person can open one by id.
       return true;
+    case 'meetup':
+      return inGroup(parts[1]);
+    case 'encouragement':
+      // Only the person it was written to has seen it.
+      return data.to === ctx.uid;
   }
 }
 
-/** Reports about a group, a church or a person are for the site's administrators: the people they would otherwise go to are their subject. */
-const ADMIN_ONLY: ReportTargetType[] = ['group', 'church', 'profile'];
+/**
+ * What the item said, copied into the report when it is made. Its author can change or delete it a minute later; whoever
+ * decides on the report still sees what the reporter saw. An anonymous request stays anonymous: no author is copied.
+ */
+function snapshotOf(type: ReportTargetType, d: FirebaseFirestore.DocumentData): { text: string; author: string } {
+  const lines = (...parts: unknown[]) => parts.filter((x) => typeof x === 'string' && x.trim()).join('\n');
+  const text =
+    type === 'meetup' ? lines(d.title, d.kind === 'in_app' ? 'Together in the app' : d.place, d.note)
+    : type === 'plan' ? lines(d.title, d.description)
+    : type === 'profile' ? lines(`${d.displayName ?? ''} (@${d.username ?? ''})`, d.bio)
+    : type === 'group' || type === 'church' ? lines(d.name, d.description, d.statementOfFaith)
+    : type === 'encouragement' ? lines(d.note)
+    : lines(d.text, d.session?.title);
+  return { text: text.slice(0, 5000), author: String(d.authorName ?? d.createdByName ?? d.fromName ?? d.displayName ?? '') };
+}
+
+/** Whose it is, for keeping people from deciding on reports about themselves. */
+const ownerOf = (type: ReportTargetType, path: string, d: FirebaseFirestore.DocumentData): string | null =>
+  type === 'profile' ? path.split('/')[1]! : ((d.authorUid ?? (type === 'meetup' ? d.createdBy : type === 'encouragement' ? d.from : null)) as string | null | undefined) || null;
+
+/**
+ * Reports about a group, a church or a person are for the site's administrators: the people they would otherwise go to
+ * are their subject. So are encouragements: they are private words, and a leader may have written them.
+ */
+const ADMIN_ONLY: ReportTargetType[] = ['group', 'church', 'profile', 'encouragement'];
 
 action(
   'report',
-  z.object({ targetType: z.enum(['post', 'comment', 'prayer', 'plan', 'profile', 'group', 'church', 'announcement']), targetPath: z.string().max(400), reason: z.string().trim().min(3).max(1000), groupId: idSchema.optional() }),
+  z.object({ targetType: z.enum(['post', 'comment', 'prayer', 'plan', 'profile', 'group', 'church', 'announcement', 'meetup', 'encouragement']), targetPath: z.string().max(400), reason: z.string().trim().min(3).max(1000), groupId: idSchema.optional() }),
   { verified: true, rate: [20, 86400] },
   async (ctx, d) => {
     ensure(TARGETS[d.targetType].test(d.targetPath), 'invalid-argument', 'Unknown item.');
@@ -132,7 +162,7 @@ action(
     const id = createHash('sha256').update(`${ctx.uid}:${d.targetPath}`).digest('hex').slice(0, 32);
     const created = await db
       .doc(`reports/${id}`)
-      .create({ reporter: ctx.uid, targetType: d.targetType, targetPath: d.targetPath, targetOwner: (data.authorUid as string | null | undefined) ?? (d.targetType === 'profile' ? parts[1]! : null), groupId, churchId, groupIds, churchIds, reason: d.reason, status: 'open', createdAt: now() })
+      .create({ reporter: ctx.uid, targetType: d.targetType, targetPath: d.targetPath, targetOwner: ownerOf(d.targetType, d.targetPath, data), snapshot: snapshotOf(d.targetType, data), groupId, churchId, groupIds, churchIds, reason: d.reason, status: 'open', createdAt: now() })
       .then(() => true, () => false);
     if (!created) return { already: true };
 
@@ -193,8 +223,23 @@ action('listReports', z.object({ groupId: idSchema.optional(), churchId: idSchem
     reports: await Promise.all(
       mine.slice(0, 100).map(async (r) => {
         const x = r.data();
+        const type = x.targetType as ReportTargetType;
         const t = (await db.doc(x.targetPath).get()).data();
-        return { id: r.id, targetType: x.targetType, targetPath: x.targetPath, reason: x.reason, createdAt: x.createdAt?.toMillis?.() ?? 0, preview: t ? String(t.text ?? t.title ?? t.name ?? t.displayName ?? '').slice(0, 300) : null, authorName: t ? String(t.authorName ?? t.displayName ?? '') : '' };
+        const current = t ? snapshotOf(type, t) : null;
+        // Reports made before copies were kept have only what is there now.
+        const said = (x.snapshot as { text: string; author: string } | undefined) ?? current;
+        return {
+          id: r.id,
+          targetType: type,
+          targetPath: x.targetPath,
+          reason: x.reason,
+          createdAt: x.createdAt?.toMillis?.() ?? 0,
+          preview: said ? said.text.slice(0, 2000) : null,
+          authorName: said?.author ?? '',
+          /** What has become of it since: still as reported, changed, or gone. */
+          state: !current ? 'gone' : said && said.text !== current.text ? 'changed' : 'same',
+          now: current && said && said.text !== current.text ? current.text.slice(0, 2000) : null,
+        };
       }),
     ),
   };
@@ -231,6 +276,14 @@ action('resolveReport', z.object({ id: idSchema, remove: z.boolean().default(fal
   const path = r.targetPath as string;
   if (d.remove) {
     if (type === 'comment' || type === 'announcement') await db.recursiveDelete(db.doc(path));
+    else if (type === 'meetup') {
+      const { removeMeetup } = await import('./meetups');
+      await removeMeetup(db.doc(path));
+    } else if (type === 'encouragement') {
+      // Out of the recipient's list. The record itself goes with its date, so the decision can still be looked back on.
+      const to = (await db.doc(path).get()).data()?.to as string | undefined;
+      if (to) await deleteQuery(db.collection(`users/${to}/notifications`).where('ref', '==', path));
+    }
     else if (type === 'post') {
       // A leader removes the post from their group; an admin removes it everywhere.
       const snap = await db.doc(path).get();

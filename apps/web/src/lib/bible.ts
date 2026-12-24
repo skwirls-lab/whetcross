@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { BOOKS, book as bookInfo, parseRangeId, splitByChapter, type BookContent, type BookId, type ChapterContent, type TranslationMeta, type VerseRange } from '@app/shared';
 import manifest from '../../../../packages/bible-data/manifest.json';
+import { reportBibleView } from './bibleUsage';
 import { auth, call } from './firebase';
 import { BIBLE_DOWNLOADS_KEY, REMOTE_TRANSLATIONS_KEY } from './localData';
 
@@ -77,8 +78,11 @@ function remoteProvider(meta: TranslationMeta): TranslationProvider {
       // The proxy needs the signed-in account, which is not known in the first moments after the page opens.
       const p = auth
         .authStateReady()
-        .then(() => call<{ translation: string; book: BookId; chapter: number }, { verses: string[] }>('bibleProxy', { translation: meta.id, book, chapter }))
-        .then((r) => ({ verses: r.verses }));
+        .then(() => call<{ translation: string; book: BookId; chapter: number }, { verses: string[]; fumsToken?: string | null }>('bibleProxy', { translation: meta.id, book, chapter }))
+        .then((r) => {
+          reportBibleView(r.fumsToken);
+          return { verses: r.verses };
+        });
       remoteMemory.set(key, p);
       p.catch(() => {
         if (remoteMemory.get(key) === p) remoteMemory.delete(key);
@@ -160,6 +164,9 @@ export function getBook(translation: string, book: BookId): Promise<BookContent>
   }
   return p;
 }
+
+/** Shown in place of a licensed translation that cannot be loaded: modern English, built in, and never runs out. */
+export const STAND_IN = 'BSB';
 
 /** One chapter. For a licensed translation this is the only way text is fetched: one request, for that chapter. */
 export function getChapter(translation: string, book: BookId, chapter: number): Promise<ChapterContent | undefined> {

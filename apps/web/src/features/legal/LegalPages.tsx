@@ -202,7 +202,7 @@ export function PrivacyPage() {
             <span className="font-medium">What you log.</span> Your reading and prayer sessions (what you read, for how long, from what source), your takeaways and private notes, highlights, bookmarks, reading-plan progress, your personal prayer list, and the totals worked out from these, such as your streak and which chapters you have read. We store this so that you can see your own history and progress.
           </li>
           <li>
-            <span className="font-medium">What you choose to share.</span> Posts, questions you ask a group, comments, reactions, prayer requests, meetups you plan and your answer to a meetup, a note you add to an encouragement, and devotionals or plans you write, together with the audience you chose for each. We store this to show it to that audience. A note on an encouragement goes only to the person you send it to. Anyone you or your group send an invite link to can see the group’s name, its description, how many members it has, and the name of its owner.
+            <span className="font-medium">What you choose to share.</span> Posts, questions you ask a group, comments, reactions, prayer requests, meetups you plan and your answer to a meetup, a note you add to an encouragement, and devotionals or plans you write, together with the audience you chose for each. We store this to show it to that audience. A note on an encouragement goes only to the person you send it to; the server keeps a copy for up to 90 days so that they can report it if they need to. When something is reported, a copy of what it said is kept with the report until 90 days after it has been dealt with. Anyone you or your group send an invite link to can see the group’s name, its description, how many members it has, and the name of its owner.
           </li>
           <li>
             <span className="font-medium">Your connections.</span> Your friends, the groups and churches you belong to, and people you have blocked.
@@ -252,7 +252,9 @@ export function PrivacyPage() {
           <li>
             <span className="font-medium">OpenRouter and the AI model provider it routes to</span> process assistant and review requests, as described above.
           </li>
-          <li>If you read a licensed translation, the text is fetched from its provider through our server; your account details are not passed along.</li>
+          <li>
+            <span className="font-medium">API.Bible</span> supplies the text of licensed translations, which is fetched through our server. When you read one, your device tells API.Bible that the passage was shown, with a random number for the device and one for the visit, as its terms require. Your name, email address, and account are not sent.
+          </li>
         </UL>
         <P>We do not sell your data, and we do not give it to anyone else unless the law requires us to or it is needed to protect someone from serious harm.</P>
 
@@ -271,7 +273,7 @@ export function PrivacyPage() {
           </li>
           <li>You can also delete individual sessions, posts, comments, prayer requests, notes, highlights, and assistant conversations at any time.</li>
         </UL>
-        <P>Once deleted, data may remain in routine backups for a short time before it is overwritten.</P>
+        <P>Once deleted, data may remain in backups for up to 14 days before it is overwritten.</P>
 
         <H>Children</H>
         <P>

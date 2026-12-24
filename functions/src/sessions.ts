@@ -34,7 +34,7 @@ export async function syncUserDay(uid: string, date: string): Promise<void> {
   const statsRef = db.doc(`users/${uid}/private/stats`);
   const covRef = db.doc(`users/${uid}/private/coverage`);
   const dayRef = db.doc(`users/${uid}/days/${date}`);
-  const q = db.collection('sessions').where('uid', '==', uid).where('localDate', '==', date);
+  const q = db.collection('sessions').where('uid', '==', uid).where('localDate', '==', date).limit(LIMITS.sessionsPerDayMax);
 
   const out = await db.runTransaction(async (tx) => {
     const [sessSnap, statsSnap, covSnap, daySnap, profileSnap] = await Promise.all([tx.get(q), tx.get(statsRef), tx.get(covRef), tx.get(dayRef), tx.get(db.doc(`users/${uid}`))]);

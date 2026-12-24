@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BRAND, formatRange, rangeId, type VerseRange } from '@app/shared';
 import { Button, Chip, Field, Input, Sheet, Textarea, toast, toastError } from '@/components/ui';
-import { getVerses, translationMeta, useTranslations } from '@/lib/bible';
+import { getVerses, useTranslations } from '@/lib/bible';
 import { useSession } from '@/lib/session';
 import { BOOKMARK_LABEL_MAX, saveNote } from './annotations';
 
@@ -91,33 +91,53 @@ export function BookmarkSheet({ open, onClose, what, initial, editing, onSave }:
   );
 }
 
+/**
+ * The same verses in each translation. The built-in ones appear at once; a licensed one is loaded when it is tapped,
+ * because each costs a request out of an allowance everyone shares.
+ */
 export function CompareSheet({ open, onClose, range }: { open: boolean; onClose: () => void; range: VerseRange | null }) {
   const all = useTranslations();
-  const [rows, setRows] = useState<{ id: string; text: string }[]>([]);
+  const [texts, setTexts] = useState<Record<string, string | null>>({});
+  const [loading, setLoading] = useState<Record<string, boolean>>({});
+  const key = range && rangeId(range);
+  const load = async (id: string, r: VerseRange) => {
+    const text = await getVerses(id, r).then((v) => v.map((x) => x.text).join(' '), () => null);
+    return [id, text] as const;
+  };
   useEffect(() => {
     if (!open || !range) return;
     let live = true;
-    setRows([]);
-    // The verses come from the chapter they are in: for a licensed translation that is one request, for that chapter.
-    Promise.all(
-      all.map(async (t) => ({ id: t.id, text: (await getVerses(t.id, range).catch(() => [])).map((v) => v.text).join(' ') })),
-    ).then((r) => live && setRows(r));
+    setTexts({});
+    setLoading({});
+    void Promise.all(all.filter((t) => t.kind === 'local').map((t) => load(t.id, range))).then((r) => live && setTexts((cur) => ({ ...cur, ...Object.fromEntries(r) })));
     return () => {
       live = false;
     };
-  }, [open, range && rangeId(range), all]);
+  }, [open, key, all]);
   if (!range) return null;
+  const show = async (id: string) => {
+    setLoading((l) => ({ ...l, [id]: true }));
+    const [, text] = await load(id, range);
+    setTexts((cur) => ({ ...cur, [id]: text }));
+    setLoading((l) => ({ ...l, [id]: false }));
+  };
   return (
     <Sheet open={open} onClose={onClose} title={formatRange(range)} wide>
       <dl className="space-y-4">
-        {rows.map((r) => (
-          <div key={r.id}>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{r.id}</dt>
-            <dd className="scripture mt-1 text-[17px] leading-relaxed">{r.text || <em className="text-muted">Not available offline, or omitted in this translation.</em>}</dd>
-            {r.text && translationMeta(r.id).kind === 'remote' && translationMeta(r.id).copyright && <dd className="mt-1 text-[11px] leading-snug text-muted">{translationMeta(r.id).copyright}</dd>}
-          </div>
-        ))}
-        {!rows.length && <p className="text-sm text-muted">Loading…</p>}
+        {all.map((t) => {
+          const text = texts[t.id];
+          return (
+            <div key={t.id}>
+              <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{t.id}</dt>
+              {text === undefined ? (
+                <dd className="mt-1 text-sm text-muted">{t.kind === 'remote' ? <Button size="sm" variant="secondary" className="h-9" busy={loading[t.id]} onClick={() => void show(t.id)}>Show the {t.id}</Button> : 'Loading…'}</dd>
+              ) : (
+                <dd className="scripture mt-1 text-[17px] leading-relaxed">{text || <em className="text-muted">{text === null ? 'Could not be loaded just now.' : 'Omitted in this translation.'}</em>}</dd>
+              )}
+              {text && t.kind === 'remote' && t.copyright && <dd className="mt-1 text-[11px] leading-snug text-muted">{t.copyright}</dd>}
+            </div>
+          );
+        })}
       </dl>
     </Sheet>
   );

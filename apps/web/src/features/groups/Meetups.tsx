@@ -7,6 +7,7 @@ import { call, db, errorMessage } from '@/lib/firebase';
 import { tsMillis } from '@/lib/data';
 import { useDoc, useQuery, type WithId } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
+import { openReport } from '@/features/social/reportStore';
 
 const HOUR = 3600_000;
 /** A meetup stays in the "coming up" list for a while after it starts, so people arriving can still find it. */
@@ -200,7 +201,13 @@ function MeetupCard({ gid, meetup, canLead, onEdit, onWho }: { gid: string; meet
           </p>
           <p className="break-words text-sm text-muted">{meetup.kind === 'in_app' ? 'Together in the app' : meetup.place || 'In person'}</p>
         </div>
-        {canChange && <Menu label={`Options for ${meetup.title}`} items={[{ label: 'Change', onSelect: onEdit }, { label: 'Cancel meetup', danger: true, onSelect: () => setConfirming(true) }]} />}
+        <Menu
+          label={`Options for ${meetup.title}`}
+          items={[
+            ...(canChange ? [{ label: 'Change', onSelect: onEdit }, { label: 'Cancel meetup', danger: true, onSelect: () => setConfirming(true) }] : []),
+            ...(meetup.createdBy !== user?.uid ? [{ label: 'Report', onSelect: () => openReport({ targetType: 'meetup', targetPath: `groups/${gid}/meetups/${meetup.id}`, groupId: gid }) }] : []),
+          ]}
+        />
       </div>
       {meetup.note && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-ink">{meetup.note}</p>}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Your answer for ${meetup.title}`}>

@@ -188,8 +188,11 @@ describe('meetups', () => {
     await leader.call('cancelMeetup', { groupId: gid, meetupId: mid });
     expect(await exists(`groups/${gid}/meetups/${mid}`)).toBe(false);
     expect(await ids(`groups/${gid}/meetups/${mid}/rsvps`)).toEqual([]);
-    for (const u of [owner, member]) expect(await waitForNotification(u.uid, 'meetup_cancelled')).toMatchObject({ title: 'Thursday Bible study', body: 'This meetup was cancelled.' });
-    expect(await noticesOf(leader, 'meetup_cancelled')).toEqual([]);
+    // The member who never answered hears too: they might have turned up.
+    for (const u of [owner, member, extra]) expect(await waitFor(async () => (await noticesOf(u, 'meetup_cancelled')).find((n) => n.title === 'Thursday Bible study'))).toMatchObject({ body: 'This meetup was cancelled.' });
+    // Its notice in the feed goes with it.
+    expect((await db.collection('posts').where('meetupId', '==', mid).get()).size).toBe(0);
+    expect((await noticesOf(leader, 'meetup_cancelled')).filter((n) => n.title === 'Thursday Bible study')).toEqual([]);
     await expectFail(member.call('cancelMeetup', { groupId: gid, meetupId: mid }), 'not-found');
   });
 
@@ -224,6 +227,7 @@ describe('meetups', () => {
     expect(await get(`groups/${g3}/meetups/${id}`)).toMatchObject({ title: 'Picnic', createdBy: '', createdByName: 'A former member', goingCount: 1 });
     expect(await ids(`groups/${g3}/meetups/${id}/rsvps`)).toEqual([owner.uid]);
     expect(JSON.stringify(await docsOf(`groups/${g3}/meetups`))).not.toContain('Paula');
+    expect((await db.collection('posts').where('meetupId', '==', id).get()).docs.map((d) => d.data().text)).toEqual(['A former member planned a meetup: Picnic']);
   });
 });
 

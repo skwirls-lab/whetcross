@@ -3,12 +3,13 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Link, useSearchParams } from 'react-router-dom';
 import { collection, doc, getDoc, getDocs, limit as qLimit, orderBy, query, where } from 'firebase/firestore';
 import type { AdminQueueItem, AiConfig, Church, Plan, PlanBlock, PlanDay, RemoteTranslationConfig, ReportTargetType, ReviewFinding } from '@app/shared';
-import { Button, Card, EmojiBadge, EmptyState, Field, Input, PageSpinner, SectionTitle, Sheet, Tabs, Textarea, Toggle, cx, timeAgo, toast, toastError } from '@/components/ui';
+import { Button, Card, EmojiBadge, EmptyState, Field, Input, PageSpinner, ProgressBar, SectionTitle, Sheet, Tabs, Textarea, Toggle, cx, timeAgo, toast, toastError } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { Passage, RefChip } from '@/components/Passage';
 import { call, db, errorMessage } from '@/lib/firebase';
 import { useDoc, useQuery, type WithId } from '@/lib/hooks';
 import { tsMillis } from '@/lib/data';
+import { ReportedText, type Reported } from '@/features/social/ReportedText';
 import { useSession } from '@/lib/session';
 
 const TAB_IDS = ['review', 'reports', 'users', 'churches', 'library', 'ai', 'metrics', 'alerts'] as const;
@@ -419,18 +420,17 @@ function BlockView({ block: b }: { block: PlanBlock }) {
 
 // ---------- reports ----------
 
-interface ReportRow {
+interface ReportRow extends Reported {
   id: string;
   targetType: ReportTargetType;
   targetPath: string;
   reason: string;
   createdAt: number;
-  preview: string | null;
   authorName: string;
 }
 
 /** The backend can delete these in place; other kinds are handled with the tools on the other tabs. */
-const REMOVABLE: ReportTargetType[] = ['post', 'comment', 'prayer', 'announcement'];
+const REMOVABLE: ReportTargetType[] = ['post', 'comment', 'prayer', 'announcement', 'meetup', 'encouragement'];
 
 function targetLink(r: ReportRow): string | null {
   const p = r.targetPath.split('/');
@@ -438,7 +438,10 @@ function targetLink(r: ReportRow): string | null {
   if (p[0] === 'prayerRequests' && p[1]) return `/prayer/${p[1]}`;
   if (p[0] === 'plans' && p[1]) return `/plans/${p[1]}`;
   if (p[0] === 'users' && p[1]) return `/u/${p[1]}`;
+  if (p[0] === 'groups' && p[2] === 'meetups') return `/groups/${p[1]}?tab=meetups`;
   if (p[0] === 'groups' && p[1]) return `/groups/${p[1]}`;
+  // An encouragement leads to whoever sent it.
+  if (p[0] === 'nudges' && p[1]) return `/u/${p[1].split('_')[0]}`;
   if (p[0] === 'churches' && p[1]) return `/churches/${p[1]}`;
   return null;
 }
@@ -476,7 +479,7 @@ function ReportsTab() {
   if (!rows.length) {
     return (
       <EmptyState emoji="📭" title="No open reports" action={<Button variant="secondary" onClick={() => { setRows(undefined); void load(); }}>Refresh</Button>}>
-        When someone reports a post, comment, prayer request, profile, group, church, or plan, it lands here.
+        When someone reports a post, comment, prayer request, meetup, encouragement, profile, group, church, or plan, it lands here.
       </EmptyState>
     );
   }
@@ -493,7 +496,7 @@ function ReportsTab() {
       <ul className="space-y-3">
         {rows.map((r) => {
           const link = targetLink(r);
-          const canRemove = REMOVABLE.includes(r.targetType);
+          const canRemove = REMOVABLE.includes(r.targetType) && r.state !== 'gone';
           return (
             <li key={r.id}>
               <Card className="space-y-2">
@@ -504,7 +507,7 @@ function ReportsTab() {
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted">What was reported</p>
-                  <p className="whitespace-pre-wrap break-words text-[15px] text-ink">{r.preview === null ? 'The item is no longer there.' : r.preview || '(no text to preview)'}</p>
+                  <ReportedText r={r} />
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted">Reason given</p>
@@ -521,7 +524,7 @@ function ReportsTab() {
                     </>
                   )}
                 </p>
-                {!canRemove && <p className="text-xs text-muted">This kind of item is not removed from here. Use the Users, Churches, or Library tab to act on it, then resolve the report.</p>}
+                {!REMOVABLE.includes(r.targetType) && <p className="text-xs text-muted">This kind of item is not removed from here. Use the Users, Churches, or Library tab to act on it, then resolve the report.</p>}
                 <div className="flex flex-wrap gap-2 pt-1">
                   <Button size="sm" className="h-9" variant="secondary" busy={busy === `ok:${r.id}`} onClick={() => void resolve(r, false)}>
                     Resolve
@@ -820,6 +823,7 @@ const emptyRow: RemoteTranslationConfig = { id: '', name: '', copyright: '', api
 function AiTab() {
   const cfg = useDoc<Partial<AiConfig>>(doc(db, 'config', 'ai'));
   const tr = useDoc<{ remote?: RemoteTranslationConfig[] }>(doc(db, 'config', 'translations'));
+  const usage = useDoc<{ month: string; used: number; day: string; usedToday: number; limit: number }>(doc(db, 'adminData', 'bibleUsage'));
   const [budget, setBudget] = useState<string | null>(null);
   const [turnOff, setTurnOff] = useState(false);
   const [editing, setEditing] = useState<{ index: number; row: RemoteTranslationConfig } | null>(null);
@@ -903,6 +907,15 @@ function AiTab() {
       <p className="mb-3 text-sm text-muted">
         These are served through API.Bible with the key held on the server. Add one only when you hold a licence for it, and paste the copyright notice exactly as the licence gives it. The four built-in public-domain translations are not listed here.
       </p>
+      {usage && usage.month === new Date().toISOString().slice(0, 7) && (
+        <Card className="mb-3 space-y-2">
+          <p className="text-[15px] text-ink">
+            <span className="font-semibold">{usage.used.toLocaleString()}</span> of {usage.limit.toLocaleString()} API.Bible requests used this month, {(usage.day === new Date().toISOString().slice(0, 10) ? usage.usedToday : 0).toLocaleString()} today.
+          </p>
+          <ProgressBar value={usage.used} max={usage.limit} label="API.Bible requests used this month" />
+          <p className="text-xs text-muted">Each new chapter opened in a licensed translation is one request. When they run out, the built-in translations carry on. You will be told at 70% and 90%.</p>
+        </Card>
+      )}
       {!rows.length ? (
         <Card className="text-sm text-muted">No licensed translations are set up.</Card>
       ) : (

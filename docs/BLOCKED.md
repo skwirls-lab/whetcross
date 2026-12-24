@@ -13,7 +13,7 @@ Nothing here stops the app from running on the emulators.
 | Push notifications on a real phone | Needs a deployed site, a VAPID key, and a device. | Token registration, the service worker handler, and scheduling are tested; delivery is not. iPhone requires installing the app to the Home Screen first (the app explains this). |
 | Google sign-in | The Auth emulator cannot drive a real Google popup in tests. | Email and password sign-in is tested end to end; the Google button calls the standard popup flow. |
 | Email through Resend | No key. | `sendEmail` logs and returns while the key is `disabled`. Admin alerts also always appear in the admin area. |
-| Licensed translations through API.Bible | No key, and no licence. | The proxy callable and the translation switch exist and are off. |
+| Licensed translations through API.Bible | The key is the owner's, so real requests are not made from tests. | The whole path is tested against a stand-in. After a deploy, open a chapter in a licensed translation; the Functions log shows `bible_proxy_no_usage_token` if the text comes without the token needed for usage reporting. |
 
 ## Bible sources
 

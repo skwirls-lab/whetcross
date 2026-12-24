@@ -20,7 +20,7 @@ import './prayer';
 import './plans';
 import './admin';
 import { aiRequestSchema, authorCheckSchema, runAssistant, runAuthorCheck } from './ai';
-import { BIBLE_RATE, bibleProxySchema, fetchRemoteBook, fetchRemoteChapter, validChapter } from './bibleProxy';
+import { BIBLE_RATE, bibleProxySchema, fetchRemoteChapter, validChapter } from './bibleProxy';
 import { runQueuedReview } from './review';
 import { dailyMaintenance, resetAiBudget, sendReminders, syncReminderIndex, weeklyBonuses } from './scheduled';
 import { onSessionWritten } from './sessions';
@@ -50,12 +50,13 @@ export const aiAssistant = onCall({ enforceAppCheck, invoker: 'private', secrets
   if (!req.auth) fail('unauthenticated', 'Sign in to continue.');
   // The assistant costs money per request: it is for people with a finished, unsuspended account, like `api`.
   await assertActiveAccount(req.auth.uid, req.auth.token.admin === true);
+  // A verified address keeps one person from opening any number of accounts, each with its own daily allowance.
+  if (req.auth.token.email_verified !== true) fail('failed-precondition', 'Verify your email address first. Check your inbox for the verification link.');
   await checkRate(req.auth.uid, 'ai', [30, 600]);
   const body = (req.data ?? {}) as { kind?: string };
   if (body.kind === 'check') {
     const parsed = authorCheckSchema.safeParse(req.data);
     if (!parsed.success) fail('invalid-argument', parsed.error.issues[0]?.message ?? 'Invalid request.');
-    if (req.auth.token.email_verified !== true) fail('failed-precondition', 'Verify your email address first.');
     return runAuthorCheck(req.auth.uid, parsed.data);
   }
   const parsed = aiRequestSchema.safeParse(req.data);
@@ -63,22 +64,16 @@ export const aiAssistant = onCall({ enforceAppCheck, invoker: 'private', secrets
   return runAssistant(req.auth.uid, parsed.data);
 });
 
-export const bibleProxy = onCall({ enforceAppCheck, invoker: 'private', secrets: [API_BIBLE_KEY], maxInstances: 5 }, async (req) => {
+export const bibleProxy = onCall({ enforceAppCheck, invoker: 'private', secrets: [API_BIBLE_KEY, RESEND_API_KEY], maxInstances: 5 }, async (req) => {
   if (!req.auth) fail('unauthenticated', 'Sign in to continue.');
   // Licensed text is for people with a finished, unsuspended account, like `api`.
   await assertActiveAccount(req.auth.uid, req.auth.token.admin === true);
   const parsed = bibleProxySchema.safeParse(req.data);
   if (!parsed.success) fail('invalid-argument', 'Unknown book, chapter or translation.');
   const { translation, book, chapter } = parsed.data;
-  // The upstream allowance is counted in requests a day for the whole app. Every screen asks for single chapters;
-  // a whole book costs a request per chapter, so that older request shape has a much smaller allowance of its own.
-  if (chapter === undefined) {
-    await checkRate(req.auth.uid, 'bibleBook', BIBLE_RATE.book);
-    return fetchRemoteBook(translation, book);
-  }
   if (validChapter(book, chapter) === null) fail('invalid-argument', 'That book has no such chapter.');
-  await checkRate(req.auth.uid, 'bible', BIBLE_RATE.chapter);
-  return fetchRemoteChapter(translation, book, chapter);
+  await checkRate(req.auth.uid, 'bible', BIBLE_RATE);
+  return fetchRemoteChapter(translation, book, chapter, req.auth.uid);
 });
 
 // ----- Firestore triggers. Each body is idempotent: it recomputes from current data rather than applying deltas. -----

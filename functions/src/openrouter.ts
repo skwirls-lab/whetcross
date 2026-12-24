@@ -1,5 +1,5 @@
 /** The one place that talks to the language model. Tracks estimated spend and enforces the monthly budget. */
-import type { AiConfig } from '@app/shared';
+import { utcDate, type AiConfig } from '@app/shared';
 import { FieldValue, db, fail, now } from './core';
 import { AI_MONTHLY_BUDGET_USD, APP_URL, OPENROUTER_API_KEY, secretValue } from './params';
 import { alertAdmins } from './admin';
@@ -18,13 +18,17 @@ export interface ChatRequest {
   timeoutMs?: number;
 }
 
-export class ModelError extends Error {}
+export class ModelError extends Error {
+  /** True when the provider answered (and charged) but the answer could not be used. */
+  billed = false;
+}
+const unusable = (message: string) => Object.assign(new ModelError(message), { billed: true });
 
 const month = () => new Date().toISOString().slice(0, 7);
 
 export async function aiConfig(): Promise<AiConfig> {
   const d = (await db.doc('config/ai').get()).data() as Partial<AiConfig> | undefined;
-  const cfg: AiConfig = { enabled: d?.enabled ?? true, monthlyBudgetUsd: d?.monthlyBudgetUsd ?? Number(AI_MONTHLY_BUDGET_USD.value() || 25), spentUsd: d?.spentUsd ?? 0, month: d?.month ?? month() };
+  const cfg: AiConfig = { enabled: d?.enabled ?? true, monthlyBudgetUsd: d?.monthlyBudgetUsd ?? Number(AI_MONTHLY_BUDGET_USD.value() || 25), spentUsd: d?.spentUsd ?? 0, month: d?.month ?? month(), ...(d?.day ? { day: d.day, spentTodayUsd: d.spentTodayUsd ?? 0 } : {}) };
   if (cfg.month !== month()) {
     cfg.month = month();
     cfg.spentUsd = 0;
@@ -33,21 +37,41 @@ export async function aiConfig(): Promise<AiConfig> {
   return cfg;
 }
 
-/** Throws a friendly error when AI is switched off or the month's budget is used up. */
+/** The last part of the month's budget is kept for reviewing public devotionals, which matters more than chat. */
+const REVIEW_RESERVE = 0.15;
+/** On any day the assistant may use this many times an even share of what is left, so one busy day cannot end the month. */
+const PACE = 3;
+const PACE_FLOOR = 0.04;
+const WARN_AT = [1, 0.8, 0.5];
+
+/** What the assistant may spend today. */
+export function assistantDailyBudget(cfg: { monthlyBudgetUsd: number; spentUsd: number; spentTodayUsd: number }, today: string): number {
+  const [y, m, d] = today.split('-').map(Number) as [number, number, number];
+  const daysLeft = new Date(Date.UTC(y, m, 0)).getUTCDate() - d + 1;
+  const left = cfg.monthlyBudgetUsd * (1 - REVIEW_RESERVE) - (cfg.spentUsd - cfg.spentTodayUsd);
+  return Math.max(cfg.monthlyBudgetUsd * PACE_FLOOR, (left / daysLeft) * PACE);
+}
+
+/** Throws a friendly error when the assistant is switched off, or its share of the month or of today is used up. */
 export async function assertAiAvailable(): Promise<AiConfig> {
   const cfg = await aiConfig();
   if (!cfg.enabled) fail('failed-precondition', 'The Bible assistant is turned off right now. Please try again later.');
-  if (cfg.spentUsd >= cfg.monthlyBudgetUsd) fail('resource-exhausted', 'The Bible assistant has reached its limit for this month. It will be back at the start of next month.');
+  if (cfg.spentUsd >= cfg.monthlyBudgetUsd * (1 - REVIEW_RESERVE)) fail('resource-exhausted', 'The Bible assistant has reached its limit for this month. It will be back at the start of next month.');
+  const today = utcDate();
+  const spentTodayUsd = cfg.day === today ? (cfg.spentTodayUsd ?? 0) : 0;
+  if (spentTodayUsd >= assistantDailyBudget({ ...cfg, spentTodayUsd }, today)) fail('resource-exhausted', 'The Bible assistant has had a very busy day and is resting. Please come back tomorrow.');
   return cfg;
 }
 
 async function recordSpend(costUsd: number) {
   if (!(costUsd > 0)) return;
   const before = await aiConfig();
-  await db.doc('config/ai').set({ spentUsd: FieldValue.increment(costUsd), month: month(), updatedAt: now() }, { merge: true });
-  if (before.spentUsd < before.monthlyBudgetUsd && before.spentUsd + costUsd >= before.monthlyBudgetUsd) {
-    await alertAdmins('AI budget reached', `Estimated AI spend passed $${before.monthlyBudgetUsd} for ${month()}. AI features are paused until next month or until the budget is raised.`, `ai_budget_${month()}`);
-  }
+  const today = utcDate();
+  await db.doc('config/ai').set({ spentUsd: FieldValue.increment(costUsd), month: month(), day: today, spentTodayUsd: before.day === today ? FieldValue.increment(costUsd) : costUsd, updatedAt: now() }, { merge: true });
+  const budget = before.monthlyBudgetUsd;
+  const passed = WARN_AT.find((w) => before.spentUsd < budget * w && before.spentUsd + costUsd >= budget * w);
+  if (passed === 1) await alertAdmins('AI budget reached', `Estimated AI spend passed $${budget} for ${month()}. AI features are paused until next month or until the budget is raised.`, `ai_budget_${month()}`);
+  else if (passed) await alertAdmins(`${passed * 100}% of the AI budget is used`, `Estimated AI spend passed $${(budget * passed).toFixed(2)} of $${budget} for ${month()}. The assistant pauses at ${Math.round((1 - REVIEW_RESERVE) * 100)}%, so that devotionals can still be reviewed.`, `ai_budget_${month()}_${passed * 100}`);
 }
 
 // Only ever honoured inside the emulator, so a stray setting cannot switch real reviews to the stand-in.
@@ -89,7 +113,7 @@ export async function chatJson(req: ChatRequest): Promise<unknown> {
     const cost = body.usage?.cost ?? ((body.usage?.prompt_tokens ?? 0) * 3 + (body.usage?.completion_tokens ?? 0) * 15) / 1_000_000;
     await recordSpend(cost).catch((e) => console.error('record spend', e));
     const content = body.choices?.[0]?.message?.content;
-    if (!content) throw new ModelError('The model returned nothing.');
+    if (!content) throw unusable('The model returned nothing.');
     return parseJson(content);
   }
   throw lastError instanceof ModelError ? lastError : new ModelError(String(lastError));
@@ -103,7 +127,7 @@ function parseJson(text: string): unknown {
   try {
     return JSON.parse(trimmed);
   } catch {
-    throw new ModelError('The model did not return valid JSON.');
+    throw unusable('The model did not return valid JSON.');
   }
 }
 

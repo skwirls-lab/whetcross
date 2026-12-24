@@ -220,6 +220,38 @@ fi
 gcloud secrets add-iam-policy-binding DEPLOY_SETTINGS --member="serviceAccount:$DEPLOY_SA" --role="roles/secretmanager.secretAccessor" --quiet >/dev/null && echo "secret DEPLOY_SETTINGS ready"
 ```
 
+## Block 7: backups
+
+Every deploy tries to do this by itself. Run it only if a deploy shows the warning "Backups are not switched on", or to
+check. It turns on point-in-time recovery (any moment in the last 7 days), locks the database against deletion, and
+schedules a daily backup kept for 14 days. Safe to run again.
+
+```bash
+PROJECT_ID=whetcrossbible
+gcloud firestore databases update --database='(default)' --project="$PROJECT_ID" --enable-pitr --delete-protection --quiet
+if [ -z "$(gcloud firestore backups schedules list --database='(default)' --project="$PROJECT_ID" --format='value(name)')" ]; then
+  gcloud firestore backups schedules create --database='(default)' --project="$PROJECT_ID" --recurrence=daily --retention=14d --quiet
+fi
+gcloud firestore databases describe --database='(default)' --project="$PROJECT_ID" --format='value(pointInTimeRecoveryEnablement,deleteProtectionState)'
+gcloud firestore backups schedules list --database='(default)' --project="$PROJECT_ID"
+```
+
+The last two commands should show `POINT_IN_TIME_RECOVERY_ENABLED`, `DELETE_PROTECTION_ENABLED`, and one daily schedule.
+
+**Getting data back.** A backup is restored into a *new* database beside the live one, so nothing is overwritten and the
+old data can be looked at first. List the backups, then restore one:
+
+```bash
+gcloud firestore backups list --project=whetcrossbible --format='table(name, snapshotTime, state)'
+```
+
+```bash
+gcloud firestore databases restore --project=whetcrossbible --source-backup=PASTE_THE_BACKUP_NAME --destination-database=restored
+```
+
+Copying what is needed from `restored` back into the live database is a job to plan with whoever maintains the code. Delete
+`restored` afterwards: a second database is charged for its storage. Try one restore before you need it.
+
 ## Console steps (cannot reasonably be scripted)
 
 1. **Sign-in methods.** Firebase console > Build > **Authentication** > Get started (first time) > **Sign-in method** tab.
@@ -234,7 +266,7 @@ There are no repository variables or secrets to create. The deploy gets what it 
 
 | What | Where it lives |
 |---|---|
-| Project id, the keyless sign-in provider, service account names, AI model ids, monthly AI budget | `deploy.config.env` in the repository. None of it is secret. Edit the file and push to change a value. |
+| Project id, the keyless sign-in provider, service account names, AI model ids, monthly AI budget, monthly API.Bible allowance | `deploy.config.env` in the repository. None of it is secret. Edit the file and push to change a value. |
 | Admin emails and the support email | The `DEPLOY_SETTINGS` secret you typed in Block 6. |
 | The Firebase web configuration | Read from Firebase during each deploy. |
 | API keys (OpenRouter, later Resend and API.Bible) | Secret Manager, readable only by the functions. |

@@ -495,7 +495,7 @@ describe('9: the AI allowance and the Bible proxy', () => {
   });
 
   it('the Bible proxy is for finished, unsuspended accounts', async () => {
-    const body = { translation: 'NIV', book: 'GEN' };
+    const body = { translation: 'NIV', book: 'GEN', chapter: 1 };
     await expectFail(callFunction('bibleProxy', body), 'unauthenticated');
     const fresh = await createUser({ onboard: false });
     await expectFail(callFunction('bibleProxy', body, fresh.token), 'failed-precondition');

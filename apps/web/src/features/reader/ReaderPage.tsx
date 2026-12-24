@@ -3,9 +3,9 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { HIGHLIGHT_COLORS, book as bookInfo, chapterId, formatRanges, isBookId, nextChapter, prevChapter, rangeId, versesIn, type BookContent, type BookId, type HighlightColor } from '@app/shared';
 import { Button, PageSpinner, cx, toast, toastError } from '@/components/ui';
 import { Icon } from '@/components/Layout';
-import { getBook, getChapter, translationMeta, useResolvedTranslation } from '@/lib/bible';
+import { STAND_IN, getBook, getChapter, translationMeta, useResolvedTranslation } from '@/lib/bible';
 import { errorMessage } from '@/lib/firebase';
-import { useSession } from '@/lib/session';
+import { updateSettings, useSession } from '@/lib/session';
 import { bookmarkId, noteCoversVerse, selectionToRanges, setBookmarkLabel, setHighlight, toggleBookmark, useChapterAnnotations } from './annotations';
 import { BookPicker } from './BookPicker';
 import { ChapterView, marksFor } from './ChapterView';
@@ -236,7 +236,8 @@ export default function ReaderPage() {
         {error && remote && (
           <div className="py-10 text-center font-sans text-base text-muted">
             <p>{meta.id} could not be loaded: {error}</p>
-            <p className="mt-1 text-sm">{meta.id} is read online, one chapter at a time. Choose another translation from the translation menu to keep reading.</p>
+            <p className="mt-1 text-sm">{meta.id} is read online, one chapter at a time. The {translationMeta(STAND_IN).name} is built in and always here.</p>
+            <Button className="mt-4" onClick={() => void updateSettings({ translation: STAND_IN }).catch((e) => toastError(errorMessage(e)))}>Read in the {STAND_IN}</Button>
           </div>
         )}
         {!error && !ch && <PageSpinner />}

@@ -87,6 +87,7 @@ jobs:
             echo "AI_MODEL=${AI_MODEL}"
             echo "AI_REVIEW_MODEL=${AI_REVIEW_MODEL}"
             echo "AI_MONTHLY_BUDGET_USD=${AI_MONTHLY_BUDGET_USD:-25}"
+            echo "API_BIBLE_MONTHLY_LIMIT=${API_BIBLE_MONTHLY_LIMIT:-5000}"
             echo "RUNTIME_SA_EMAIL=${RUNTIME_SA_EMAIL}"
             echo "ENFORCE_APP_CHECK=${ENFORCE_APP_CHECK:-false}"
           } > "functions/.env.${GCP_PROJECT_ID}"
@@ -101,3 +102,22 @@ jobs:
           for svc in api aiassistant bibleproxy; do
             gcloud run services update "$svc" --project "$GCP_PROJECT_ID" --region us-central1 --no-invoker-iam-check --quiet
           done
+
+      - name: Protect the data
+        run: |
+          # Point-in-time recovery (any moment in the last 7 days), a lock against deleting the database, and a daily
+          # backup kept for two weeks. Safe to repeat. If the deploy account may not do this, the site is still fine:
+          # the warning says which block to run once in Cloud Shell.
+          todo() { echo "::warning title=Backups are not switched on::$1 Run Block 7 of docs/SETUP_CLOUD_SHELL.md once in Cloud Shell."; }
+          gcloud firestore databases update --database='(default)' --project "$GCP_PROJECT_ID" --enable-pitr --delete-protection --quiet \
+            || todo "Point-in-time recovery and delete protection could not be set."
+          if schedules="$(gcloud firestore backups schedules list --database='(default)' --project "$GCP_PROJECT_ID" --format='value(name)')"; then
+            if [ -n "$schedules" ]; then
+              echo "A backup schedule is already in place."
+            else
+              gcloud firestore backups schedules create --database='(default)' --project "$GCP_PROJECT_ID" --recurrence=daily --retention=14d --quiet \
+                || todo "The daily backup could not be scheduled."
+            fi
+          else
+            todo "Backup schedules could not be read."
+          fi

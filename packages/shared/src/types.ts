@@ -219,6 +219,8 @@ export interface Post extends Audience {
   ref?: string | null;
   /** Group event or milestone decoration. */
   emoji?: string | null;
+  /** For the feed's notice about a meetup: which one, so the two go together. */
+  meetupId?: string;
   pinnedIn?: string[];
   reactionCounts: Partial<Record<Reaction, number>>;
   commentCount: number;
@@ -523,7 +525,8 @@ export interface ReviewReport {
 
 // ----- moderation -----
 
-export type ReportTargetType = 'post' | 'comment' | 'prayer' | 'plan' | 'profile' | 'group' | 'church' | 'announcement';
+/** `encouragement` is the note one member sent another; only the person who received it can report it. */
+export type ReportTargetType = 'post' | 'comment' | 'prayer' | 'plan' | 'profile' | 'group' | 'church' | 'announcement' | 'meetup' | 'encouragement';
 
 export interface Report {
   reporter: string;
@@ -534,6 +537,8 @@ export interface Report {
   groupId: string | null;
   churchId: string | null;
   reason: string;
+  /** What it said when it was reported, so changing or deleting it afterwards does not hide it from whoever decides. */
+  snapshot?: { text: string; author: string };
   status: 'open' | 'resolved';
   createdAt: Ts;
 }
@@ -555,6 +560,8 @@ export interface AppNotification {
   link: string;
   read: boolean;
   createdAt: Ts;
+  /** For an encouragement: the server's record of it, which is what a report points at. */
+  ref?: string;
 }
 
 // ----- config -----
@@ -564,6 +571,9 @@ export interface AiConfig {
   monthlyBudgetUsd: number;
   spentUsd: number;
   month: string;
+  /** The UTC day `spentTodayUsd` is for. */
+  day?: string;
+  spentTodayUsd?: number;
 }
 
 export interface RemoteTranslationConfig {

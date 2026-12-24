@@ -17,6 +17,8 @@ export interface Notice {
    * tell them at all. With it on, the in-app record is written like any other, so every push has one (§14.1).
    */
   optIn?: boolean;
+  /** The record behind it, where the recipient may need to report it (an encouragement's note). */
+  ref?: string;
 }
 
 function inQuietHours(p: NotificationPrefs, tz: string): boolean {
@@ -70,7 +72,7 @@ export async function notify(uid: string, n: Notice): Promise<void> {
     if (n.optIn && !allowed) return;
     // The same tag replaces the earlier record instead of piling up.
     const ref = n.tag ? db.doc(`users/${uid}/notifications/${n.tag.replace(/[^\w-]/g, '_')}`) : db.collection(`users/${uid}/notifications`).doc();
-    await ref.set({ type: n.type, title: n.title, body: n.body, link: n.link, read: false, createdAt: now() });
+    await ref.set({ type: n.type, title: n.title, body: n.body, link: n.link, read: false, createdAt: now(), ...(n.ref ? { ref: n.ref } : {}) });
     if (!allowed) return;
     if (inQuietHours(prefs, settings.timeZone)) return;
     await pushToDevices(uid, n);

@@ -118,6 +118,12 @@ export const PostCard = memo(function PostCard({ post, groupId, canModerate, pin
   ];
 
   if (post.kind === 'group_event') {
+    // The app's own notices need no tools, except one that carries a member's words: the title of a meetup.
+    const gid = groupId ?? post.groupIds[0];
+    const eventItems = [
+      ...(canModerate && groupId ? [{ label: 'Remove from the feed', danger: true, onSelect: () => void act('deletePost', { postId: post.id, groupId }) }] : []),
+      ...(post.meetupId && gid ? [{ label: 'Report', onSelect: () => openReport({ targetType: 'meetup', targetPath: `groups/${gid}/meetups/${post.meetupId}`, groupId: gid }) }] : []),
+    ];
     return (
       <Card className="flex items-center gap-3 border-dashed bg-accent-soft/40">
         <span aria-hidden className="text-2xl">{post.emoji ?? '🎉'}</span>
@@ -125,6 +131,7 @@ export const PostCard = memo(function PostCard({ post, groupId, canModerate, pin
           <p className="text-[15px] text-ink">{post.text}</p>
           <p className="text-xs text-muted">{post.authorName} · {timeAgo(tsMillis(post.createdAt))}</p>
         </div>
+        {eventItems.length > 0 && <Menu label="Notice options" items={eventItems} />}
       </Card>
     );
   }

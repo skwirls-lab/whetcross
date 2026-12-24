@@ -26,7 +26,11 @@ export const LIMITS = {
   planTotalCharsMax: 1_000_000,
   /** Chapters one session can add to a group's collective total: the longest book of the Bible, Psalms. */
   groupChaptersPerSessionMax: 150,
+  /** Entries counted for one person on one day. Far more than anyone logs; it bounds what a runaway script can cost. */
+  sessionsPerDayMax: 100,
   nudgeNoteMax: 200,
+  /** How long the server keeps a note sent with an encouragement, so that it can be reported. */
+  nudgeNoteDays: 90,
   meetupTitleMax: 80,
   meetupPlaceMax: 120,
   meetupNoteMax: 500,

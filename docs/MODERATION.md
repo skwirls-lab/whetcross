@@ -68,3 +68,12 @@ Open `/admin` (visible only to accounts whose email was entered as an admin duri
 ## Checking the reviewer
 
 `npm run eval:review` runs the reviewer over the sample devotionals in `scripts/review-fixtures/` and reports every case it got wrong. A devotional that should have been flagged but passed is the serious error; the command fails if there is one. Run it with a real `OPENROUTER_API_KEY` before opening the public library, and again whenever the model or the prompt changes. Without a key it only checks the fixtures themselves.
+
+## What a report holds
+
+A report copies what the item said at that moment. Leaders and administrators see that copy, whether the item is still the same, has been changed (and to what), or is gone. An anonymous prayer request stays anonymous in it. A report and its copy are deleted 90 days after the report is decided.
+
+- **Meetups** can be reported by any member. A leader can remove one; its notice in the feed goes with it.
+- **The note on an encouragement** is seen only by the person who received it, so only they can report it, from the notification. It goes to the site's administrators and never to group leaders, because a leader may have written it. The server keeps a note for 90 days for this purpose. "Remove and resolve" takes it out of the recipient's list.
+- Deleting an account removes the reports about that person along with their content, as before. Decide on a serious report before then if you can, or suspend the account first (Admin > Users), which ends its sign-in within the hour.
+

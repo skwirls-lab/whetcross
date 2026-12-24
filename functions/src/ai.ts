@@ -96,14 +96,12 @@ export async function runAssistant(uid: string, req: AiRequest) {
   try {
     answer = await groundedAnswer([{ role: 'system', content: AI_SYSTEM_PROMPT }, ...history, { role: 'user', content: userMessage(req, extra) }]);
   } catch (e) {
-    await refund(uid);
+    // Given back only when nothing was charged for: otherwise a request that always fails could be repeated without end.
+    if (!(e instanceof ModelError && e.billed)) await refund(uid);
     console.error('assistant failed', e instanceof ModelError ? e.message : e);
     fail('internal', FRIENDLY_FAILURE);
   }
-  if (!answer) {
-    await refund(uid);
-    fail('internal', FRIENDLY_FAILURE);
-  }
+  if (!answer) fail('internal', FRIENDLY_FAILURE);
 
   let threadId: string | null = null;
   if (req.save) {

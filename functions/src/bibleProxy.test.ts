@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { book, versesIn } from '@app/shared';
 
 const config = vi.hoisted(() => ({ remote: [] as { id: string; name: string; copyright: string; apiBibleId: string; offlineAllowed: boolean }[], reads: 0 }));
+const budget = vi.hoisted(() => ({ reserved: [] as string[], extra: 0, refuse: false }));
 
 // The module under test only needs the configuration document and `fail` from the core; nothing here touches Firestore.
 vi.mock('./core', () => ({
@@ -12,13 +13,29 @@ vi.mock('./core', () => ({
         return { data: () => (path === 'config/translations' ? { remote: config.remote } : undefined) };
       },
     }),
+    // Only the correction of a wrong Bible id writes, and only to that document.
+    runTransaction: async (fn: (tx: object) => Promise<unknown>) =>
+      fn({ get: async () => ({ data: () => ({ remote: config.remote }) }), update: (_ref: unknown, patch: { remote: typeof config.remote }) => void (config.remote = patch.remote) }),
   },
   fail: (code: string, message: string) => {
     throw Object.assign(new Error(message), { code });
   },
 }));
 
-import { BIBLE_RATE, CHAPTER_CACHE, bibleProxySchema, clearChapterCache, fetchRemoteBook, fetchRemoteChapter, matchBible, splitVerses, usingFakeBible, validChapter } from './bibleProxy';
+vi.mock('./bibleBudget', () => ({
+  reserveBibleRequest: async (uid: string) => {
+    if (budget.refuse) throw Object.assign(new Error('used up'), { code: 'resource-exhausted' });
+    budget.reserved.push(uid);
+  },
+  countExtraBibleRequests: async (n: number) => {
+    budget.extra += n;
+  },
+}));
+
+import { CHAPTER_CACHE, bibleProxySchema, clearChapterCache, fetchRemoteChapter as fetchFor, matchBible, splitVerses, usingFakeBible, validChapter } from './bibleProxy';
+
+const READER = 'reader-1';
+const fetchRemoteChapter = (t: string, b: Parameters<typeof fetchFor>[1], c: number, uid = READER) => fetchFor(t, b, c, uid);
 
 const NIV = { id: 'NIV', name: 'New International Version', copyright: '© Biblica', apiBibleId: 'bible-id-1', offlineAllowed: false };
 
@@ -30,7 +47,7 @@ function upstream(status = 200) {
     calls.push({ url: u, key: (init?.headers as Record<string, string> | undefined)?.['api-key'] });
     const m = /\/chapters\/([A-Z0-9]+)\.(\d+)\?/.exec(u)!;
     const content = `[1] First of ${m[1]} ${m[2]}.\n   [2] Second,\n with a break. [3] Third.`;
-    return new Response(JSON.stringify(status === 200 ? { data: { content } } : { error: 'nope' }), { status });
+    return new Response(JSON.stringify(status === 200 ? { data: { content }, meta: { fumsToken: `token-${m[1]}-${m[2]}` } } : { error: 'nope' }), { status });
   });
   vi.stubGlobal('fetch', fn);
   return calls;
@@ -41,6 +58,7 @@ const code = async (p: Promise<unknown>) => p.then(() => 'ok', (e: { code?: stri
 beforeEach(() => {
   config.remote = [NIV];
   config.reads = 0;
+  Object.assign(budget, { reserved: [], extra: 0, refuse: false });
   clearChapterCache();
   process.env.API_BIBLE_KEY = 'test-key';
 });
@@ -54,8 +72,8 @@ afterEach(() => {
 });
 
 describe('request validation', () => {
-  it('accepts a book with or without a chapter', () => {
-    expect(bibleProxySchema.safeParse({ translation: 'NIV', book: 'GEN' }).success).toBe(true);
+  it('takes one chapter, and never a whole book', () => {
+    expect(bibleProxySchema.safeParse({ translation: 'NIV', book: 'GEN' }).success).toBe(false);
     expect(bibleProxySchema.parse({ translation: 'NIV', book: 'GEN', chapter: 3 }).chapter).toBe(3);
   });
 
@@ -75,10 +93,6 @@ describe('request validation', () => {
     expect(validChapter('JUD', 1)).toBe(1);
     expect(validChapter('JUD', 2)).toBeNull();
     for (const bad of [0, -3, 2.5, '2', undefined, null, Number.NaN, Infinity]) expect(validChapter('GEN', bad)).toBeNull();
-  });
-
-  it('allows far fewer whole books than chapters', () => {
-    expect(BIBLE_RATE.book[0] * 10).toBeLessThan(BIBLE_RATE.chapter[0]);
   });
 });
 
@@ -118,20 +132,35 @@ describe('finding the right Bible and address', () => {
     expect(matchBible([], 'NIV', 'New International Version')).toBeNull();
   });
 
-  it('falls back to the newer address only when the key is refused at the usual one', async () => {
-    const calls = world({ goodHost: 'https://rest.api.bible/', goodId: 'bible-id-1' });
+  it('uses the current address, and the older one only when that cannot answer', async () => {
+    const calls = world({ goodHost: 'https://api.scripture.api.bible/', goodId: 'bible-id-1' });
     expect((await fetchRemoteChapter('NIV', 'GEN', 1)).verses.slice(0, 2)).toEqual(['One.', 'Two.']);
-    expect(calls.map((u) => new URL(u).host)).toEqual(['api.scripture.api.bible', 'rest.api.bible']);
+    expect(calls.map((u) => new URL(u).host)).toEqual(['rest.api.bible', 'api.scripture.api.bible']);
+    // One was reserved before asking; the second is added to the month afterwards.
+    expect(budget.reserved).toEqual([READER]);
+    expect(budget.extra).toBe(1);
   });
 
-  it('looks the Bible up by abbreviation when the configured id is not one the key can read, and remembers it', async () => {
+  it('does not ask the other address once the allowance is used up: it is the same allowance', async () => {
+    const calls = upstream(429);
+    expect(await code(fetchRemoteChapter('NIV', 'GEN', 1))).toBe('resource-exhausted');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('looks the Bible up by abbreviation when the configured id is not one the key can read, and corrects the setting', async () => {
     const calls = world({ goodId: 'real-niv', list: [{ id: 'real-nlt', abbreviation: 'NLT' }, { id: 'real-niv', abbreviation: 'NIV' }] });
+    config.remote = [NIV, { ...NIV, id: 'NLT', apiBibleId: 'untouched' }];
     expect((await fetchRemoteChapter('NIV', 'GEN', 1)).verses[0]).toBe('One.');
-    expect(calls).toHaveLength(3);
-    expect(calls[2]).toContain('/bibles/real-niv/chapters/GEN.1?');
-    await fetchRemoteChapter('NIV', 'GEN', 2);
+    // Both addresses refuse the wrong id, then the list, then the right one.
     expect(calls).toHaveLength(4);
-    expect(calls[3]).toContain('/bibles/real-niv/chapters/GEN.2?');
+    expect(calls[3]).toContain('/bibles/real-niv/chapters/GEN.1?');
+    expect(budget.extra).toBe(3);
+    expect(config.remote.map((t) => t.apiBibleId)).toEqual(['real-niv', 'untouched']);
+    // From here on, on any instance, it is one request again.
+    clearChapterCache();
+    await fetchRemoteChapter('NIV', 'GEN', 2);
+    expect(calls).toHaveLength(5);
+    expect(calls[4]).toContain('/bibles/real-niv/chapters/GEN.2?');
   });
 
   it('says the set-up is wrong when the key is refused everywhere or no Bible matches', async () => {
@@ -147,13 +176,37 @@ describe('fetching one chapter', () => {
     const calls = upstream();
     const res = await fetchRemoteChapter('NIV', 'PSA', 23);
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toContain('https://api.scripture.api.bible/v1/bibles/bible-id-1/chapters/PSA.23?');
+    expect(calls[0]!.url).toContain('https://rest.api.bible/v1/bibles/bible-id-1/chapters/PSA.23?');
     expect(calls[0]!.url).toContain('content-type=text');
     expect(calls[0]!.url).not.toContain('test-key');
     expect(calls[0]!.key).toBe('test-key');
     expect(res).toMatchObject({ translation: 'NIV', book: 'PSA', chapter: 23 });
     expect(res.verses).toHaveLength(versesIn('PSA', 23));
     expect(res.verses.slice(0, 4)).toEqual(['First of PSA 23.', 'Second, with a break.', 'Third.', '']);
+    expect(budget).toMatchObject({ reserved: [READER], extra: 0 });
+  });
+
+  it('passes on the token that lets the showing be reported, from memory as well, and copes without one', async () => {
+    upstream();
+    expect((await fetchRemoteChapter('NIV', 'PSA', 23)).fumsToken).toBe('token-PSA-23');
+    expect((await fetchRemoteChapter('NIV', 'PSA', 23, 'someone-else')).fumsToken).toBe('token-PSA-23');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { content: '[1] One.' } }))));
+    expect(await fetchRemoteChapter('NIV', 'PSA', 24)).toMatchObject({ fumsToken: null, verses: expect.arrayContaining(['One.']) });
+    expect(String(warn.mock.calls[0]![0])).toContain('bible_proxy_no_usage_token');
+    warn.mockRestore();
+  });
+
+  it('asks nothing upstream when the allowance refuses, and does not count a chapter answered from memory', async () => {
+    const calls = upstream();
+    await fetchRemoteChapter('NIV', 'JHN', 1);
+    await fetchRemoteChapter('NIV', 'JHN', 1, 'someone-else');
+    expect(budget.reserved).toEqual([READER]);
+    budget.refuse = true;
+    expect(await code(fetchRemoteChapter('NIV', 'JHN', 2))).toBe('resource-exhausted');
+    expect(calls).toHaveLength(1);
+    // What is already in memory is still served.
+    expect((await fetchRemoteChapter('NIV', 'JHN', 1)).verses[0]).toBe('First of JHN 1.');
   });
 
   it('refuses a chapter the book does not have without asking upstream or reading the configuration', async () => {
@@ -177,7 +230,6 @@ describe('fetching one chapter', () => {
     expect(await code(fetchRemoteChapter('NIV', 'GEN', 1))).toBe('failed-precondition');
     process.env.API_BIBLE_KEY = 'disabled';
     expect(await code(fetchRemoteChapter('NIV', 'GEN', 1))).toBe('failed-precondition');
-    expect(await code(fetchRemoteBook('NIV', 'GEN'))).toBe('failed-precondition');
     expect(calls).toHaveLength(0);
   });
 
@@ -247,17 +299,6 @@ describe('the short memory of recent chapters', () => {
     expect(calls).toHaveLength(CHAPTER_CACHE.max + 2);
     await fetchRemoteChapter('NIV', 'PSA', 2);
     expect(calls).toHaveLength(CHAPTER_CACHE.max + 2);
-  });
-});
-
-describe('a whole book (the older request shape)', () => {
-  it('asks upstream once for each chapter and returns them in order', async () => {
-    const calls = upstream();
-    const res = await fetchRemoteBook('NIV', 'RUT');
-    expect(calls).toHaveLength(4);
-    expect(res.chapters).toHaveLength(4);
-    expect(res.chapters.map((c) => c.verses[0])).toEqual(['First of RUT 1.', 'First of RUT 2.', 'First of RUT 3.', 'First of RUT 4.']);
-    expect(res.chapters.map((c) => c.verses.length)).toEqual([1, 2, 3, 4].map((c) => versesIn('RUT', c)));
   });
 });
 
