@@ -40,18 +40,6 @@ export function useQuery<T = DocumentData>(q: Query | null | undefined, key: str
   return value;
 }
 
-/**
- * The last value that had loaded, while the next one for the same `subject` is on its way: asking for more of a list
- * must not clear the part already on screen.
- */
-export function useKept<T>(value: T | undefined, subject: string): T | undefined {
-  const [kept, setKept] = useState<{ subject: string; value: T } | null>(null);
-  useEffect(() => {
-    if (value !== undefined) setKept({ subject, value });
-  }, [value, subject]);
-  return value ?? (kept?.subject === subject ? kept.value : undefined);
-}
-
 export function useOnline(): boolean {
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {

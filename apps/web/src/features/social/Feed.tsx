@@ -25,7 +25,7 @@ export function gather(rows: Row[]): (Row | Row[])[] {
 
 /** A list of posts read from a fan-out feed (a person's home feed or a group's feed). */
 export function Feed({ path, only, groupId, canModerate, empty }: { path: string | null; only?: PostKind; groupId?: string; canModerate?: boolean; empty: ReactNode }) {
-  const { entries, more, loading: loadingMore, hasMore } = useFeedEntries(path, 20, only);
+  const { entries, more, pages, growing, hasMore } = useFeedEntries(path, 20, only);
   const ordered = [...(entries ?? [])].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   const posts = useDocs<Post>(ordered.map((e) => `posts/${e.id}`));
   if (!entries) return <PageSpinner />;
@@ -35,14 +35,16 @@ export function Feed({ path, only, groupId, canModerate, empty }: { path: string
     return post ? [{ post, pinned: e.pinned }] : [];
   });
   const loading = ordered.some((e) => posts[`posts/${e.id}`] === undefined);
+  // The entries arrive before the posts they point at: the button stays until those are on screen, to hold their place.
+  const arriving = growing || (loading && pages > 1);
   if (!rows.length) return loading ? <PageSpinner /> : <>{empty}</>;
   const card = (r: Row) => <PostCard key={r.post.id} post={r.post} groupId={groupId} canModerate={canModerate} pinned={r.pinned} />;
   return (
     <div className="space-y-3">
       {gather(rows).map((r) => (!Array.isArray(r) ? card(r) : r.length === 1 ? card(r[0]!) : <MilestoneRun key={`run-${r.at(-1)!.post.id}`} posts={r.map((x) => x.post)}>{r.map(card)}</MilestoneRun>))}
-      {hasMore && (
+      {(hasMore || arriving) && (
         <div className="flex justify-center pt-2">
-          <Button variant="secondary" busy={loadingMore} onClick={more}>Show more</Button>
+          <Button variant="secondary" busy={arriving} onClick={more}>Show more</Button>
         </div>
       )}
     </div>

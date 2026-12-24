@@ -29,13 +29,26 @@ test('a feed keeps its place on Back, and a run of milestones is one line that o
   await expect(page.getByText('New badge: Badge 1.')).toBeVisible();
   await run.click();
 
-  // Asking for more keeps what is on screen, and the page does not jump.
+  // Asking for more keeps what is on screen, and the page does not jump. (Posts arrive one by one, so measuring waits
+  // for the whole of the first page: sixteen notes and the four milestones.)
+  const notes = page.getByText(/^Morning note \d+$/);
+  await expect(notes).toHaveCount(16);
   await page.getByRole('button', { name: 'Show more' }).scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => window.scrollY);
   expect(before).toBeGreaterThan(500);
+  const onScreen = async () => (await page.getByText('Morning note 15', { exact: true }).boundingBox())!.y;
+  const spot = await onScreen();
+  // Watched all the way through, not only once it has settled: the button must not vanish and come back in between.
+  await page.evaluate(() => {
+    const w = window as unknown as { highest: number };
+    w.highest = window.scrollY;
+    window.addEventListener('scroll', () => (w.highest = Math.min(w.highest, window.scrollY)), { passive: true });
+  });
   await page.getByRole('button', { name: 'Show more' }).click();
-  await expect(page.getByText('Morning note 28', { exact: true })).toBeAttached();
-  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(60);
+  await expect(notes).toHaveCount(30);
+  await expect(page.getByRole('button', { name: 'Show more' })).toBeHidden();
+  expect(Math.abs((await onScreen()) - spot)).toBeLessThan(10);
+  expect(before - (await page.evaluate(() => (window as unknown as { highest: number }).highest))).toBeLessThan(10);
 
   // Open a post from the second page and come back: the same place, with the second page still there.
   const note = page.getByText('Morning note 25', { exact: true });
@@ -47,8 +60,13 @@ test('a feed keeps its place on Back, and a run of milestones is one line that o
   await expect(page).toHaveURL(/\/post\//);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.goBack();
+  await expect(notes).toHaveCount(30);
   await expect(note).toBeInViewport();
-  await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - left)).toBeLessThan(60);
+  await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - left)).toBeLessThan(10);
+  // The place is let go as soon as the person moves.
+  await page.mouse.wheel(0, -600);
+  await page.waitForTimeout(600);
+  expect(left - (await page.evaluate(() => window.scrollY))).toBeGreaterThan(300);
 
   // A place belongs to the page it was left on: another address opened in the same tab starts at its own top.
   await page.goto('/read/PSA/119');

@@ -3,8 +3,11 @@ import { useLocation, useNavigationType } from 'react-router-dom';
 
 const KEY = 'app.scroll';
 const KEPT = 60;
-/** Lists arrive a moment after their screen does; past this the page is as long as it is going to get. */
-const WAIT_MS = 4000;
+/** Lists arrive after their screen does, on a slow phone by several seconds. The place is held until the page has been
+ * long enough, and the same length, for a moment: posts can still be arriving above it. */
+const STEADY_MS = 1000;
+/** Past this the page is as long as it is going to get. */
+const WAIT_MS = 20_000;
 
 type Positions = Record<string, number>;
 
@@ -68,15 +71,21 @@ export function ScrollMemory() {
       return;
     }
     const began = Date.now();
+    let height = 0;
+    let changed = began;
     const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
     const stop = () => {
       clearInterval(timer);
       for (const e of events) window.removeEventListener(e, stop);
     };
     const go = () => {
-      const reach = document.documentElement.scrollHeight - window.innerHeight;
-      window.scrollTo(0, Math.min(target, Math.max(0, reach)));
-      if (reach >= target || Date.now() - began > WAIT_MS) stop();
+      const now = Date.now();
+      const { scrollHeight } = document.documentElement;
+      if (scrollHeight !== height) [height, changed] = [scrollHeight, now];
+      const reach = Math.max(0, height - window.innerHeight);
+      const place = Math.min(target, reach);
+      if (Math.abs(window.scrollY - place) >= 1) window.scrollTo(0, place);
+      if ((reach >= target && now - changed > STEADY_MS) || now - began > WAIT_MS) stop();
     };
     for (const e of events) window.addEventListener(e, stop, { passive: true });
     const timer = setInterval(go, 60);

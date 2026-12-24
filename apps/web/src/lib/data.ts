@@ -1,10 +1,10 @@
 /** Small data hooks shared by many screens. */
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigationType } from 'react-router-dom';
-import { collection, doc, limit as qLimit, onSnapshot, orderBy, query, where, type DocumentData } from 'firebase/firestore';
+import { collection, doc, limit as qLimit, onSnapshot, orderBy, query, where, type DocumentData, type Query } from 'firebase/firestore';
 import type { Group, UserProfile } from '@app/shared';
 import { db } from './firebase';
-import { useKept, useQuery, type WithId } from './hooks';
+import { useOnline, type WithId } from './hooks';
 import { useSession } from './session';
 
 /**
@@ -60,7 +60,7 @@ export function useProfile(uid: string | null | undefined): UserProfile | null |
 const pagesRead = new Map<string, number>();
 
 /** The number of pages to show of a list. Kept when coming back to it; a fresh visit starts with one. */
-export function usePages(list: string): [number, () => void] {
+function usePages(list: string): [number, () => void] {
   const back = useNavigationType() === 'POP';
   const [pages, setPages] = useState(() => (back ? (pagesRead.get(list) ?? 1) : 1));
   useEffect(() => {
@@ -69,14 +69,43 @@ export function usePages(list: string): [number, () => void] {
   return [pages, () => setPages((n) => n + 1)];
 }
 
+/**
+ * A live list that grows a page at a time. Asking for more keeps what is on screen, and the list is only said to have
+ * ended once the server has answered: this device's own copy answers first, with just the part already read, and taking
+ * that for the end would remove "Show more" and make the page jump. `list` names the list and must change with the query.
+ */
+export function usePagedList<T = DocumentData>(make: (max: number) => Query | null, list: string, pageSize: number) {
+  const online = useOnline();
+  const [pages, more] = usePages(list);
+  const key = `${list}:${pages}`;
+  const [got, setGot] = useState<{ list: string; key: string; items: WithId<T>[]; confirmed: boolean } | null>(null);
+  useEffect(() => {
+    const q = make(pages * pageSize);
+    if (!q) {
+      setGot({ list, key, items: [], confirmed: true });
+      return;
+    }
+    return onSnapshot(
+      q,
+      { includeMetadataChanges: true },
+      (snap) => setGot({ list, key, items: snap.docs.map((d) => ({ id: d.id, ...(d.data() as T) }) as WithId<T>), confirmed: !snap.metadata.fromCache }),
+      () => setGot({ list, key, items: [], confirmed: true }),
+    );
+  }, [key]);
+  const items = got?.list === list ? got.items : undefined;
+  // Offline, the device's own copy is all there is to wait for.
+  const growing = pages > 1 && !(got?.key === key && (got.confirmed || !online));
+  return { items, more, pages, growing, hasMore: growing || (items?.length ?? 0) >= pages * pageSize };
+}
+
 /** A feed is a list of small entries pointing at posts; this pages through the entries, newest first. */
 export function useFeedEntries(path: string | null, pageSize = 20, kind?: string) {
-  const list = `${path}:${kind ?? ''}`;
-  const [pages, more] = usePages(list);
-  const q = path ? query(collection(db, path), ...(kind ? [where('kind', '==', kind)] : []), orderBy('createdAt', 'desc'), qLimit(pages * pageSize)) : null;
-  const loaded = useQuery<{ postId: string; authorUid: string; pinned?: boolean }>(q, `${list}:${pages}`);
-  const entries = useKept(loaded, list);
-  return { entries, more, loading: loaded === undefined, hasMore: loaded === undefined || loaded.length >= pages * pageSize };
+  const { items: entries, ...rest } = usePagedList<{ postId: string; authorUid: string; pinned?: boolean }>(
+    (max) => (path ? query(collection(db, path), ...(kind ? [where('kind', '==', kind)] : []), orderBy('createdAt', 'desc'), qLimit(max)) : null),
+    `${path}:${kind ?? ''}`,
+    pageSize,
+  );
+  return { entries, ...rest };
 }
 
 export const tsMillis = (t: unknown): number => (t && typeof (t as { toMillis?: unknown }).toMillis === 'function' ? (t as { toMillis(): number }).toMillis() : Date.now());
