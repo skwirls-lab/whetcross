@@ -112,28 +112,32 @@ describe('late backfills (§10.1)', () => {
   });
 
   it('computeStreak: a late day counts as active but is still a missed day for the streak', () => {
-    const days = [day(0), day(1), day(2), day(3)];
-    expect(computeStreak(days, day(3))).toMatchObject({ current: 4, longest: 4, totalActiveDays: 4 });
-    expect(computeStreak(days, day(3), [day(1)])).toMatchObject({ current: 2, longest: 2, totalActiveDays: 4, lastActive: day(3) });
-    // With a grace day banked, the late day is covered by grace like any other missed day.
+    const days = [day(0), day(1), day(2), day(3), day(4)];
+    expect(computeStreak(days, day(4))).toMatchObject({ current: 5, longest: 5, totalActiveDays: 5 });
+    // One late day is covered by grace like any other missed day; two in a row are not.
+    expect(computeStreak(days, day(4), [day(1)])).toMatchObject({ current: 4, longest: 4, totalActiveDays: 5, graceDays: [day(1)], graceBanked: 0 });
+    expect(computeStreak(days, day(4), [day(1), day(2)])).toMatchObject({ current: 2, longest: 2, totalActiveDays: 5, lastActive: day(4) });
     const long = Array.from({ length: 10 }, (_, i) => day(i));
-    expect(computeStreak(long, day(9), [day(8)])).toMatchObject({ current: 9, totalActiveDays: 10, graceDays: [day(8)], graceBanked: 0 });
+    expect(computeStreak(long, day(9), [day(8)])).toMatchObject({ current: 9, totalActiveDays: 10, graceDays: [day(8)], graceBanked: 1 });
   });
 
+  // Active on day 0 and day 3. Grace covers day 1; day 2 is the one that breaks the streak.
+  const base: [string, DaySession[]][] = [[day(0), [sess(['JHN.1.1'])]], [day(3), [sess(['JHN.3.1'])]]];
+
   it('a backfill within two days repairs a broken streak; a later one does not', () => {
-    const base: [string, DaySession[]][] = [[day(0), [sess(['JHN.1.1'])]], [day(2), [sess(['JHN.3.1'])]]];
-    expect(run(base, day(2)).stats).toMatchObject({ currentStreak: 1, totalActiveDays: 2 });
-    const repaired = run([...base, [day(1), [sess(['JHN.2.1'])]]], day(2)).stats;
+    expect(run(base, day(3)).stats).toMatchObject({ currentStreak: 1, totalActiveDays: 2 });
+    const repaired = run([...base, [day(2), [sess(['JHN.2.1'])]]], day(3)).stats;
     expect(repaired).toMatchObject({ currentStreak: 3, longestStreak: 3, totalActiveDays: 3, lateDays: [] });
-    const tooLate = run([...base, [day(1), [late(['JHN.2.1'])]]], day(5)).stats;
-    expect(tooLate).toMatchObject({ longestStreak: 1, totalActiveDays: 3, activeDays: [day(0), day(1), day(2)], lateDays: [day(1)], totalSessions: 3 });
+    const tooLate = run([...base, [day(2), [late(['JHN.2.1'])]]], day(6)).stats;
+    expect(tooLate).toMatchObject({ longestStreak: 1, totalActiveDays: 3, activeDays: [day(0), day(2), day(3)], lateDays: [day(2)], totalSessions: 3 });
   });
 
   it('a late day stops being late when it gets an on-time session, and is forgotten when removed', () => {
-    const steps: [string, DaySession[]][] = [[day(0), [sess(['JHN.1.1'])]], [day(2), [sess(['JHN.3.1'])]], [day(1), [late(['JHN.2.1'])]]];
-    expect(run([...steps, [day(1), [late(['JHN.2.1']), sess(['JHN.2.2'])]]], day(2)).stats).toMatchObject({ lateDays: [], currentStreak: 3 });
-    const removed = run([...steps, [day(1), []]], day(2)).stats;
-    expect(removed).toMatchObject({ lateDays: [], activeDays: [day(0), day(2)], currentStreak: 1 });
+    const steps: [string, DaySession[]][] = [...base, [day(2), [late(['JHN.2.1'])]]];
+    expect(run(steps, day(3)).stats).toMatchObject({ lateDays: [day(2)], currentStreak: 1 });
+    expect(run([...steps, [day(2), [late(['JHN.2.1']), sess(['JHN.2.2'])]]], day(3)).stats).toMatchObject({ lateDays: [], currentStreak: 3 });
+    const removed = run([...steps, [day(2), []]], day(3)).stats;
+    expect(removed).toMatchObject({ lateDays: [], activeDays: [day(0), day(3)], currentStreak: 1 });
   });
 
   it('gives the same result whatever order the days are applied in (incremental equals rebuild)', () => {
@@ -141,6 +145,7 @@ describe('late backfills (§10.1)', () => {
     const forward = run(steps, day(6)).stats;
     const backward = run([...steps].reverse(), day(6)).stats;
     expect(backward).toEqual(forward);
-    expect(forward).toMatchObject({ lateDays: [day(1), day(4)], totalActiveDays: 5, longestStreak: 2 });
+    // Grace covers day 1; nothing is left for day 4.
+    expect(forward).toMatchObject({ lateDays: [day(1), day(4)], totalActiveDays: 5, longestStreak: 3, currentStreak: 0 });
   });
 });

@@ -3,7 +3,7 @@
  * rebuild folds the same functions over every day, so the two can never disagree.
  */
 import { BOOKS, book, type BookId } from './books';
-import type { SessionType } from './config';
+import { STREAK, type SessionType } from './config';
 import type { LocalDate } from './dates';
 import { chaptersForPassages, isQualifying } from './schemas';
 import { computeStreak } from './streak';
@@ -19,7 +19,7 @@ export const emptyStats = (): UserStats => ({
   currentStreak: 0,
   longestStreak: 0,
   totalActiveDays: 0,
-  graceBanked: 0,
+  graceBanked: STREAK.graceStart,
   graceDays: [],
   lastActive: null,
   activeDays: [],

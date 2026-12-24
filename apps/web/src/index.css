@@ -134,3 +134,11 @@ a,
 .animate-sheet { animation: sheet 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
 .safe-top { padding-top: env(safe-area-inset-top); }
+
+/* A row that scrolls sideways and shows it by fading at the edge instead of with a bar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

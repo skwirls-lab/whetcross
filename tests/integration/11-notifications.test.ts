@@ -81,7 +81,8 @@ describe('notification records', () => {
     await db.doc(`posts/${id}/reactions/${owner.uid}`).set({ type: 'amen', createdAt: new Date() });
     await waitFor(async () => expect(await get(`posts/${id}`)).toMatchObject({ commentCount: 3, reactionCounts: { heart: 1, amen: 1 } }));
     expect(await byId(owner, `c_${id}`)).toMatchObject({ body: 'Second comment' });
-    expect((await notifications(member.uid)).filter((n) => ['comment', 'reaction'].includes(n.type))).toEqual([]);
+    // Someone who commented hears what others add (see 20-replies), once for the post, and never their own words back.
+    await waitFor(async () => expect((await notifications(member.uid)).filter((n) => ['comment', 'reaction'].includes(n.type))).toEqual([expect.objectContaining({ id: `c_${id}`, title: 'Olive Owner also commented', body: 'Replying on my own post' })]));
   });
 
   it('prayer: a new request tells the group, "I prayed" tells the asker, an answer tells those who prayed', async () => {

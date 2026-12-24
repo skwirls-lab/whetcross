@@ -33,6 +33,9 @@ test('a new user signs up, completes onboarding, and lands on home', async ({ pa
 
   // Step 3: translation, auto-log, reminder.
   await expect(page.getByRole('heading', { name: 'How you read' })).toBeVisible();
+  // The BSB is offered first, and is what someone gets who does not choose.
+  await expect(page.getByLabel('Bible translation')).toHaveValue('BSB');
+  await expect(page.getByLabel('Bible translation').locator('option').first()).toHaveAttribute('value', 'BSB');
   await page.getByLabel('Bible translation').selectOption('WEB');
   await page.getByRole('button', { name: 'Log it automatically' }).click();
   await expect(page.getByRole('button', { name: 'Log it automatically' })).toHaveAttribute('aria-pressed', 'true');

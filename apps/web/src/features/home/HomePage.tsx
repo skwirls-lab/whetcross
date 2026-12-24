@@ -41,7 +41,7 @@ function TodayCard() {
               ? 'Log your first reading, or open the Bible below.'
               : streak.graceBanked > 0
                 ? `${streak.graceBanked} grace ${streak.graceBanked === 1 ? 'day' : 'days'} saved for a day you miss.`
-                : 'Seven days in a row earns a grace day.'}
+                : 'Seven days in a row earns another grace day.'}
           </p>
         </div>
       </div>

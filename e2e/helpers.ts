@@ -78,9 +78,16 @@ export async function createUser(name: string, opts: { email?: string; verified?
 
 /**
  * The site admin (ADMIN_EMAILS in functions/.env.local). There is one such address, so the account is created
- * once and reused by every spec that needs it. Its admin claim is picked up by the app on sign-in.
+ * once and reused by every spec that needs it. The app asks for its admin claim on sign-in; it is asked for here too,
+ * so that a spec can act as the admin without another spec having signed in first.
  */
 export async function ensureAdmin(): Promise<TestUser> {
+  const admin = await adminAccount();
+  await api(admin, 'syncClaims');
+  return admin;
+}
+
+async function adminAccount(): Promise<TestUser> {
   const existing = await adminAuth.getUserByEmail(ADMIN_EMAIL).catch(() => null);
   if (existing) {
     await adminAuth.updateUser(existing.uid, { password: PASSWORD, emailVerified: true });

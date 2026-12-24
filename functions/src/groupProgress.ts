@@ -36,7 +36,7 @@ export const welcomedRef = (gid: string) => db.doc(`groups/${gid}/internal/welco
 
 const zero: Contribution = { active: false, seconds: 0, chapters: 0, sessions: 0, nt: [] };
 
-export async function postGroupEvent(gid: string, group: Pick<Group, 'name'>, text: string, emoji: string, extra: { meetupId?: string } = {}) {
+export async function postGroupEvent(gid: string, group: Pick<Group, 'name'>, text: string, emoji: string, extra: { meetupId?: string; milestone?: true } = {}) {
   await db.collection('posts').add({
     ...extra,
     authorUid: 'system',
@@ -147,7 +147,7 @@ export async function afterProgress(gid: string, group: Group, levelBefore: numb
     const ref = db.doc(`groups/${gid}/badges/${b.key}`);
     const created = await ref.create({ ...b, earnedAt: now() }).then(() => true, () => false);
     if (created) {
-      await postGroupEvent(gid, group, `New badge: ${b.title}. ${b.detail}`, b.emoji);
+      await postGroupEvent(gid, group, `New badge: ${b.title}. ${b.detail}`, b.emoji, { milestone: true });
       await notifyMany(members, { type: 'group_badge', title: `${group.name} earned a badge`, body: `${b.emoji} ${b.title}`, link: `/groups/${gid}?tab=progress`, pref: 'groupProgress', tag: `badge_${gid}_${b.key}` });
     }
   }
@@ -155,7 +155,7 @@ export async function afterProgress(gid: string, group: Group, levelBefore: numb
     const marker = db.doc(`groups/${gid}/internal/level_${level}`);
     const first = await marker.create({ at: now() }).then(() => true, () => false);
     if (first) {
-      await postGroupEvent(gid, group, `The group reached level ${level}. Well done, everyone.`, '🎉');
+      await postGroupEvent(gid, group, `The group reached level ${level}. Well done, everyone.`, '🎉', { milestone: true });
       await notifyMany(members, { type: 'group_level', title: `${group.name} reached level ${level}`, body: 'Good work, team.', link: `/groups/${gid}?tab=progress`, pref: 'groupProgress', tag: `level_${gid}_${level}` });
     }
   }
@@ -194,7 +194,7 @@ export async function awardWeeklyBonus(gid: string, group: Group, today: LocalDa
   const created = await marker.create({ steady, bonus, at: now() }).then(() => true, () => false);
   if (!created || bonus <= 0) return;
   await addGroupXp(gid, bonus);
-  await postGroupEvent(gid, group, `Weekly bonus: ${steady} of ${group.memberCount} members were in the Word on four or more days last week. +${bonus} XP.`, '📅');
+  await postGroupEvent(gid, group, `Weekly bonus: ${steady} of ${group.memberCount} members were in the Word on four or more days last week. +${bonus} XP.`, '📅', { milestone: true });
 }
 
 export const groupToday = (group: Pick<Group, 'timeZone'>) => toLocalDate(new Date(), group.timeZone);

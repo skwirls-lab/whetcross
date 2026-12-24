@@ -1,7 +1,11 @@
 import { TRACKER } from './config';
 import type { NotificationPrefs, UserSettings } from './types';
 
-export const DEFAULT_TRANSLATION = 'KJV';
+/**
+ * What someone reads in until they choose: modern English, public domain, built in, and readable offline. It also stands
+ * in for a licensed translation that cannot be loaded.
+ */
+export const DEFAULT_TRANSLATION = 'BSB';
 
 export const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
   // On by default (§14.1). Nothing is sent until a device has turned push on.

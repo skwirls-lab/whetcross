@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { ScrollMemory } from './components/ScrollMemory';
 import { PageSpinner, Toaster } from './components/ui';
 import { useSession } from './lib/session';
 import { useTheme } from './lib/theme';
@@ -66,15 +67,6 @@ function LogShortcut() {
   return <Navigate to="/" replace />;
 }
 
-function ScrollToTop() {
-  const { pathname } = useLocation();
-  // Braces matter: scrollTo returns a promise in newer browsers, and an effect may only return a cleanup.
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
-  return null;
-}
-
 export default function App() {
   useTheme();
   const user = useSession((s) => s.user);
@@ -102,7 +94,7 @@ export default function App() {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-ink">
         Skip to content
       </a>
-      <ScrollToTop />
+      <ScrollMemory />
       <UpdateBanner />
       <Suspense fallback={<PageSpinner />}>
         <Routes>

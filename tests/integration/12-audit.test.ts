@@ -347,17 +347,17 @@ describe('B1: signOutEverywhere', () => {
 describe('C3: a late backfill counts as an active day but does not repair the streak (§10.1)', () => {
   it('within two days repairs; later does not; a rebuild agrees', async () => {
     const u = await createUser();
-    // Logged on the day: four days ago, two days ago, and today.
-    for (const n of [4, 2, 0]) await createSession(u.uid, { passages: [ch('PSA', 10 + n)], localDate: daysAgo(n) }, { onTime: true });
+    // Logged on the day: six days ago, three days ago, and today. Each gap is two days, one more than grace covers.
+    for (const n of [6, 3, 0]) await createSession(u.uid, { passages: [ch('PSA', 10 + n)], localDate: daysAgo(n) }, { onTime: true });
     await waitFor(async () => expect(await stats(u.uid)).toMatchObject({ totalSessions: 3, currentStreak: 1, totalActiveDays: 3 }));
     // Yesterday, filled in today (one day late): the gap is repaired.
     await createSession(u.uid, { passages: [ch('PSA', 11)], localDate: daysAgo(1) });
     await waitFor(async () => expect(await stats(u.uid)).toMatchObject({ currentStreak: 3, longestStreak: 3, totalActiveDays: 4, lateDays: [] }));
     expect(await get(`users/${u.uid}/days/${daysAgo(1)}`)).not.toHaveProperty('late');
-    // Three days ago, filled in today (three days late): an active day, but the streak stays broken there.
-    await createSession(u.uid, { passages: [ch('PSA', 13)], localDate: daysAgo(3) });
-    await waitFor(async () => expect(await stats(u.uid)).toMatchObject({ totalSessions: 5, totalActiveDays: 5, activeDays: [4, 3, 2, 1, 0].map(daysAgo), lateDays: [daysAgo(3)], currentStreak: 3, longestStreak: 3, lastActive: today() }));
-    expect(await get(`users/${u.uid}/days/${daysAgo(3)}`)).toMatchObject({ qualifying: true, late: true, sessions: 1 });
+    // Four days ago, filled in today (four days late): an active day, but the streak stays broken there.
+    await createSession(u.uid, { passages: [ch('PSA', 14)], localDate: daysAgo(4) });
+    await waitFor(async () => expect(await stats(u.uid)).toMatchObject({ totalSessions: 5, totalActiveDays: 5, activeDays: [6, 4, 3, 1, 0].map(daysAgo), lateDays: [daysAgo(4)], currentStreak: 3, longestStreak: 3, lastActive: today() }));
+    expect(await get(`users/${u.uid}/days/${daysAgo(4)}`)).toMatchObject({ qualifying: true, late: true, sessions: 1 });
 
     const incremental = await progressSnapshot(u.uid);
     expect(await u.call('rebuildMyProgress')).toEqual({ days: 5 });

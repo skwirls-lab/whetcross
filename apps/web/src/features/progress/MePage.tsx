@@ -114,7 +114,7 @@ export default function MePage() {
           <Card className="mt-2 min-w-0 overflow-hidden">
             <HeatMap today={today} weeks={weeks} secondsByDay={secondsByDay} activeDays={new Set(stats.activeDays)} graceDays={new Set(streak.graceDays)} />
           </Card>
-          <p className="mt-2 text-xs text-muted">Every 7 days in a row earns a grace day. If you miss a day, one is used and your streak carries on. You can also log a missed day within two days.</p>
+          <p className="mt-2 text-xs text-muted">Every streak starts with a grace day, and every 7 days in a row earns another. If you miss a day, one is used and your streak carries on. You can also log a missed day within two days.</p>
         </section>
 
         <section>

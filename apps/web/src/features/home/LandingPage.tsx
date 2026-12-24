@@ -12,7 +12,7 @@ const FEATURES: [string, string, string][] = [
   ['🌿', 'See your own progress', 'Streaks with grace days, a calendar of active days, and a map of every chapter you have read.'],
   ['🙏', 'Pray for one another', 'Share a request with a group, your church, or friends. Tap “I prayed”, keep a personal list, and mark prayers answered.'],
   ['🗺️', 'Plans and devotionals', 'Built-in reading plans, plans you write yourself, and plans a whole group walks through day by day.'],
-  ['📖', 'A full Bible reader', 'Read in KJV, NKJV, NIV, NLT and more, with highlights, notes, bookmarks, search and side-by-side compare.'],
+  ['📖', 'A full Bible reader', 'Read in the BSB, KJV, NIV, NKJV, NLT and more, with highlights, notes, bookmarks, search and side-by-side compare.'],
   ['💬', 'Ask about what you read', 'Stuck on a passage? Ask a question and get a clear answer with the verses to read next.'],
 ];
 
@@ -21,7 +21,7 @@ const DIFFERENT: [string, string][] = [
   ['Counts whatever Bible you read', 'The reading you did in your worn paper Bible this morning counts just the same as reading in the app.'],
   ['You choose how open to be', 'Keep your reading to yourself, share what you like, or join an open accountability group where everyone sees everyone’s daily reading.'],
   ['Encouragement, not competition', 'There are no rankings. A group grows when more of its people show up, so everyone pulls for everyone.'],
-  ['Grace built in', 'Every seven days in a row earns a grace day. Miss a day and your streak carries on.'],
+  ['Grace built in', 'Everyone starts with a grace day, and seven days in a row earns another. Miss a day and your streak carries on.'],
   ['Free, with no ads', 'Every account gets everything.'],
 ];
 

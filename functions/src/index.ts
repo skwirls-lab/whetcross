@@ -99,12 +99,12 @@ export const prayerCommentWritten = onDocumentWritten('prayerRequests/{id}/comme
 });
 
 export const announcementCommentWritten = onDocumentWritten('churches/{cid}/announcements/{id}/comments/{mid}', async (e) => {
-  await onCommentWritten(`churches/${e.params.cid}/announcements/${e.params.id}`, null, commentOf(e));
+  await onCommentWritten(`churches/${e.params.cid}/announcements/${e.params.id}`, created(e), commentOf(e));
 });
 
-// Plan discussion comments have no counter to keep; this only corrects the author's name and photo.
+// Plan discussion comments have no counter to keep; this corrects the author's name and photo and tells the others in it.
 export const planCommentWritten = onDocumentWritten('groups/{gid}/planRuns/{rid}/days/{n}/comments/{cid}', async (e) => {
-  await onCommentWritten('', null, commentOf(e));
+  await onCommentWritten(`groups/${e.params.gid}/planRuns/${e.params.rid}/days/${e.params.n}`, created(e), commentOf(e));
 });
 
 export const reactionWritten = onDocumentWritten('posts/{id}/reactions/{uid}', async (e) => {

@@ -1,6 +1,6 @@
 /** Bible text access: bundled public-domain translations, optional remote ones, offline downloads. */
 import { create } from 'zustand';
-import { BOOKS, book as bookInfo, parseRangeId, splitByChapter, type BookContent, type BookId, type ChapterContent, type TranslationMeta, type VerseRange } from '@app/shared';
+import { BOOKS, DEFAULT_TRANSLATION, book as bookInfo, parseRangeId, splitByChapter, type BookContent, type BookId, type ChapterContent, type TranslationMeta, type VerseRange } from '@app/shared';
 import manifest from '../../../../packages/bible-data/manifest.json';
 import { reportBibleView } from './bibleUsage';
 import { auth, call } from './firebase';
@@ -97,7 +97,8 @@ function remoteProvider(meta: TranslationMeta): TranslationProvider {
 }
 
 const providers = new Map<string, TranslationProvider>(manifest.translations.map((t) => [t.id, localProvider(t)]));
-const list = () => [...providers.values()].map((p) => p.meta);
+/** In the order they are offered: the default first, then the other built-in ones, then licensed ones. */
+const list = () => [...providers.values()].map((p) => p.meta).sort((a, b) => Number(b.id === DEFAULT_TRANSLATION) - Number(a.id === DEFAULT_TRANSLATION));
 
 function setRemote(metas: TranslationMeta[]) {
   for (const id of [...providers.keys()]) if (providers.get(id)!.kind === 'remote') providers.delete(id);
@@ -146,11 +147,11 @@ export function translations(): TranslationMeta[] {
 }
 
 export function translationMeta(id: string): TranslationMeta {
-  return (providers.get(id) ?? providers.get('KJV')!).meta;
+  return (providers.get(id) ?? providers.get(DEFAULT_TRANSLATION)!).meta;
 }
 
 export function resolveTranslation(id: string): string {
-  return providers.has(id) ? id : 'KJV';
+  return providers.has(id) ? id : DEFAULT_TRANSLATION;
 }
 
 export function getBook(translation: string, book: BookId): Promise<BookContent> {
@@ -165,8 +166,8 @@ export function getBook(translation: string, book: BookId): Promise<BookContent>
   return p;
 }
 
-/** Shown in place of a licensed translation that cannot be loaded: modern English, built in, and never runs out. */
-export const STAND_IN = 'BSB';
+/** Shown in place of a licensed translation that cannot be loaded. */
+export const STAND_IN = DEFAULT_TRANSLATION;
 
 /** One chapter. For a licensed translation this is the only way text is fetched: one request, for that chapter. */
 export function getChapter(translation: string, book: BookId, chapter: number): Promise<ChapterContent | undefined> {

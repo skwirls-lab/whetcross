@@ -81,7 +81,6 @@ export default function ReaderPage() {
   useEffect(() => {
     let live = true;
     setError(null);
-    setSelected(new Set());
     if (remote) {
       // A licensed translation is fetched one chapter at a time: only the chapter on screen is asked for.
       getChapter(translation, book, chapter).then(
@@ -104,6 +103,10 @@ export default function ReaderPage() {
       live = false;
     };
   }, [translation, book, chapter]);
+
+  // Verses are numbered alike in every translation, so what was chosen stays chosen when only the translation changes:
+  // by hand, or as the person's own replaces the default on a device that did not know it yet.
+  useEffect(() => setSelected(new Set()), [book, chapter]);
 
   const ch = content && content.book === book && content.translation === translation ? content.chapters[chapter - 1] : undefined;
 
@@ -209,7 +212,7 @@ export default function ReaderPage() {
         ref={articleRef}
         lang="en"
         aria-label={`${bookInfo(book).name} chapter ${chapter}`}
-        className={cx('mx-auto max-w-2xl px-5 pb-10 pt-6 text-ink', settings.reader.font === 'serif' ? 'scripture' : 'font-sans')}
+        className={cx('mx-auto max-w-2xl px-5 pb-10 text-ink', user ? 'pt-16 lg:pt-6' : 'pt-6', settings.reader.font === 'serif' ? 'scripture' : 'font-sans')}
         style={{ fontSize: settings.reader.fontSize, lineHeight: settings.reader.lineHeight }}
         onTouchStart={(e) => (touch.current = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY })}
         onTouchEnd={(e) => {

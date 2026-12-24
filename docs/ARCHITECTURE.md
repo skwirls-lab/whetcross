@@ -35,7 +35,7 @@ Bundled translations are static files. A licensed one (added by an admin in `con
 
 ## Talking within a group
 
-- **Discussions** are posts of kind `discussion`: a question, an optional passage (`ref`), and a group audience only. They ride the same fan-out as every post; each feed entry carries the post's `kind` so a group can list just its discussions. Replies are ordinary comments.
+- **Discussions** are posts of kind `discussion`: a question, an optional passage (`ref`), and a group audience only. They ride the same fan-out as every post; each feed entry carries the post's `kind` so a group can list just its discussions. Replies are ordinary comments; a new comment anywhere tells everyone already in that conversation (`tellConversation` in `social.ts`).
 - **Meetups** live at `groups/{gid}/meetups/{id}` with one reply per member under `rsvps/{uid}`. Members read; only Functions write (`functions/src/meetups.ts`). Counts are recounted from the replies, never incremented. `remindAt` is set about two hours before the start and cleared in a transaction when the 15-minute schedule sends the reminder, so it goes once.
 - **Encouragements** (`sendNudge`) may carry a short note. It is stored only in the recipient's notification.
 

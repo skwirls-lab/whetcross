@@ -1,9 +1,10 @@
 /** Small data hooks shared by many screens. */
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigationType } from 'react-router-dom';
 import { collection, doc, limit as qLimit, onSnapshot, orderBy, query, where, type DocumentData } from 'firebase/firestore';
 import type { Group, UserProfile } from '@app/shared';
 import { db } from './firebase';
-import { useQuery, type WithId } from './hooks';
+import { useKept, useQuery, type WithId } from './hooks';
 import { useSession } from './session';
 
 /**
@@ -55,12 +56,27 @@ export function useProfile(uid: string | null | undefined): UserProfile | null |
   return p;
 }
 
+/** How far down each list was read, so that going back to it finds the same length again. */
+const pagesRead = new Map<string, number>();
+
+/** The number of pages to show of a list. Kept when coming back to it; a fresh visit starts with one. */
+export function usePages(list: string): [number, () => void] {
+  const back = useNavigationType() === 'POP';
+  const [pages, setPages] = useState(() => (back ? (pagesRead.get(list) ?? 1) : 1));
+  useEffect(() => {
+    pagesRead.set(list, pages);
+  }, [list, pages]);
+  return [pages, () => setPages((n) => n + 1)];
+}
+
 /** A feed is a list of small entries pointing at posts; this pages through the entries, newest first. */
 export function useFeedEntries(path: string | null, pageSize = 20, kind?: string) {
-  const [pages, setPages] = useState(1);
+  const list = `${path}:${kind ?? ''}`;
+  const [pages, more] = usePages(list);
   const q = path ? query(collection(db, path), ...(kind ? [where('kind', '==', kind)] : []), orderBy('createdAt', 'desc'), qLimit(pages * pageSize)) : null;
-  const entries = useQuery<{ postId: string; authorUid: string; pinned?: boolean }>(q, `${path}:${kind ?? ''}:${pages}`);
-  return { entries, more: () => setPages((n) => n + 1), hasMore: (entries?.length ?? 0) >= pages * pageSize };
+  const loaded = useQuery<{ postId: string; authorUid: string; pinned?: boolean }>(q, `${list}:${pages}`);
+  const entries = useKept(loaded, list);
+  return { entries, more, loading: loaded === undefined, hasMore: loaded === undefined || loaded.length >= pages * pageSize };
 }
 
 export const tsMillis = (t: unknown): number => (t && typeof (t as { toMillis?: unknown }).toMillis === 'function' ? (t as { toMillis(): number }).toMillis() : Date.now());

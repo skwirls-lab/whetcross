@@ -91,33 +91,49 @@ describe('time zone names', () => {
 });
 
 describe('streak', () => {
-  it('is zero with no activity', () => {
-    expect(computeStreak([], '2026-01-10')).toMatchObject({ current: 0, longest: 0, graceBanked: 0 });
+  it('is zero with no activity, with a grace day ready for when it begins', () => {
+    expect(computeStreak([], '2026-01-10')).toMatchObject({ current: 0, longest: 0, graceBanked: 1, graceDays: [] });
   });
   it('counts consecutive days and does not penalize today', () => {
     expect(computeStreak(range('2026-01-01', 3), '2026-01-03').current).toBe(3);
     expect(computeStreak(range('2026-01-01', 3), '2026-01-04').current).toBe(3);
   });
+  it('the first missed day of a new streak does not end it', () => {
+    expect(computeStreak(['2026-01-01'], '2026-01-03')).toMatchObject({ current: 1, graceBanked: 0, graceDays: ['2026-01-02'] });
+    expect(computeStreak([...range('2026-01-01', 3), '2026-01-05'], '2026-01-05')).toMatchObject({ current: 4, longest: 4, graceBanked: 0, graceDays: ['2026-01-04'] });
+  });
   it('resets after a missed day with no grace banked', () => {
-    const r = computeStreak(range('2026-01-01', 3), '2026-01-05');
+    // Jan 4 uses the grace day the streak began with, Jan 5 ends it.
+    const r = computeStreak(range('2026-01-01', 3), '2026-01-06');
     expect(r.current).toBe(0);
     expect(r.longest).toBe(3);
+    expect(r.graceDays).toEqual([]);
+  });
+  it('begins again with a grace day after a reset', () => {
+    const again = [...range('2026-01-01', 3), ...range('2026-01-10', 2)];
+    expect(computeStreak(again, '2026-01-11')).toMatchObject({ current: 2, longest: 3, graceBanked: 1 });
+    expect(computeStreak(again, '2026-01-13')).toMatchObject({ current: 2, graceBanked: 0, graceDays: ['2026-01-12'] });
   });
   it('earns a grace day every 7 active days, banked up to 2', () => {
-    expect(computeStreak(range('2026-01-01', 7), '2026-01-07').graceBanked).toBe(1);
-    expect(computeStreak(range('2026-01-01', 14), '2026-01-14').graceBanked).toBe(2);
+    // The first one is spent on Jan 3, and seven more days in a row earn the next.
+    const spent = [...range('2026-01-01', 2), ...range('2026-01-04', 7)];
+    expect(computeStreak(spent.slice(0, -1), '2026-01-09').graceBanked).toBe(0);
+    expect(computeStreak(spent, '2026-01-10')).toMatchObject({ current: 9, graceBanked: 1 });
+    expect(computeStreak(range('2026-01-01', 7), '2026-01-07').graceBanked).toBe(2);
     expect(computeStreak(range('2026-01-01', 28), '2026-01-28').graceBanked).toBe(2);
   });
   it('spends a grace day on a miss and keeps the streak', () => {
     const days = [...range('2026-01-01', 7), ...range('2026-01-09', 2)];
     const r = computeStreak(days, '2026-01-10');
     expect(r.current).toBe(9);
-    expect(r.graceBanked).toBe(0);
+    expect(r.graceBanked).toBe(1);
     expect(r.graceDays).toEqual(['2026-01-08']);
   });
   it('resets when misses outrun the bank', () => {
-    const r = computeStreak(range('2026-01-01', 7), '2026-01-10');
-    // Jan 8 uses the grace day, Jan 9 breaks the streak
+    const days = range('2026-01-01', 7);
+    // Jan 8 and 9 use the two grace days, Jan 10 breaks the streak.
+    expect(computeStreak(days, '2026-01-10')).toMatchObject({ current: 7, graceBanked: 0, graceDays: ['2026-01-08', '2026-01-09'] });
+    const r = computeStreak(days, '2026-01-11');
     expect(r.current).toBe(0);
     expect(r.longest).toBe(7);
   });
@@ -126,10 +142,44 @@ describe('streak', () => {
     expect(r.current).toBe(7);
     expect(r.graceDays).toEqual(['2026-01-08']);
   });
-  it('is repaired by backfilling the missed day', () => {
-    const broken = [...range('2026-01-01', 3), '2026-01-05'];
-    expect(computeStreak(broken, '2026-01-05').current).toBe(1);
-    expect(computeStreak([...broken, '2026-01-04'], '2026-01-05').current).toBe(5);
+  it('is repaired by backfilling a missed day', () => {
+    // Two days missed: one more than grace covers.
+    const broken = [...range('2026-01-01', 3), '2026-01-06'];
+    expect(computeStreak(broken, '2026-01-06').current).toBe(1);
+    expect(computeStreak([...broken, '2026-01-05'], '2026-01-06').current).toBe(5);
+  });
+  it('starting with a grace day never makes a streak, or the longest one, shorter than it was without', () => {
+    // The rule before: the same, with nothing banked at the start.
+    const before = (days: boolean[]) => {
+      let run = 0, bank = 0, longest = 0;
+      for (const active of days) {
+        if (active) {
+          run++;
+          if (run % 7 === 0) bank = Math.min(2, bank + 1);
+          longest = Math.max(longest, run);
+        } else if (run > 0 && bank > 0) bank--;
+        else run = bank = 0;
+      }
+      return { current: run, longest };
+    };
+    // Repeatable pseudo-random histories of up to a year, from patchy to nearly perfect.
+    let seed = 20260101;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const all = range('2026-01-01', 365);
+    let helped = 0;
+    for (let n = 0; n < 1500; n++) {
+      const likely = 0.5 + random() * 0.47;
+      // The first and last days are active: a streak begins with one, and today is never counted as missed.
+      const length = 20 + Math.floor(random() * 345);
+      const days = Array.from({ length }, (_, i) => i === 0 || i === length - 1 || random() < likely);
+      const was = before(days);
+      const is = computeStreak(all.filter((_, i) => days[i]), all[length - 1]!);
+      expect(is.current, `history ${n}`).toBeGreaterThanOrEqual(was.current);
+      expect(is.longest, `history ${n}`).toBeGreaterThanOrEqual(was.longest);
+      expect(is.graceBanked).toBeLessThanOrEqual(2);
+      if (is.longest > was.longest) helped++;
+    }
+    expect(helped).toBeGreaterThan(100);
   });
   it('ignores duplicates, order, and future dates', () => {
     const r = computeStreak(['2026-01-02', '2026-01-01', '2026-01-02', '2026-02-01'], '2026-01-02');

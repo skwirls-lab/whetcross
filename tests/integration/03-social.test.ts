@@ -259,8 +259,9 @@ describe('comments, reactions, and shared milestones', () => {
     await waitFor(async () => expect(await get(`posts/${postId}`)).toMatchObject({ commentCount: 2 }));
     const n = await waitForNotification(author.uid, 'comment');
     expect(n).toMatchObject({ id: `c_${postId}`, title: 'Commenter commented', body: 'Thank you for sharing this.', link: `/post/${postId}`, read: false });
-    // Commenting on your own post tells nobody.
-    expect((await notifications(mate.uid)).filter((x) => x.type === 'comment')).toEqual([]);
+    // Commenting on your own post is no news to you, but it is to the person you are answering (see 20-replies).
+    await waitFor(async () => expect((await notifications(mate.uid)).filter((x) => x.type === 'comment')).toEqual([expect.objectContaining({ title: 'Poster also commented', body: 'Glad it helped.' })]));
+    expect((await notifications(author.uid)).filter((x) => x.type === 'comment')).toHaveLength(1);
 
     await expectFail(outsider.call('removeComment', { path: `posts/${postId}/comments/c1` }), 'permission-denied');
     await expectFail(mate.call('removeComment', { path: `posts/${postId}/comments/c2` }), 'permission-denied');

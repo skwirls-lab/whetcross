@@ -93,7 +93,7 @@ export default function FriendsPage() {
           )}
           <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
             <p className="min-w-0 text-sm text-muted">Or send your link. You are <span className="font-medium text-ink">@{profile.username}</span>.</p>
-            <Button size="sm" variant="secondary" onClick={shareLink}>Share my link</Button>
+            <Button size="sm" variant="secondary" className="shrink-0 whitespace-nowrap" onClick={shareLink}>Share my link</Button>
           </div>
         </Card>
 

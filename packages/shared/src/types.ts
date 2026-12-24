@@ -221,6 +221,8 @@ export interface Post extends Audience {
   emoji?: string | null;
   /** For the feed's notice about a meetup: which one, so the two go together. */
   meetupId?: string;
+  /** A badge, a level, or the weekly bonus: pleasant, but several in a row are shown as one line. */
+  milestone?: true;
   pinnedIn?: string[];
   reactionCounts: Partial<Record<Reaction, number>>;
   commentCount: number;

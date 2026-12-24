@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { create } from 'zustand';
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
@@ -163,20 +163,54 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
   );
 }
 
+/** A row of tabs. On a phone it scrolls: the chosen tab is always brought into view, and the edge fades where there are more. */
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string }[]; value: T; onChange: (id: T) => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  const count = tabs.length;
+  useEffect(() => {
+    const el = list.current;
+    const chosen = el?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!el || !chosen) return;
+    el.scrollTo({ left: chosen.offsetLeft - (el.clientWidth - chosen.offsetWidth) / 2 });
+  }, [value, count]);
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const measure = () => setMore({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
+    };
+  }, [count]);
+  const onKey = (e: React.KeyboardEvent) => {
+    const at = tabs.findIndex((t) => t.id === value);
+    const to = e.key === 'ArrowRight' ? (at + 1) % count : e.key === 'ArrowLeft' ? (at - 1 + count) % count : e.key === 'Home' ? 0 : e.key === 'End' ? count - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    onChange(tabs[to]!.id);
+    list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
+  };
+  const fade = more.left || more.right ? `linear-gradient(to right, ${more.left ? 'transparent, #000 2.5rem' : '#000'}, ${more.right ? '#000 calc(100% - 2.5rem), transparent' : '#000'})` : undefined;
   return (
-    <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-line">
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          role="tab"
-          aria-selected={value === t.id}
-          onClick={() => onChange(t.id)}
-          className={cx('-mb-px shrink-0 border-b-2 px-3 py-2.5 text-sm font-medium', value === t.id ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-ink')}
-        >
-          {t.label}
-        </button>
-      ))}
+    <div className="border-b border-line">
+      <div ref={list} role="tablist" onKeyDown={onKey} className="no-scrollbar relative -mb-px flex gap-1 overflow-x-auto" style={fade ? { maskImage: fade, WebkitMaskImage: fade } : undefined}>
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={value === t.id}
+            tabIndex={value === t.id ? 0 : -1}
+            onClick={() => onChange(t.id)}
+            className={cx('shrink-0 border-b-2 px-3 py-2.5 text-sm font-medium', value === t.id ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-ink')}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

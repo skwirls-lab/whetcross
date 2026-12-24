@@ -112,7 +112,7 @@ function NotificationsSection() {
           </div>
           <Toggle label="Plan reminders" description="Today’s reading for plans you are doing." checked={n.planReminder} onChange={(planReminder) => set({ planReminder })} />
           <Toggle label="Verse of the day" checked={n.verseOfDay} onChange={(verseOfDay) => set({ verseOfDay })} />
-          <Toggle label="Reactions and comments" checked={n.reactions} onChange={(reactions) => set({ reactions })} />
+          <Toggle label="Reactions, comments, and replies" description="On what you share, and in conversations you have joined." checked={n.reactions} onChange={(reactions) => set({ reactions })} />
           <Toggle label="Prayer" description="New requests in your groups, when someone prays for you, and answered prayer." checked={n.prayer} onChange={(prayer) => set({ prayer })} />
           <Toggle label="Encouragement from group members" checked={n.nudges} onChange={(nudges) => set({ nudges })} />
           <Toggle label="Friend requests" checked={n.friends} onChange={(friends) => set({ friends })} />

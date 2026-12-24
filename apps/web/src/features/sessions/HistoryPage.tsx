@@ -1,11 +1,11 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, limit, orderBy, query, where } from 'firebase/firestore';
 import { SESSION_TYPE_LABEL, formatDuration, formatRange, formatRanges, parseRangeId, type Session, type VerseRange } from '@app/shared';
 import { Button, EmptyState, PageSpinner } from '@/components/ui';
 import { Page, PageHeader } from '@/components/Layout';
 import { db } from '@/lib/firebase';
-import { useQuery } from '@/lib/hooks';
+import { usePages } from '@/lib/data';
+import { useKept, useQuery } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { reflectLink } from './QuickLogSheet';
 import { openQuickLog } from './quickLogStore';
@@ -15,8 +15,9 @@ const PAGE = 40;
 /** Everything I have logged, newest first. Tap an entry to edit or delete it. */
 export default function HistoryPage() {
   const user = useSession((s) => s.user)!;
-  const [pages, setPages] = useState(1);
-  const sessions = useQuery<Session>(query(collection(db, 'sessions'), where('uid', '==', user.uid), orderBy('localDate', 'desc'), orderBy('createdAt', 'desc'), limit(pages * PAGE)), `history:${user.uid}:${pages}`);
+  const [pages, more] = usePages(`history:${user.uid}`);
+  const loaded = useQuery<Session>(query(collection(db, 'sessions'), where('uid', '==', user.uid), orderBy('localDate', 'desc'), orderBy('createdAt', 'desc'), limit(pages * PAGE)), `history:${user.uid}:${pages}`);
+  const sessions = useKept(loaded, `history:${user.uid}`);
   if (!sessions) return <PageSpinner />;
   const byDate = new Map<string, typeof sessions>();
   for (const s of sessions) byDate.set(s.localDate, [...(byDate.get(s.localDate) ?? []), s]);
@@ -58,7 +59,7 @@ export default function HistoryPage() {
             ))}
             {sessions.length >= pages * PAGE && (
               <div className="flex justify-center">
-                <Button variant="secondary" onClick={() => setPages((n) => n + 1)}>Show more</Button>
+                <Button variant="secondary" onClick={more}>Show more</Button>
               </div>
             )}
           </div>

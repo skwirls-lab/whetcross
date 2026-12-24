@@ -5,17 +5,21 @@ test.describe('Reader, signed out', () => {
   test('opens a chapter, changes translation, and finds a reference by search', async ({ page }) => {
     await page.goto('/read/JHN/3');
     const chapter = page.getByRole('article', { name: 'John chapter 3' });
-    await expect(chapter).toContainText('For God so loved the world');
-    await expect(chapter).toContainText('only begotten Son');
+    // Someone who has not chosen a translation reads the BSB.
+    await expect(page.getByRole('button', { name: /Change translation/ })).toHaveText('BSB');
+    await expect(chapter).toContainText('For God so loved the world that He gave His one and only Son');
 
-    // Change translation from the header.
+    // Change translation from the header. A verse that was chosen stays chosen.
+    await chapter.getByRole('button', { name: /^Verse 16\. / }).click();
+    await expect(page.getByRole('toolbar', { name: 'Verse actions' })).toBeVisible();
     await page.getByRole('button', { name: /Change translation/ }).click();
     const translations = page.getByRole('dialog', { name: 'Translation' });
     await translations.getByRole('button', { name: /World English Bible/ }).click();
     await expect(translations).toBeHidden();
     await expect(page.getByRole('button', { name: /Change translation/ })).toHaveText('WEB');
+    await expect(page.getByRole('toolbar', { name: 'Verse actions' })).toBeVisible();
     await expect(chapter).toContainText('one and only');
-    await expect(chapter).not.toContainText('only begotten Son');
+    await expect(chapter).not.toContainText('He gave His one and only Son');
 
     // The choice is remembered on this device.
     await page.reload();
@@ -50,7 +54,7 @@ test.describe('Reader, signed out', () => {
     await expect(page).toHaveURL(/\/read\/PSA\/23/);
     await expect(page.getByRole('article', { name: 'Psalms chapter 23' })).toContainText('shepherd');
     await page.getByRole('navigation', { name: 'Chapters' }).getByRole('button', { name: /Ps 24/ }).click();
-    await expect(page.getByRole('article', { name: 'Psalms chapter 24' })).toContainText('and the fulness thereof');
+    await expect(page.getByRole('article', { name: 'Psalms chapter 24' })).toContainText('and the fullness thereof');
   });
 });
 

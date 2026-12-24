@@ -1,6 +1,6 @@
 /** Friends, posts, feed fan-out, comments, and reactions (§7). */
 import { z } from 'zod';
-import { LIMITS, REACTIONS, audienceSchema, formatRange, idSchema, parseRangeId, rangeIdSchema, type FeedEntry, type Post } from '@app/shared';
+import { LIMITS, REACTIONS, audienceSchema, formatRange, idSchema, parseRangeId, rangeIdSchema, type FeedEntry, type Post, type PrayerRequest } from '@app/shared';
 import { FieldValue, action, areFriends, commitInChunks, db, deleteQuery, ensure, fail, friendUids, friendshipId, getMemberIndex, getProfile, isBlockedEitherWay, now, type Ctx } from './core';
 import { notify } from './notify';
 
@@ -220,7 +220,29 @@ export async function onPostWritten(postId: string, before: Post | undefined, af
 
 export type Commentable = 'posts' | 'prayerRequests';
 
-/** Recounts comments under a parent and notifies its author about a new one. Counting keeps replays harmless. */
+/** How many of the latest comments are looked through for people to tell. */
+const CONVERSATION_LOOKBACK = 100;
+
+/**
+ * Tells everyone who has already written in a conversation about a new comment in it, so that a reply to a reply is
+ * heard. Not the person who wrote it, not anyone told already, not across a block, and not someone who can no longer
+ * see the conversation. One notice for each conversation, replaced as it goes on.
+ */
+async function tellConversation(comments: FirebaseFirestore.CollectionReference, created: { authorUid: string; authorName: string; text: string }, n: { title: string; link: string; tag: string; told: (string | null | undefined)[]; canSee: (uid: string) => Promise<boolean> }) {
+  const recent = await comments.orderBy('createdAt', 'desc').limit(CONVERSATION_LOOKBACK).select('authorUid').get();
+  const others = new Set(recent.docs.map((d) => d.data().authorUid as string | null).filter((u): u is string => Boolean(u)));
+  for (const u of [created.authorUid, ...n.told]) if (u) others.delete(u);
+  await Promise.all(
+    [...others].map(async (u) => {
+      if ((await isBlockedEitherWay(u, created.authorUid)) || !(await n.canSee(u))) return;
+      await notify(u, { type: 'comment', title: n.title, body: created.text.slice(0, 140), link: n.link, pref: 'reactions', tag: n.tag });
+    }),
+  );
+}
+
+const isMember = async (path: string) => (await db.doc(path).get()).exists;
+
+/** Recounts comments under a parent and tells its author and the rest of the conversation about a new one. Counting keeps replays harmless. */
 export async function onCommentWritten(parentPath: string, created: { authorUid: string; authorName: string; text: string } | null, comment?: { path: string; data: { authorUid?: string; authorName?: string; authorPhoto?: string | null } | undefined }) {
   // The name and photo on a comment come from the client. Replace them with the author's real ones if they differ
   // (the corrected write runs this again, finds them equal, and stops).
@@ -231,20 +253,40 @@ export async function onCommentWritten(parentPath: string, created: { authorUid:
       if (created) created = { ...created, authorName: p.displayName };
     }
   }
-  if (!parentPath) return;
   const parent = db.doc(parentPath);
+  // A plan day's discussion has no document of its own to count on; everyone in it is there through the group.
+  const planDay = /^groups\/([\w-]+)\/planRuns\/([\w-]+)\/days\/(\d+)$/.exec(parentPath);
+  if (planDay) {
+    const [, gid, rid, day] = planDay as unknown as [string, string, string, string];
+    if (created) await tellConversation(parent.collection('comments'), created, { title: `${created.authorName} also commented on day ${day}`, link: `/groups/${gid}?tab=plans`, tag: `c_${rid}_${day}`, told: [], canSee: (u) => isMember(`groups/${gid}/members/${u}`) });
+    return;
+  }
   const snap = await parent.get();
   if (!snap.exists) return;
   const count = (await parent.collection('comments').count().get()).data().count;
   const patch: Record<string, unknown> = { commentCount: count };
   if (parentPath.startsWith('prayerRequests/') && created) patch.lastActivityAt = now();
   await parent.update(patch);
-  let owner = snap.data()!.authorUid as string | null | undefined;
+  if (!created) return;
+
+  const data = snap.data()!;
+  const church = /^churches\/([\w-]+)\//.exec(parentPath)?.[1];
+  let owner = data.authorUid as string | null | undefined;
   if (!owner && parentPath.startsWith('prayerRequests/')) owner = (await parent.collection('private').doc('author').get()).data()?.uid as string | undefined;
-  if (created && owner && owner !== 'system' && owner !== created.authorUid) {
-    const link = parentPath.startsWith('posts/') ? `/post/${parent.id}` : `/prayer/${parent.id}`;
-    await notify(owner, { type: 'comment', title: `${created.authorName} commented`, body: created.text.slice(0, 140), link, pref: 'reactions', tag: `c_${parent.id}` });
+  const link = parentPath.startsWith('posts/') ? `/post/${parent.id}` : church ? `/churches/${church}` : `/prayer/${parent.id}`;
+  const tag = `c_${parent.id}`;
+  const discussion = data.kind === 'discussion';
+  if (owner && owner !== 'system' && owner !== created.authorUid) {
+    await notify(owner, { type: 'comment', title: discussion ? `${created.authorName} answered your question` : `${created.authorName} commented`, body: created.text.slice(0, 140), link, pref: 'reactions', tag });
   }
+  const canSee = async (u: string): Promise<boolean> => {
+    if (church) return isMember(`churches/${church}/members/${u}`);
+    if (parentPath.startsWith('prayerRequests/')) return (await import('./prayer')).canSeePrayer(u, data as PrayerRequest, owner ?? null);
+    const idx = await getMemberIndex(u);
+    if (((data.groupIds as string[] | undefined) ?? []).some((g) => idx.groupIds.includes(g)) || ((data.churchIds as string[] | undefined) ?? []).some((c) => (idx.churchIds ?? []).includes(c))) return true;
+    return Boolean(data.friends && owner && (await areFriends(u, owner)));
+  };
+  await tellConversation(parent.collection('comments'), created, { title: discussion ? `${created.authorName} also replied` : `${created.authorName} also commented`, link, tag, told: [owner], canSee });
 }
 
 /** Where a user's own record of one reaction lives. Reaction documents carry no uid field to search by. */

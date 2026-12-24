@@ -33,7 +33,7 @@ describe('a private session', () => {
 
     expect(stable(await get(`users/${owner.uid}/days/${today()}`))).toEqual({ date: today(), seconds: 600, sessions: 1, qualifying: true, chapters: { [JHN3]: 1 }, byType: { bible: 600 }, byHour: { [String(started.getUTCHours())]: 600 } });
     const s = (await stats(owner.uid))!;
-    expect(s).toMatchObject({ totalSessions: 1, totalSeconds: 600, totalChapters: 1, currentStreak: 1, longestStreak: 1, totalActiveDays: 1, graceBanked: 0, graceDays: [], lastActive: today(), activeDays: [today()], secondsByType: { bible: 600 } });
+    expect(s).toMatchObject({ totalSessions: 1, totalSeconds: 600, totalChapters: 1, currentStreak: 1, longestStreak: 1, totalActiveDays: 1, graceBanked: 1, graceDays: [], lastActive: today(), activeDays: [today()], secondsByType: { bible: 600 } });
     expect(s.secondsByHour).toHaveLength(24);
     expect((s.secondsByHour as number[]).reduce((a, b) => a + b, 0)).toBe(600);
     expect(await coverage(owner.uid)).toMatchObject({ chapters: { [JHN3]: 1 }, lastRead: { [JHN3]: today() }, booksCompleted: {}, bibleCompletions: [] });
@@ -234,9 +234,10 @@ describe('what counts', () => {
 
   it('computes the streak from active days, and repairs it when a missed day is backfilled', async () => {
     const u = await createUser();
-    const s2 = await createSession(u.uid, { passages: [ch('GEN', 1)], localDate: daysAgo(2) });
+    // Two days missed in between: one more than the grace day a streak begins with.
+    const s2 = await createSession(u.uid, { passages: [ch('GEN', 1)], localDate: daysAgo(3) }, { onTime: true });
     await createSession(u.uid, { passages: [ch('GEN', 3)], localDate: today() });
-    await waitFor(async () => expect(await stats(u.uid)).toMatchObject({ totalSessions: 2, activeDays: [daysAgo(2), today()] }));
+    await waitFor(async () => expect(await stats(u.uid)).toMatchObject({ totalSessions: 2, activeDays: [daysAgo(3), today()] }));
     expect(await stats(u.uid)).toMatchObject({ currentStreak: 1, longestStreak: 1, totalActiveDays: 2 });
 
     const s1 = await createSession(u.uid, { passages: [ch('GEN', 2)], localDate: daysAgo(1) });
@@ -248,13 +249,13 @@ describe('what counts', () => {
     await waitFor(async () => expect(await stats(u.uid)).toMatchObject({ currentStreak: 1, longestStreak: 1, totalActiveDays: 1, activeDays: [today()] }));
   });
 
-  it('earns a grace day after seven days in a row and spends it on a missed day', async () => {
+  it('earns another grace day after seven days in a row and spends one on a missed day', async () => {
     const u = await createUser();
     // Active on days 9..3 ago (seven in a row), missed 2 days ago, active yesterday.
     // Each was logged on its own day: reading backfilled long afterwards would not hold a streak (see 12-audit).
     for (const n of [9, 8, 7, 6, 5, 4, 3, 1]) await createSession(u.uid, { passages: [ch('PSA', n)], localDate: daysAgo(n) }, { onTime: true });
     await waitFor(async () => expect(await stats(u.uid)).toMatchObject({ totalSessions: 8 }));
-    await waitFor(async () => expect(await stats(u.uid)).toMatchObject({ currentStreak: 8, longestStreak: 8, totalActiveDays: 8, graceBanked: 0, graceDays: [daysAgo(2)], lastActive: daysAgo(1) }));
+    await waitFor(async () => expect(await stats(u.uid)).toMatchObject({ currentStreak: 8, longestStreak: 8, totalActiveDays: 8, graceBanked: 1, graceDays: [daysAgo(2)], lastActive: daysAgo(1) }));
     await waitFor(async () => expect(await ids(`users/${u.uid}/milestones`)).toEqual(['first-session', 'streak-7']));
   });
 });

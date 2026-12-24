@@ -50,6 +50,8 @@ export const QUALIFY = {
 } as const;
 
 export const STREAK = {
+  /** Grace days a new streak begins with, so that the first missed day does not end it. */
+  graceStart: 1,
   graceEarnEvery: 7,
   graceBankMax: 2,
   backfillDays: 2,
