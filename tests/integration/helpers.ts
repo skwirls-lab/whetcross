@@ -256,7 +256,8 @@ export async function progressSnapshot(uid: string) {
 /** Creates a group owned by `owner` and joins the others through the invite link. */
 export async function makeGroup(owner: TestUser, members: TestUser[] = [], over: Record<string, unknown> = {}): Promise<{ id: string; inviteCode: string }> {
   const g = await owner.call<{ id: string; inviteCode: string }>('createGroup', { name: `Group ${unique()}`, timeZone: 'UTC', ...over });
-  for (const m of members) expect((await m.call('joinByInvite', { code: g.inviteCode })).status).toBe('joined');
+  // As the invitation screen does: it says whether it showed the open accountability notice.
+  for (const m of members) expect((await m.call('joinByInvite', { code: g.inviteCode, toldOpenAccountability: over.openAccountability === true })).status).toBe('joined');
   return g;
 }
 

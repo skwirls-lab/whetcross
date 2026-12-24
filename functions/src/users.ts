@@ -4,6 +4,7 @@ import { FieldPath } from 'firebase-admin/firestore';
 import { action, auth, db, deleteQuery, deleteTree, ensure, fail, friendUids, getMemberIndex, getProfile, now, publicUser, Timestamp, FieldValue, isBlockedEitherWay, friendshipId } from './core';
 import { ADMIN_EMAILS } from './params';
 import { leaveGroupInternal } from './groups';
+import { pushToDevices } from './notify';
 import { leaveChurchInternal } from './churches';
 import { leaveRun } from './plans';
 import { deletePrayerInternal, prayedMarkRef } from './prayer';
@@ -124,6 +125,9 @@ action('findUser', z.object({ username: usernameSchema }), { rate: [60, 3600] },
   if (!p || uid === ctx.uid || !p.discoverable || (await isBlockedEitherWay(ctx.uid, uid))) return { user: null };
   return { user: { uid, displayName: p.displayName, username: p.username, photoURL: p.photoURL } };
 });
+
+/** "Send me a test" in Settings: shows someone at once whether notifications reach their devices. Leaves no record in the list. */
+action('testPush', z.object({}), { rate: [10, 3600] }, async (ctx) => pushToDevices(ctx.uid, { type: 'test', title: 'Notifications are working', body: 'This is what a reminder or an encouragement will look like.', link: '/settings', tag: 'test' }));
 
 action('blockUser', z.object({ uid: idSchema, block: z.boolean() }), { rate: [60, 3600] }, async (ctx, d) => {
   ensure(d.uid !== ctx.uid, 'invalid-argument', 'You cannot block yourself.');

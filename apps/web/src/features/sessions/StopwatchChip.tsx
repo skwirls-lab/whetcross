@@ -16,9 +16,8 @@ export function finishStopwatch() {
     durationSec: Math.min(LIMITS.sessionMaxSeconds, Math.max(1, Math.round(banked / 1000))),
     startedAt: s.startedAt,
     endedAt: Date.now(),
-    onDone: (saved) => {
-      if (saved) stopwatch.reset();
-    },
+    // Closing the sheet leaves the stopwatch paused, with its time.
+    onDone: () => stopwatch.reset(),
   });
 }
 

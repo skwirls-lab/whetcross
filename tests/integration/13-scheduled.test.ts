@@ -7,14 +7,23 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_NOTIFICATIONS, canonicalTimeZone, defaultSettings, localMinutes, type NotificationPrefs } from '@app/shared';
 import { Timestamp, createUser, db, docsOf, exists, get, ids, makeGroup, notifications, resetEmulators, waitFor, type TestUser } from './helpers';
+import { pushToDevices } from '../../functions/src/notify';
 import { dailyMaintenance, resetAiBudget, sendReminders, weeklyBonuses } from '../../functions/src/scheduled';
 
-const fcm = vi.hoisted(() => ({ sends: [] as { tokens: string[]; data: Record<string, string> }[], dead: new Set<string>() }));
+const fcm = vi.hoisted(() => ({ sends: [] as { tokens: string[]; data: Record<string, string>; webpush?: { fcmOptions?: { link?: string } } }[], dead: new Set<string>(), refused: new Map<string, string>() }));
 vi.mock('firebase-admin/messaging', () => ({
   getMessaging: () => ({
-    sendEachForMulticast: async (m: { tokens: string[]; data: Record<string, string> }) => {
+    sendEachForMulticast: async (m: (typeof fcm.sends)[number]) => {
       fcm.sends.push(m);
-      return { responses: m.tokens.map((t) => (fcm.dead.has(t) ? { success: false, error: { code: 'messaging/registration-token-not-registered' } } : { success: true })) };
+      // As the real service does: a link that is not a full https address makes the whole message invalid.
+      const link = m.webpush?.fcmOptions?.link;
+      const badLink = link !== undefined && !link.startsWith('https://');
+      return {
+        responses: m.tokens.map((t) => {
+          const code = badLink ? 'messaging/invalid-argument' : fcm.dead.has(t) ? 'messaging/registration-token-not-registered' : fcm.refused.get(t);
+          return code ? { success: false, error: { code } } : { success: true };
+        }),
+      };
     },
   }),
 }));
@@ -498,5 +507,36 @@ describe('resetAiBudget', () => {
     await db.doc('config/ai').delete();
     await resetAiBudget();
     expect(await get('config/ai')).toEqual({ month, spentUsd: 0 });
+  });
+
+  it('a refusal that is not about the token never costs someone their registration', async () => {
+    const uid = await person('UTC', 3 * 60);
+    const device = (id: string, token: unknown) => db.doc(`users/${uid}/devices/${id}`).set({ token, platform: 'test', updatedAt: Timestamp.now() });
+    await device('a-empty', ''); // no token stored: skipped, and must not shift which device an answer belongs to
+    await device('b-badRequest', 'tok-bad-request');
+    await device('c-busy', 'tok-busy');
+    await device('d-gone', 'tok-gone');
+    await device('e-fine', 'tok-fine');
+    fcm.refused.set('tok-bad-request', 'messaging/invalid-argument');
+    fcm.refused.set('tok-busy', 'messaging/server-unavailable');
+    fcm.dead.add('tok-gone');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    process.env.FUNCTIONS_EMULATOR = '';
+    let result;
+    let logged: string;
+    try {
+      result = await pushToDevices(uid, { type: 'nudge', title: 'Ruth is cheering you on', body: 'Keep going.', link: '/groups/g1', tag: 't' });
+      logged = warn.mock.calls.map((c) => String(c[0])).join('\n');
+    } finally {
+      process.env.FUNCTIONS_EMULATOR = 'true';
+      warn.mockRestore();
+    }
+    expect(result).toEqual({ devices: 4, delivered: 1 });
+    expect(await ids(`users/${uid}/devices`)).toEqual(['a-empty', 'b-badRequest', 'c-busy', 'e-fine']);
+    // The failure is on record, without the words of the message or the tokens.
+    expect(JSON.parse(logged)).toEqual({ event: 'push_failed', type: 'nudge', devices: 4, failed: { 'messaging/invalid-argument': 1, 'messaging/server-unavailable': 1, 'messaging/registration-token-not-registered': 1 } });
+    // Where to go is carried as data for the service worker, never as a web link the service would refuse.
+    expect(fcm.sends.at(-1)!.data.link).toBe('/groups/g1');
+    expect(fcm.sends.at(-1)!.webpush?.fcmOptions).toBeUndefined();
   });
 });

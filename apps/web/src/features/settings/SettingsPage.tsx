@@ -79,6 +79,18 @@ function NotificationsSection() {
       setBusy(false);
     }
   };
+  const sendTest = async () => {
+    setBusy(true);
+    try {
+      const r = await call<Record<string, never>, { devices: number; delivered: number }>('testPush', {});
+      if (r.delivered > 0) toast('Sent. It should appear within a few seconds.');
+      else toastError('It could not be delivered. Turn notifications off and on again here, then try once more.');
+    } catch (e) {
+      toastError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const blocked = state !== 'on' && state !== 'off';
   const quiet = n.quietStart !== null && n.quietEnd !== null;
   return (
@@ -87,6 +99,11 @@ function NotificationsSection() {
       <Card>
         <Toggle label="Notifications on this device" description={blocked ? PUSH_HELP[state] : 'Each phone or computer is turned on separately.'} checked={state === 'on'} disabled={busy || blocked} onChange={toggleDevice} />
         {state === 'needs-install' && <InstallGuide />}
+        {state === 'on' && (
+          <button type="button" className="min-h-9 text-sm font-medium text-accent hover:underline disabled:opacity-50" disabled={busy} onClick={() => void sendTest()}>
+            Send me a test notification
+          </button>
+        )}
         <div className="mt-2 border-t border-line pt-2">
           <Toggle label="Daily reminder" description="A gentle invitation, skipped when you have already read." checked={n.dailyReminder} onChange={(dailyReminder) => set({ dailyReminder })} />
           <div className="flex items-center justify-between gap-4 py-2">

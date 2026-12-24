@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { HIGHLIGHT_COLORS, book as bookInfo, chapterId, formatRanges, isBookId, nextChapter, prevChapter, rangeId, versesIn, type BookContent, type BookId, type HighlightColor } from '@app/shared';
-import { Button, PageSpinner, cx, toast } from '@/components/ui';
+import { Button, PageSpinner, cx, toast, toastError } from '@/components/ui';
 import { Icon } from '@/components/Layout';
 import { getBook, getChapter, translationMeta, useResolvedTranslation } from '@/lib/bible';
 import { errorMessage } from '@/lib/firebase';
@@ -54,6 +54,7 @@ function parseTarget(v: string | null): Set<number> {
 export default function ReaderPage() {
   const params = useParams();
   const [search] = useSearchParams();
+  const { key: locationKey } = useLocation();
   const nav = useNavigate();
   const user = useSession((s) => s.user);
   const profile = useSession((s) => s.profile);
@@ -104,14 +105,17 @@ export default function ReaderPage() {
     };
   }, [translation, book, chapter]);
 
-  // Scroll to the top, or to the verse a link pointed at.
+  const ch = content && content.book === book && content.translation === translation ? content.chapters[chapter - 1] : undefined;
+
+  // Scroll to the top, or to the verse a link pointed at. The key changes with every navigation, so following a link to
+  // a verse of the chapter already open (or to the same verse again) scrolls there too.
   useEffect(() => {
     if (!content || content.book !== book) return;
     const first = [...target][0];
     const el = first ? articleRef.current?.querySelector(`[data-verse="${first}"]`) : null;
     if (el) el.scrollIntoView({ block: 'center' });
     else window.scrollTo({ top: 0 });
-  }, [content, book, chapter]);
+  }, [content, book, chapter, locationKey]);
 
   // Reading tracker: active while this screen is mounted and the user is signed in.
   useEffect(() => {
@@ -119,6 +123,8 @@ export default function ReaderPage() {
   }, [book, chapter, Boolean(profile)]);
   useEffect(() => () => tracker.leave(), []);
   useEffect(() => {
+    // Until the chapter is on screen there is only a short placeholder, which would look like a chapter read to its end.
+    if (!ch) return;
     const onScroll = () => {
       const el = articleRef.current;
       if (!el) return;
@@ -128,9 +134,9 @@ export default function ReaderPage() {
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, [content, book, chapter]);
+    // Measured again once the account is known, when tracking starts: a short chapter fits the screen and is never scrolled.
+  }, [ch, book, chapter, Boolean(profile)]);
 
-  const ch = content && content.book === book && content.translation === translation ? content.chapters[chapter - 1] : undefined;
   const marks = useMemo(() => marksFor(anns, (a, v) => (a.type === 'note' ? noteCoversVerse(a, book, chapter, v) : a.ref === `${book}.${chapter}.${v}`), ch?.verses.length ?? 0), [anns, ch, book, chapter]);
   const toggle = useCallback((v: number) => setSelected((s) => {
     const n = new Set(s);
@@ -151,6 +157,7 @@ export default function ReaderPage() {
   const allBookmarked = selected.size > 0 && [...selected].every((v) => marks[v]?.bookmarked);
   const anyBookmarked = [...selected].some((v) => marks[v]?.bookmarked);
   const bookmarkLabel = anns.find((a) => a.type === 'bookmark' && [...selected].some((v) => a.id === bookmarkId(book, chapter, v)))?.text ?? '';
+  const highlight = (color: HighlightColor | null) => void setHighlight(user!.uid, book, chapter, [...selected], color, (v) => Boolean(marks[v]?.color)).catch((e) => toastError(errorMessage(e)));
   /** Bookmarks every selected verse with this label; verses already bookmarked only have their label changed. */
   const saveBookmarks = (label: string) =>
     Promise.all([...selected].map((v) => (marks[v]?.bookmarked ? setBookmarkLabel(user!.uid, bookmarkId(book, chapter, v), label) : toggleBookmark(user!.uid, book, chapter, v, true, label))));
@@ -272,7 +279,7 @@ export default function ReaderPage() {
                   className={cx('h-8 w-8 rounded-full border border-line', `hl-${c}`)}
                   onClick={() => {
                     if (needAccount()) return;
-                    void setHighlight(user!.uid, book, chapter, [...selected], c as HighlightColor);
+                    highlight(c as HighlightColor);
                     setSelected(new Set());
                   }}
                 />
@@ -282,7 +289,7 @@ export default function ReaderPage() {
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-line text-muted"
                 onClick={() => {
                   if (needAccount()) return;
-                  void setHighlight(user!.uid, book, chapter, [...selected], null);
+                  highlight(null);
                   setSelected(new Set());
                 }}
               >

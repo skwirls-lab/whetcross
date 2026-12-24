@@ -69,8 +69,8 @@ export default function PlanRunPage() {
       passages: day?.passages ?? [],
       title: `${e.planTitle} — Day ${selected}`,
       planRef: { planId: e.planId, enrollmentId, day: selected },
-      onDone: (saved) => {
-        if (saved) toast(`Day ${selected} is done.`);
+      onDone: (how) => {
+        if (how === 'saved') toast(`Day ${selected} is done.`);
       },
     });
   };

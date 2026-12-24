@@ -295,7 +295,7 @@ function PrayerTime({ uid }: { uid: string }) {
       startedAt: s.startedAt,
       endedAt,
       title: 'Prayer',
-      // Saved or deliberately discarded: either way this time of prayer is over.
+      // Saved: this time of prayer is over. Closing the sheet leaves it paused here, with its time.
       onDone: () => useTimer.setState({ ...IDLE, guided: useTimer.getState().guided }),
     });
   };

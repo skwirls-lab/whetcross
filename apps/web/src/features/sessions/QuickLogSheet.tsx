@@ -72,6 +72,8 @@ export function QuickLogSheet() {
   const nav = useNavigate();
   const swIdle = useStopwatch((s) => s.startedAt === null);
   const [f, setF] = useState<Form | null>(null);
+  /** Editing only: the stored length, and whether the private note could be read. Null until the entry has loaded. */
+  const [stored, setStored] = useState<{ durationSec: number | null; noteKnown: boolean } | null>(null);
   const [refError, setRefError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
@@ -84,6 +86,7 @@ export function QuickLogSheet() {
     setRefError(null);
     setPicking(false);
     setConfirmDelete(false);
+    setStored(null);
     const base: Form = {
       type: draft.type ?? 'bible',
       source: draft.source ?? (draft.type === 'prayer' ? 'none' : 'physical'),
@@ -105,11 +108,15 @@ export function QuickLogSheet() {
     // Editing: load the stored session and its private note.
     let live = true;
     void (async () => {
-      const snap = await getDoc(doc(db, 'sessions', draft.editId!));
-      const note = await loadNote(draft.editId!);
-      if (!live || !snap.exists()) return;
+      const [snap, note] = await Promise.all([getDoc(doc(db, 'sessions', draft.editId!)).catch(() => null), loadNote(draft.editId!)]);
+      if (!live) return;
+      if (!snap?.exists()) {
+        toastError('That entry could not be opened. Try again when you have a connection.');
+        return closeQuickLog();
+      }
       const s = snap.data() as Session;
-      setF({ ...base, type: s.type, source: s.source, passages: s.passages, minutes: s.durationSec ? String(Math.max(1, Math.round(s.durationSec / 60))) : '', localDate: s.localDate, title: s.title, takeaway: s.takeaway, note, audience: { groupIds: s.groupIds, friends: s.friends }, shareDuration: s.share.duration, sharePassages: s.share.passages !== false, shareTakeaway: s.share.takeaway });
+      setStored({ durationSec: s.durationSec, noteKnown: note !== null });
+      setF({ ...base, type: s.type, source: s.source, passages: s.passages, minutes: s.durationSec ? String(Math.max(1, Math.round(s.durationSec / 60))) : '', localDate: s.localDate, title: s.title, takeaway: s.takeaway, note: note ?? '', audience: { groupIds: s.groupIds, friends: s.friends }, shareDuration: s.share.duration, sharePassages: s.share.passages !== false, shareTakeaway: s.share.takeaway });
     })();
     return () => {
       live = false;
@@ -158,30 +165,38 @@ export function QuickLogSheet() {
   const continueId = !editing && !draft.auto && suggestions.next && !covered(suggestions.next) ? suggestions.next : null;
   const recentIds = suggestions.recent.filter((p) => !covered(p) && p !== continueId).slice(0, RECENT_CHIPS);
 
-  const close = (saved: boolean) => {
-    draft.onDone?.(saved);
+  const settle = (how: 'saved' | 'discarded') => {
+    draft.onDone?.(how);
     closeQuickLog();
   };
+  /** ✕, a tap outside, Escape: easy to do by accident, so nothing that was timed is thrown away. */
+  const dismiss = () => {
+    closeQuickLog();
+    draft.onLater?.();
+  };
+  /** Until the stored entry has arrived the form holds only defaults, which must not be saved over it. */
+  const loading = editing && !stored;
 
   const save = async () => {
     const passages = addPassages();
     if (!passages) return;
     const minutes = Number(f.minutes);
     const durationSec = f.minutes.trim() && Number.isFinite(minutes) && minutes > 0 ? Math.min(LIMITS.sessionMaxSeconds, Math.round(minutes * 60)) : null;
-    // A reader sitting keeps its exact seconds unless the minutes were changed.
-    const exact = draft.durationSec && Math.max(1, Math.round(draft.durationSec / 60)) === minutes ? draft.durationSec : durationSec;
+    // The exact seconds are kept (a reader sitting's, or the stored entry's) unless the minutes were changed.
+    const precise = editing ? stored?.durationSec : draft.durationSec;
+    const exact = precise && Math.max(1, Math.round(precise / 60)) === minutes ? precise : durationSec;
     const title = f.title.trim();
     if (!passages.length && !exact && !title) return toastError('Add a passage, how long you spent, or a title.');
     const shared = f.audience.groupIds.length > 0 || f.audience.friends;
     setBusy(true);
     try {
       const input = { type: f.type, source: f.source, passages, durationSec: exact, localDate: f.localDate, title, takeaway: f.takeaway.trim(), groupIds: f.audience.groupIds, friends: f.audience.friends, share: { duration: f.shareDuration, passages: f.sharePassages, takeaway: f.shareTakeaway }, auto: Boolean(draft.auto) };
-      await saveSession({ id: draft.editId ?? draft.autoId, input, note: f.note, startedAt: draft.startedAt, endedAt: draft.endedAt, planRef: draft.planRef, isEdit: editing });
+      await saveSession({ id: draft.editId ?? draft.autoId, input, note: editing && !stored?.noteKnown ? undefined : f.note, startedAt: draft.startedAt, endedAt: draft.endedAt, planRef: draft.planRef, isEdit: editing });
       const counts = isQualifying(input);
       // A new entry with passages comes with an offer of reflection questions on what was just read.
       const first = passages[0];
       toast(editing ? 'Saved.' : shared ? 'Logged and shared.' : counts ? 'Logged. Well done.' : 'Logged.', !editing && first ? { action: { label: 'Reflect on this', run: () => nav(reflectLink(first)) } } : {});
-      close(true);
+      settle('saved');
     } catch (e) {
       toastError(errorMessage(e));
     } finally {
@@ -194,7 +209,7 @@ export function QuickLogSheet() {
     try {
       await deleteSession(draft.editId!);
       toast('Entry deleted.');
-      close(true);
+      settle('discarded');
     } catch (e) {
       toastError(errorMessage(e));
     } finally {
@@ -208,16 +223,16 @@ export function QuickLogSheet() {
   return (
     <Sheet
       open
-      onClose={() => close(false)}
+      onClose={dismiss}
       title={editing ? 'Edit entry' : draft.auto ? 'Log this reading?' : 'Log time'}
       footer={
         <div className="flex gap-2">
           {draft.auto && !editing && (
-            <Button variant="secondary" onClick={() => close(true)}>
+            <Button variant="secondary" onClick={() => settle('discarded')}>
               Discard
             </Button>
           )}
-          <Button block busy={busy} onClick={save}>
+          <Button block busy={busy} disabled={loading} onClick={save}>
             {editing ? 'Save changes' : 'Save'}
           </Button>
         </div>
@@ -371,8 +386,8 @@ export function QuickLogSheet() {
             <Field label="Takeaway" hint="Optional. One thing that stood out. Shared only if you choose.">
               {(id) => <Textarea id={id} value={f.takeaway} maxLength={LIMITS.takeawayMax} onChange={(e) => set({ takeaway: e.target.value })} />}
             </Field>
-            <Field label="Private note" hint="Only you can ever see this.">
-              {(id) => <Textarea id={id} value={f.note} maxLength={LIMITS.noteMax} onChange={(e) => set({ note: e.target.value })} />}
+            <Field label="Private note" hint={stored && !stored.noteKnown ? 'Your note could not be loaded just now, so it cannot be changed here. It is safe, and saving this entry leaves it as it is.' : 'Only you can ever see this.'}>
+              {(id) => <Textarea id={id} value={f.note} disabled={Boolean(stored && !stored.noteKnown)} maxLength={LIMITS.noteMax} onChange={(e) => set({ note: e.target.value })} />}
             </Field>
             <Field label="How did you read?">
               {(id) => (

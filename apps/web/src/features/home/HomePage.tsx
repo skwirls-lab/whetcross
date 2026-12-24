@@ -9,6 +9,8 @@ import { useQuery } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import LandingPage from './LandingPage';
 import { InstallGuide } from '@/features/pwa/InstallGuide';
+import { PushCard } from '@/features/pwa/PushCard';
+import { PendingReadings } from '@/features/reader/PendingReadings';
 import { useMyStats } from '@/features/progress/useProgress';
 import { openQuickLog } from '@/features/sessions/quickLogStore';
 import { Feed } from '@/features/social/Feed';
@@ -165,6 +167,8 @@ export default function HomePage() {
       <Page className="space-y-6">
         <h1 className="hidden text-2xl font-semibold text-ink md:block">Hello, {profile.displayName.split(' ')[0]}</h1>
         <TodayCard />
+        <PendingReadings />
+        <PushCard dismissible />
         <InstallGuide compact />
         <PlansToday />
         <VerseOfDay open={params.get('votd') === '1'} />

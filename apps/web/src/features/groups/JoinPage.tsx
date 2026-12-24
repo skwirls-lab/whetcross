@@ -69,7 +69,7 @@ export default function JoinPage() {
   } else if (!profile) {
     body = (
       <EmptyState emoji="👋" title="Almost there" action={<Link to="/welcome" className="inline-flex h-10 items-center rounded-full bg-accent px-5 font-medium text-accent-ink hover:opacity-90">Finish setting up</Link>}>
-        Finish setting up your account and you will be joined straight away.
+        Finish setting up your account and we will bring you back to this invitation.
       </EmptyState>
     );
   } else if (error) {

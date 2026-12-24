@@ -21,8 +21,10 @@ export interface LogDraft {
   planRef?: PlanRef | null;
   groupIds?: string[];
   friends?: boolean;
-  /** Called after a successful save or an explicit discard. */
-  onDone?: (saved: boolean) => void;
+  /** Called once the entry is settled: saved, or thrown away with the Discard button. */
+  onDone?: (how: 'saved' | 'discarded') => void;
+  /** Called when the sheet is closed any other way (✕, a tap outside, Escape). Whatever was timed must be kept. */
+  onLater?: () => void;
 }
 
 export const useQuickLog = create<{ open: boolean; draft: LogDraft }>(() => ({ open: false, draft: {} }));

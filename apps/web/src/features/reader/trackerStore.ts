@@ -4,14 +4,11 @@ import { formatRanges, parseRangeId, toLocalDate, type ChapterId, type PlanRef }
 import { toast } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { saveSession, deleteSession } from '@/features/sessions/api';
-import { openQuickLog } from '@/features/sessions/quickLogStore';
+import { openQuickLog, useQuickLog } from '@/features/sessions/quickLogStore';
+import { PENDING_KEY, PENDING_MAX_AGE_MS, dropPending, keepPending, readPending, type PendingReading } from './pending';
 import { TrackerCore, type Sitting, type SittingSummary } from './tracker';
 
 const KEY = 'app.tracker.v1';
-/** A sitting that ended while the reader stayed open (hidden or idle too long) and still waits to be logged. */
-const PENDING_KEY = 'app.tracker.pending.v1';
-/** A leftover sitting older than this is dropped rather than offered. */
-const STALE_MS = 12 * 3600_000;
 const now = () => Date.now();
 
 /**
@@ -35,6 +32,21 @@ let owner: string | null = restored?.uid ?? null;
 const me = () => useSession.getState().user?.uid ?? null;
 
 export const useTracker = create<{ active: boolean; paused: boolean; seconds: number }>(() => ({ active: false, paused: false, seconds: 0 }));
+
+/** Readings that are over and wait to be logged, whoever they belong to (see `usePendingReadings`). */
+const pendingStore = create<{ list: PendingReading[] }>(() => ({ list: readPending(localStorage, now()) }));
+const setPending = (list: PendingReading[]) => pendingStore.setState({ list });
+// Saved or put off in another tab.
+window.addEventListener('storage', (e) => {
+  if (e.key === PENDING_KEY || e.key === null) setPending(readPending(localStorage, now()));
+});
+
+/** The signed-in person's readings that were put off and still wait to be logged. */
+export function usePendingReadings(): PendingReading[] {
+  const uid = useSession((s) => s.user?.uid);
+  const list = pendingStore((s) => s.list);
+  return list.filter((p) => p.uid === uid && p.later);
+}
 
 function persist() {
   if (core.sitting && owner) localStorage.setItem(KEY, JSON.stringify({ uid: owner, sitting: core.sitting }));
@@ -100,13 +112,36 @@ export const tracker = {
   /** On app start: a sitting left over from a closed tab is finished now. */
   resumeOnStart() {
     if (core.sitting && owner !== me()) tracker.discard();
-    const pending = readPending();
-    // An entry that cannot be read as owned (older format) is dropped.
-    if (!pending) localStorage.removeItem(PENDING_KEY);
-    if (pending) void offer(pending.sum, pending.uid, true);
-    else if (core.sitting && core.isFinished(now())) void finish(true);
+    if (core.sitting && core.isFinished(now())) {
+      // Asked about already (the question was open when the app closed, or was put off): the kept copy stands,
+      // unless the sitting was picked up again afterwards and is longer now.
+      const kept = readPending(localStorage, now()).find((p) => p.sum.id === core.sitting!.id);
+      if (kept && kept.sum.durationSec >= (core.summary()?.durationSec ?? 0)) tracker.discard();
+      else void finish(true);
+    }
+    // Questions that were still open when the app closed. The first is asked again; any others wait on Home. One that
+    // belongs to a sitting being read right now is left alone: leaving the reader brings it up to date.
+    for (const p of readPending(localStorage, now())) if (p.uid === me() && !p.later && p.sum.id !== core.sitting?.id) void offer(p.sum, p.uid, true);
+  },
+  /** Opens the log sheet for a reading that was put off. */
+  logPending(id: string) {
+    const p = pendingStore.getState().list.find((x) => x.sum.id === id);
+    if (p && p.uid === me()) ask(p.sum, p.uid);
+  },
+  /** Throws a put-off reading away, with a way back. */
+  discardPending(id: string) {
+    const p = pendingStore.getState().list.find((x) => x.sum.id === id);
+    if (!p) return;
+    forget(id);
+    toast('Reading discarded.', { action: { label: 'Undo', run: () => setPending(keepPending(localStorage, p, now())) } });
   },
 };
+
+/** Saved or deliberately discarded: nothing about this reading is kept on the device any more. */
+function forget(id: string) {
+  setPending(dropPending(localStorage, id, now()));
+  if (core.sitting?.id === id) tracker.discard();
+}
 
 function toInput(sum: SittingSummary) {
   const st = useSession.getState().settings;
@@ -153,8 +188,6 @@ function planDayFor(read: string[]): PlanRef | null {
   return null;
 }
 
-const readPending = () => readOwned<'sum', SittingSummary>(PENDING_KEY, 'sum');
-
 /** A sitting ended by itself (hidden or idle for five minutes) while the reader stayed open. */
 function ended(sum: SittingSummary | null) {
   if (!sum) return;
@@ -175,41 +208,46 @@ async function finish(fromStart: boolean) {
 async function offer(sum: SittingSummary, ownerUid: string | null, detached: boolean, fromStart = false) {
   const { settings, profile, user } = useSession.getState();
   if (!profile || !user) return;
-  const forget = () => {
-    if (readPending()?.sum.id === sum.id) localStorage.removeItem(PENDING_KEY);
-    if (core.sitting?.id === sum.id) tracker.discard();
-  };
   // Read under a different account (or unknown): never logged here, and not kept on the device.
-  if (ownerUid !== user.uid) {
-    forget();
-    return;
-  }
-  if (settings.autoLog === 'never' || sum.durationSec < settings.minAutoLogSeconds || now() - sum.endedAt > STALE_MS) {
+  if (ownerUid !== user.uid) return forget(sum.id);
+  if (settings.autoLog === 'never' || sum.durationSec < settings.minAutoLogSeconds || now() - sum.endedAt > PENDING_MAX_AGE_MS) {
     // Too short to log. An undetached one is kept briefly in case the user comes straight back.
-    if (detached || fromStart || core.isFinished(now())) forget();
+    if (detached || fromStart || core.isFinished(now())) forget(sum.id);
     return;
   }
-  // Remembered until it is saved or discarded, so closing the app with the question open loses nothing.
-  if (detached) localStorage.setItem(PENDING_KEY, JSON.stringify({ uid: ownerUid, sum }));
-  const what = sum.passages.length ? formatRanges(sum.passages.map((p) => parseRangeId(p)!)) : 'the Bible';
-  const planRef = planDayFor(sum.passages);
-  const clearPlan = () => planRef && sessionStorage.removeItem(PLAN_KEY);
   if (settings.autoLog === 'always') {
+    const planRef = planDayFor(sum.passages);
     const id = await saveSession({ id: sum.id, input: toInput(sum), startedAt: sum.startedAt, endedAt: sum.endedAt, planRef });
-    clearPlan();
-    forget();
-    toast(`Logged ${Math.max(1, Math.round(sum.durationSec / 60))} min in ${what}`, { action: { label: 'Undo', run: () => void deleteSession(id) } });
+    if (planRef) sessionStorage.removeItem(PLAN_KEY);
+    forget(sum.id);
+    toast(`Logged ${Math.max(1, Math.round(sum.durationSec / 60))} min in ${describeReading(sum)}`, { action: { label: 'Undo', run: () => void deleteSession(id) } });
     return;
   }
+  // Another log sheet is open, perhaps half filled in: this one waits on Home instead of replacing it.
+  const busy = useQuickLog.getState().open;
+  setPending(keepPending(localStorage, { uid: ownerUid, sum, ...(busy ? { later: true } : {}) }, now()));
+  if (!busy) ask(sum, ownerUid);
+}
+
+/** "John 3", or "the Bible" when no chapter was open long enough to count. */
+export const describeReading = (sum: SittingSummary) => (sum.passages.length ? formatRanges(sum.passages.map((p) => parseRangeId(p)!)) : 'the Bible');
+
+/** Opens "Log this reading?". Only saving or Discard ends it; closing the sheet keeps the reading for later. */
+function ask(sum: SittingSummary, ownerUid: string) {
+  const planRef = planDayFor(sum.passages);
   openQuickLog({
     ...toInput(sum),
     autoId: sum.id,
     startedAt: sum.startedAt,
     endedAt: sum.endedAt,
     planRef,
-    onDone: (saved) => {
-      if (saved) clearPlan();
-      forget();
+    onDone: (how) => {
+      if (how === 'saved' && planRef) sessionStorage.removeItem(PLAN_KEY);
+      forget(sum.id);
+    },
+    onLater: () => {
+      setPending(keepPending(localStorage, { uid: ownerUid, sum, later: true }, now()));
+      toast('Kept for later. You can log it from Home.');
     },
   });
 }

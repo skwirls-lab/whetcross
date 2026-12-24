@@ -182,7 +182,8 @@ action('joinByInvite', z.object({ code: z.string().min(4).max(40), toldOpenAccou
   }
   const group = (await db.doc(`groups/${inv.id}`).get()).data() as Group | undefined;
   ensure(group, 'not-found', 'That group no longer exists.');
-  if (isOpen(group) && d.toldOpenAccountability === false && !(await role(inv.id, ctx.uid))) fail('failed-precondition', 'This group has just turned on open accountability: members see each other\'s daily reading. Please read the invitation again before you join.');
+  // Nobody joins such a group without having been shown what its members see. Saying nothing counts as not shown.
+  if (isOpen(group) && d.toldOpenAccountability !== true && !(await role(inv.id, ctx.uid))) fail('failed-precondition', 'This group uses open accountability: members see each other\'s daily reading. Please open the invitation and read it before you join.');
   if (group.approveJoins && !(await role(inv.id, ctx.uid))) {
     const p = (await getProfile(ctx.uid))!;
     await recordJoinRequest(inv.id, ctx.uid, p);

@@ -10,6 +10,7 @@ import { PUSH_HELP, enablePush, type PushState } from '@/lib/push';
 import { deviceTimeZone, useSession } from '@/lib/session';
 import { signOutHere } from '@/lib/signOut';
 import { InstallGuide } from '@/features/pwa/InstallGuide';
+import { PushCard } from '@/features/pwa/PushCard';
 
 export const PENDING_INVITE = PENDING_INVITE_KEY;
 
@@ -42,7 +43,10 @@ export default function OnboardingPage() {
   if (user === undefined || (user && profile === undefined)) return null;
   if (!user) return <Navigate to="/signin" replace />;
   // While the account is being created the profile appears before the call returns; stay for the last step.
-  if (profile && !done && !busy) return <Navigate to="/" replace />;
+  const invite = sessionStorage.getItem(PENDING_INVITE);
+  // An invitation opened before signing up is shown again now, so what the group shares is read before joining it.
+  const start = invite ? `/join/${invite}` : '/';
+  if (profile && !done && !busy) return <Navigate to={start} replace />;
 
   const nameError = displayName && !displayNameSchema.safeParse(displayName).success ? 'Enter a name up to 40 characters.' : '';
   const userError = username && !usernameSchema.safeParse(username).success ? '3–20 letters, numbers, or underscores.' : '';
@@ -81,11 +85,6 @@ export default function OnboardingPage() {
         dailyReminder: reminder,
         reminderMinutes: Math.round(((h ?? 7) * 60 + (m ?? 0)) / 15) * 15,
       });
-      const code = sessionStorage.getItem(PENDING_INVITE);
-      if (code) {
-        sessionStorage.removeItem(PENDING_INVITE);
-        await call('joinByInvite', { code }).catch((e) => toastError(errorMessage(e)));
-      }
       setDone(true);
       setStep(3);
     } catch (e) {
@@ -200,9 +199,10 @@ export default function OnboardingPage() {
       {step === 3 && (
         <section>
           <h1 className="text-2xl font-semibold">You're all set</h1>
-          <p className="mt-2 text-muted">Add {BRAND.name} to your home screen so it opens like an app and can send reminders.</p>
+          <p className="mt-2 text-muted">{invite ? 'Your invitation is ready. Two quick things first, if you like.' : `Add ${BRAND.name} to your home screen so it opens like an app and can send reminders.`}</p>
+          <PushCard />
           <InstallGuide />
-          <Button className="mt-8" block size="lg" onClick={() => nav('/', { replace: true })}>Start</Button>
+          <Button className="mt-8" block size="lg" onClick={() => nav(start, { replace: true })}>{invite ? 'Open my invitation' : 'Start'}</Button>
         </section>
       )}
     </main>

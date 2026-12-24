@@ -3,6 +3,7 @@ import { ReCaptchaEnterpriseProvider, initializeAppCheck } from 'firebase/app-ch
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { describeError } from './errors';
 
 export const useEmulators = import.meta.env.VITE_USE_EMULATORS === '1';
 
@@ -67,14 +68,5 @@ export async function call<Req, Res = unknown>(name: string, data?: Req): Promis
   return (await httpsCallable<{ action: string; data: unknown }, Res>(functions, 'api', { timeout: 300_000 })({ action: name, data: data ?? {} })).data;
 }
 
-export function errorMessage(e: unknown): string {
-  const msg = (e as { message?: string })?.message ?? '';
-  const code = (e as { code?: string })?.code ?? '';
-  if (code.includes('unavailable') || /network|offline/i.test(msg)) return 'You appear to be offline. Try again when you have a connection.';
-  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') return 'That email and password do not match.';
-  if (code === 'auth/email-already-in-use') return 'An account with that email already exists.';
-  if (code === 'auth/weak-password') return 'Choose a password with at least 6 characters.';
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return '';
-  if (code.includes('permission-denied') && !msg) return 'You do not have permission to do that.';
-  return msg.replace(/^Firebase: /, '').replace(/\s*\(.*\)\.?$/, '') || 'Something went wrong. Please try again.';
-}
+/** A sentence a person can act on, for any error from the backend, the database, or sign-in. */
+export const errorMessage = (e: unknown): string => describeError(e, { online: navigator.onLine, emailVerified: auth.currentUser?.emailVerified !== false });

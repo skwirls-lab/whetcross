@@ -334,6 +334,9 @@ describe('joining a group that has it on', () => {
     const e = await expectFail(guest.call('joinByInvite', { code: open.inviteCode, toldOpenAccountability: false }), 'failed-precondition');
     expect(e.message).toContain('open accountability');
     expect(await exists(`groups/${open.id}/members/${guest.uid}`)).toBe(false);
+    // A request that does not say whether the notice was shown is treated as not shown.
+    expect((await expectFail(guest.call('joinByInvite', { code: open.inviteCode }), 'failed-precondition')).message).toContain('open accountability');
+    expect(await exists(`groups/${open.id}/members/${guest.uid}`)).toBe(false);
     expect(await guest.call('joinByInvite', { code: open.inviteCode, toldOpenAccountability: true })).toMatchObject({ status: 'joined' });
     // A group that is off never asks for it.
     expect(await guest.call('joinByInvite', { code: closed.inviteCode, toldOpenAccountability: false })).toMatchObject({ status: 'joined' });

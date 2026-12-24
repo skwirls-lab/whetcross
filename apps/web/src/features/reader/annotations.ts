@@ -22,13 +22,17 @@ export function useAllAnnotations(): WithId<Annotation>[] | undefined {
   return useQuery<Annotation>(q, `ann-all:${user?.uid}`);
 }
 
-/** One highlight document per verse keeps toggling and recolouring simple and offline-safe. */
-export async function setHighlight(uid: string, book: BookId, chapter: number, verses: number[], color: HighlightColor | null) {
+/**
+ * One highlight document per verse keeps toggling and recolouring simple and offline-safe. `existing` names the verses
+ * already highlighted: their document is updated, not replaced, because the time it was made may not change.
+ */
+export async function setHighlight(uid: string, book: BookId, chapter: number, verses: number[], color: HighlightColor | null, existing: (verse: number) => boolean) {
   await Promise.all(
     verses.map((v) => {
       const id = verseId(book, chapter, v);
       const ref = doc(col(uid), `h_${id}`);
       if (!color) return deleteDoc(ref);
+      if (existing(v)) return updateDoc(ref, { color, updatedAt: serverTimestamp() });
       return setDoc(ref, { type: 'highlight', ref: id, ord: verseOrdinal(book, chapter, v), color, text: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
     }),
   );

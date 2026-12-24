@@ -87,6 +87,11 @@ test('prayer: a group request, "I prayed", the count, answered, the personal lis
   await expect(timer).toHaveText(shown);
   await b.page.getByRole('button', { name: 'Finish' }).click();
   const log = sheet(b.page, 'Log time');
+  // Closing the sheet by accident keeps the time that was prayed.
+  await log.getByRole('button', { name: 'Close' }).click();
+  await expect(b.page.getByText('Paused')).toBeVisible();
+  await expect(timer).toHaveText(shown);
+  await b.page.getByRole('button', { name: 'Finish' }).click();
   await expect(log.getByRole('group', { name: 'What was it?' }).getByRole('button', { name: 'Prayer' })).toHaveAttribute('aria-pressed', 'true');
   await expect(log.getByLabel('How long?')).toHaveValue('2');
   await log.getByRole('button', { name: 'Save' }).click();
